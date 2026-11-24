@@ -1,0 +1,19 @@
+
+> kadr@1.9.15 check
+> tsc -b && vitest run
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - JSON import "../public/music/music.json" without import attributes (seo/legal.ts:5:19). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.0.2 /Users/timofejsemikin/Developer/kadr
+
+
+ Test Files  116 passed (116)
+      Tests  759 passed | 2 skipped (761)
+   Start at  01:41:24
+   Duration  5.36s (tests 82%, transform 8%, import 8%, worker 1%)
+
+    Isolate  116 workers spawned · ~80ms startup each (spawn + environment, per file)
+             at least ~1.25s faster with isolate: false — reuses workers across files instead of one per file
+
