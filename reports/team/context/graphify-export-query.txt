@@ -1,0 +1,49 @@
+Downloading pydantic-core (2.0MiB)
+Downloading cryptography (3.7MiB)
+ Downloaded pydantic-core
+ Downloaded cryptography
+Installed 59 packages in 115ms
+Graph: /Users/timofejsemikin/.codex/graphs/kadr-486f7fb/graphify-out/graph.json (2670 nodes) | Traversal: BFS depth=2 | Start: ['FrameRenderer', 'exportProject()'] | 110 nodes found
+
+[!] TRUNCATED: showing 39 of 110 nodes (~800-token budget). The answer may be among the 71 cut nodes — raise the token budget to 2273 to get all 110 (CLI: --budget 2273, MCP: token_budget=2273) or narrow the query (e.g. context_filter=['call'], or get_node for a specific symbol).
+
+NODE FrameRenderer [src=engine/exporter.ts loc=L74 community=]
+NODE exportProject() [src=engine/exporter.ts loc=L370 community=]
+NODE exporter.ts [src=engine/exporter.ts loc=L1 community=]
+NODE track() [src=lib/telemetry.ts loc=L13 community=]
+NODE MediaPool [src=engine/media.ts loc=L527 community=]
+NODE exportOnce() [src=engine/exporter.ts loc=L381 community=]
+NODE Compositor [src=engine/compositor.ts loc=L310 community=]
+NODE gifOnce() [src=engine/exporter.ts loc=L543 community=]
+NODE .draw() [src=engine/exporter.ts loc=L87 community=]
+NODE withoutGuides() [src=core/music.ts loc=L50 community=]
+NODE frameOnce() [src=engine/exporter.ts loc=L524 community=]
+NODE .dispose() [src=engine/exporter.ts loc=L128 community=]
+NODE .check() [src=engine/exporter.ts loc=L110 community=]
+NODE withGpuRetry() [src=engine/exporter.ts loc=L322 community=]
+NODE .constructor() [src=engine/exporter.ts loc=L81 community=]
+NODE .liveAt() [src=engine/exporter.ts loc=L101 community=]
+NODE .lostWith() [src=engine/exporter.ts loc=L120 community=]
+NODE withBaselineRetry() [src=engine/exporter.ts loc=L358 community=]
+NODE engine/captions.ts [src=engine/captions.ts loc=L1 community=]
+NODE media.ts [src=engine/media.ts loc=L1 community=]
+NODE Project [src=core/types.ts loc=L260 community=]
+NODE audiofx.ts [src=engine/audiofx.ts loc=L1 community=]
+NODE audit.test.ts [src=core/audit.test.ts loc=L1 community=]
+NODE clipEnd() [src=core/timeline.ts loc=L19 community=]
+NODE MediaError [src=engine/media.ts loc=L22 community=]
+NODE audio.ts [src=engine/audio.ts loc=L1 community=]
+NODE projectDuration() [src=core/timeline.ts loc=L129 community=]
+NODE player.ts [src=engine/player.ts loc=L1 community=]
+NODE compositor.ts [src=engine/compositor.ts loc=L1 community=]
+NODE Player [src=engine/player.ts loc=L18 community=]
+NODE photoBudget.verify.test.ts [src=engine/photoBudget.verify.test.ts loc=L1 community=]
+NODE within() [src=lib/limits.ts loc=L5 community=]
+NODE lookTiles.ts [src=ui/lookTiles.ts loc=L1 community=]
+NODE music.ts [src=core/music.ts loc=L1 community=]
+NODE music.test.ts [src=core/music.test.ts loc=L1 community=]
+NODE buildFrame() [src=core/frame.ts loc=L274 community=]
+NODE media.test.ts [src=engine/media.test.ts loc=L1 community=]
+NODE .start() [src=engine/audio.ts loc=L232 community=]
+NODE render.ts [src=engine/render.ts loc=L1 community=]
+... (truncated — 71 more nodes cut by ~800-token budget. Narrow with context_filter=['call'] or use get_node for a specific symbol)

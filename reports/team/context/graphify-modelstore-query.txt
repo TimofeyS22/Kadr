@@ -1,0 +1,59 @@
+Graph: /Users/timofejsemikin/.codex/graphs/kadr-486f7fb/graphify-out/graph.json (2670 nodes) | Traversal: BFS depth=1 | Start: ['readPart()', 'partStore()', 'writePart()'] | 17 nodes found
+
+[i] Complete answer over budget: all 17 nodes and 38 edges shown (~1516 tokens vs the requested ~650-token budget). Edges are never dropped once every node fits, so this is already the full answer — raising --budget further will not shrink it. Narrow with context_filter=['call'] or use get_node for a specific symbol to reduce size instead.
+
+NODE writePart() [src=engine/modelStore.ts loc=L184 community=]
+NODE partStore() [src=engine/modelStore.ts loc=L165 community=]
+NODE readPart() [src=engine/modelStore.ts loc=L171 community=]
+NODE modelFiles.ts [src=engine/modelFiles.ts loc=L1 community=]
+NODE modelStore.ts [src=engine/modelStore.ts loc=L1 community=]
+NODE modelStore.test.ts [src=engine/modelStore.test.ts loc=L1 community=]
+NODE keptParts() [src=engine/modelFiles.ts loc=L111 community=]
+NODE keptFile() [src=engine/modelFiles.ts loc=L406 community=]
+NODE limited() [src=engine/modelStore.ts loc=L45 community=]
+NODE stores() [src=engine/modelStore.ts loc=L128 community=]
+NODE keep() [src=engine/modelFiles.ts loc=L137 community=]
+NODE asked() [src=engine/modelStore.ts loc=L150 community=]
+NODE failed() [src=engine/modelStore.ts loc=L137 community=]
+NODE noRoom() [src=engine/modelStore.ts loc=L147 community=]
+NODE .has() [src=engine/modelStore.ts loc=L36 community=]
+NODE .read() [src=engine/modelStore.ts loc=L37 community=]
+NODE .write() [src=engine/modelStore.ts loc=L38 community=]
+EDGE modelFiles.ts --imports [EXTRACTED context=import]--> readPart() at=engine/modelFiles.ts:L14
+EDGE modelStore.test.ts --imports [EXTRACTED context=import]--> readPart() at=engine/modelStore.test.ts:L2
+EDGE modelStore.ts --contains [EXTRACTED]--> readPart() at=engine/modelStore.ts:L171
+EDGE readPart() --calls [EXTRACTED context=call]--> stores() at=engine/modelStore.ts:L172
+EDGE readPart() --calls [EXTRACTED context=call]--> asked() at=engine/modelStore.ts:L173
+EDGE keptFile() --calls [EXTRACTED context=call]--> readPart() at=engine/modelFiles.ts:L415
+EDGE readPart() --calls [INFERRED context=call]--> .read() at=engine/modelStore.ts:L173
+EDGE modelFiles.ts --imports [EXTRACTED context=import]--> partStore() at=engine/modelFiles.ts:L14
+EDGE modelStore.test.ts --imports [EXTRACTED context=import]--> partStore() at=engine/modelStore.test.ts:L2
+EDGE modelStore.ts --contains [EXTRACTED]--> partStore() at=engine/modelStore.ts:L165
+EDGE partStore() --calls [EXTRACTED context=call]--> stores() at=engine/modelStore.ts:L166
+EDGE partStore() --calls [EXTRACTED context=call]--> asked() at=engine/modelStore.ts:L166
+EDGE keptParts() --calls [EXTRACTED context=call]--> partStore() at=engine/modelFiles.ts:L113
+EDGE partStore() --calls [INFERRED context=call]--> .has() at=engine/modelStore.ts:L166
+EDGE modelFiles.ts --imports [EXTRACTED context=import]--> writePart() at=engine/modelFiles.ts:L14
+EDGE modelStore.test.ts --imports [EXTRACTED context=import]--> writePart() at=engine/modelStore.test.ts:L2
+EDGE modelStore.ts --contains [EXTRACTED]--> writePart() at=engine/modelStore.ts:L184
+EDGE writePart() --calls [EXTRACTED context=call]--> stores() at=engine/modelStore.ts:L186
+EDGE writePart() --calls [EXTRACTED context=call]--> limited() at=engine/modelStore.ts:L188
+EDGE writePart() --calls [EXTRACTED context=call]--> noRoom() at=engine/modelStore.ts:L192
+EDGE writePart() --calls [EXTRACTED context=call]--> failed() at=engine/modelStore.ts:L194
+EDGE keep() --calls [EXTRACTED context=call]--> writePart() at=engine/modelFiles.ts:L139
+EDGE writePart() --calls [INFERRED context=call]--> .write() at=engine/modelStore.ts:L188
+EDGE modelFiles.ts --imports_from [EXTRACTED context=import]--> modelStore.ts at=engine/modelFiles.ts:L14
+EDGE modelFiles.ts --re_exports [EXTRACTED context=export]--> modelStore.ts at=engine/modelFiles.ts:L17
+EDGE modelFiles.ts --contains [EXTRACTED]--> keptParts() at=engine/modelFiles.ts:L111
+EDGE modelFiles.ts --contains [EXTRACTED]--> keep() at=engine/modelFiles.ts:L137
+EDGE modelFiles.ts --contains [EXTRACTED]--> keptFile() at=engine/modelFiles.ts:L406
+EDGE keptFile() --calls [EXTRACTED context=call]--> keptParts() at=engine/modelFiles.ts:L409
+EDGE modelStore.test.ts --imports_from [EXTRACTED context=import]--> modelStore.ts at=engine/modelStore.test.ts:L2
+EDGE modelStore.ts --contains [EXTRACTED]--> limited() at=engine/modelStore.ts:L45
+EDGE modelStore.ts --contains [EXTRACTED]--> stores() at=engine/modelStore.ts:L128
+EDGE modelStore.ts --contains [EXTRACTED]--> failed() at=engine/modelStore.ts:L137
+EDGE modelStore.ts --contains [EXTRACTED]--> noRoom() at=engine/modelStore.ts:L147
+EDGE modelStore.ts --contains [EXTRACTED]--> asked() at=engine/modelStore.ts:L150
+EDGE asked() --calls [EXTRACTED context=call]--> limited() at=engine/modelStore.ts:L153
+EDGE asked() --calls [EXTRACTED context=call]--> failed() at=engine/modelStore.ts:L158
+EDGE failed() --calls [EXTRACTED context=call]--> stores() at=engine/modelStore.ts:L139

@@ -1,0 +1,12 @@
+[graphify extract] scanning /Users/timofejsemikin/Developer/kadr-intake/src
+[graphify extract] --code-only: skipping 1 non-code file(s) (1 docs, 0 papers, 0 images) — no LLM extraction
+[graphify extract] found 295 code, 0 docs, 0 papers, 0 images
+[graphify extract] 13 file(s) not classified (no supported extension or shebang), skipped: base.css, blaze_face_short_range.tflite, capture.css, catalog.css, ck.css, detail.css (+7 more)
+[graphify extract] 1 file(s) skipped as potentially sensitive (rename or move if wrongly flagged): tokens.css
+[graphify extract] AST extraction on 295 code files...
+  AST cache: 0/295 files served from cache (0%); 295 to extract
+  AST extraction: 100/295 uncached files (33%)
+  AST extraction: 200/295 uncached files (67%)
+  AST extraction: 295/295 uncached files (100%)
+  warning: 29 code file(s) yielded no symbols (0.05 MB) — a data file, or source this extractor models no symbols for: core/captionDemo.test.ts, core/color.test.ts, core/decodeRefusal.test.ts, core/exportProgress.test.ts, core/faceTiles.test.ts (+24 more)
+[graphify extract] wrote /Users/timofejsemikin/.codex/graphs/kadr-486f7fb/graphify-out/graph.json — 2670 nodes, 9439 edges (no clustering)
