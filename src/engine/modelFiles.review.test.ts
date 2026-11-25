@@ -135,6 +135,28 @@ describe('speech model review', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it.each([true, false])('cancels a pending Cache write without retries or fallback (OPFS: %s)', async (opfs) => {
+    vi.useFakeTimers();
+    const { cached, stored, put } = stubStorage({ stallSecondPart: true, opfs });
+    stubPartHosts();
+    const abort = new AbortController();
+    let outcome: string | undefined;
+    const load = ensureFile(fixture.key, () => undefined, abort.signal).then(
+      () => { outcome = 'complete'; },
+      (error: Error) => { outcome = error.name; },
+    );
+    await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+    abort.abort();
+    await vi.advanceTimersByTimeAsync(100);
+    const promptOutcome = outcome;
+
+    // Leave enough time for any mistaken retries or fallback to run.
+    await vi.advanceTimersByTimeAsync(2 * WRITE_MS + 1_000);
+    await load;
+    expect({ promptOutcome, outcome, writes: put.mock.calls.length, cached: cached.size, opfs: stored.size, whole: await readFile() })
+      .toEqual({ promptOutcome: 'AbortError', outcome: 'AbortError', writes: 2, cached: 1, opfs: 0, whole: undefined });
+  });
+
   it('SW-S-3: can finish when the connection fails after the full part but before EOF', async () => {
     vi.useFakeTimers();
     stubStorage();

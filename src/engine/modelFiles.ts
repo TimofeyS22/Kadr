@@ -134,9 +134,9 @@ onStoreEvent((e) => {
   storeHeard?.(e.message);
 });
 
-async function keep(key: string, i: number, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
+async function keep(key: string, i: number, bytes: Uint8Array<ArrayBuffer>, signal?: AbortSignal): Promise<void> {
   const t = Date.now();
-  diag.store = await writePart(partId(key, i), bytes);
+  diag.store = await writePart(partId(key, i), bytes, signal);
   diag.firstWriteMs ??= Date.now() - t;
 }
 
@@ -151,7 +151,7 @@ const legacyAddresses = (key: string): Set<string> => {
  * over, the old copy goes. Whisper was asked for by "main" before its revision was pinned: the same bytes, if the
  * parts' checksums say so.
  */
-async function migrate(key: string, f: ModelFile, have: boolean[]): Promise<void> {
+async function migrate(key: string, f: ModelFile, have: boolean[], signal?: AbortSignal): Promise<void> {
   // Only where an older Kadr left its cache (looking must not create it), and never waited for: a Cache Storage that
   // does not answer would hold every first download at its very start (SW-S-2).
   if (typeof caches === 'undefined' || !(await within(caches.has(LEGACY), 'the older cache'))) return;
@@ -166,7 +166,7 @@ async function migrate(key: string, f: ModelFile, have: boolean[]): Promise<void
         if (have[i]) continue;
         const [a, b] = partRange(f, i);
         const bytes = new Uint8Array(await blob.slice(a, b + 1).arrayBuffer());
-        if (await checked(bytes, f, i)) { await keep(key, i, bytes); have[i] = true; }
+        if (await checked(bytes, f, i)) { await keep(key, i, bytes, signal); have[i] = true; }
       }
     }
     await old.delete(at);
@@ -366,7 +366,7 @@ export async function ensureFile(key: string, onProgress: (loaded: number, total
   if (!f) return;
   if (signal?.aborted) throw cancelled();
   const have = await keptParts(key, f);
-  if (have.some((x) => !x)) await migrate(key, f, have);
+  if (have.some((x) => !x)) await migrate(key, f, have, signal);
   const size = (i: number) => { const [a, b] = partRange(f, i); return b - a + 1; };
   let loaded = have.reduce((s, x, i) => s + (x ? size(i) : 0), 0);
   onProgress(loaded, f.size);
@@ -379,7 +379,7 @@ export async function ensureFile(key: string, onProgress: (loaded: number, total
     const valid = await checked(bytes, f, i);
     if (signal?.aborted) throw cancelled();
     if (!valid) throw new Error(`part ${i + 1} of ${key} does not match its checksum`);
-    await keep(key, i, bytes);
+    await keep(key, i, bytes, signal);
     if (signal?.aborted) throw cancelled();
     have[i] = true;
     loaded += bytes.byteLength;

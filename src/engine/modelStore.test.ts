@@ -70,6 +70,31 @@ describe('model parts: a store that does not answer gives way (SW-S-2)', () => {
     expect(match).toHaveBeenCalledTimes(3);
   });
 
+  it('allows a native Cache put begun before cancellation to settle without disabling the cache', async () => {
+    vi.stubGlobal('self', { location: { origin: ORIGIN } });
+    const saved = new Map<string, Response>();
+    let completePut: (() => void) | undefined;
+    const put = vi.fn(async (url: string, res: Response) => {
+      if (url.endsWith('/0')) await new Promise<void>((resolve) => { completePut = resolve; });
+      saved.set(url, res);
+    });
+    vi.stubGlobal('caches', { open: async () => ({ match: async (url: string) => saved.get(url)?.clone(), put }) });
+    const events: StoreEvent[] = [];
+    onStoreEvent((event) => events.push(event));
+    const abort = new AbortController();
+    const writing = writePart('repo/file/0', bytes(64), abort.signal);
+    await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    abort.abort('user cancelled');
+    await expect(writing).rejects.toMatchObject({ name: 'AbortError' });
+
+    expect(await partStore('repo/file/0', 64)).toBeNull();
+    completePut!();
+    expect(await partStore('repo/file/0', 64)).toBe('cache');
+    expect(await writePart('repo/file/1', bytes(64))).toBe('cache');
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(events).toEqual([]);
+  });
+
   it('a slow store is not a hung one: a look-up that takes 15 s is waited for, and one that hung once gets a second try', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('self', { location: { origin: ORIGIN } });
