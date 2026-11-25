@@ -4,7 +4,7 @@ import { importFiles, mainClips, newProject, pcmOf, probe, rmsOf } from './qa-vi
 
 const HOLD_MS = 25_000;
 const ENCODER_STALL = /video encoder of this device stopped responding/i;
-type Operation = 'write' | 'close';
+type Operation = 'write' | 'close' | 'getFile';
 type SinkEvent = { operation: Operation | 'abort'; phase: 'start' | 'done'; at: number; held: boolean };
 type Hold = { operation: Operation; untilReleased?: boolean };
 type SinkState = { hold: Hold | null; release: (() => void) | null; opened: number; events: SinkEvent[] };
@@ -26,27 +26,32 @@ test.beforeEach(async ({ page }) => {
     const proto = window.FileSystemFileHandle?.prototype;
     const create = proto?.createWritable;
     if (!proto || !create) return;
+    const run = async <T>(operation: SinkEvent['operation'], work: () => Promise<T>) => {
+      const hold = state.hold?.operation === operation ? state.hold : null;
+      const held = Boolean(hold);
+      state.events.push({ operation, phase: 'start', at: performance.now(), held });
+      if (hold) {
+        state.hold = null;
+        if (hold.untilReleased) {
+          await new Promise<void>((resolve) => { state.release = resolve; });
+          state.release = null;
+        } else {
+          await new Promise<void>((resolve) => setTimeout(resolve, holdMs));
+        }
+      }
+      const result = await work();
+      state.events.push({ operation, phase: 'done', at: performance.now(), held });
+      return result;
+    };
+    const getFile = proto.getFile;
+    proto.getFile = function () {
+      return this.name.startsWith('export-') ? run('getFile', () => getFile.call(this)) : getFile.call(this);
+    };
     proto.createWritable = async function (...args) {
       const real = await create.apply(this, args);
       if (!this.name.startsWith('export-')) return real;
       state.opened++;
       const writer = real.getWriter();
-      const run = async (operation: SinkEvent['operation'], work: () => Promise<void>) => {
-        const hold = state.hold?.operation === operation ? state.hold : null;
-        const held = Boolean(hold);
-        state.events.push({ operation, phase: 'start', at: performance.now(), held });
-        if (hold) {
-          state.hold = null;
-          if (hold.untilReleased) {
-            await new Promise<void>((resolve) => { state.release = resolve; });
-            state.release = null;
-          } else {
-            await new Promise<void>((resolve) => setTimeout(resolve, holdMs));
-          }
-        }
-        await work();
-        state.events.push({ operation, phase: 'done', at: performance.now(), held });
-      };
       const stream = new WritableStream<FileSystemWriteChunkType>({
         write: (chunk) => run('write', () => writer.write(chunk)),
         close: () => run('close', () => writer.close()).finally(() => writer.releaseLock()),
@@ -110,11 +115,56 @@ const stateOf = (page: Page) => page.evaluate(() => {
 });
 const holdSink = (page: Page, hold: Hold) => page.evaluate((next) => { window.exportStallTest.hold = next; }, hold);
 
-async function terminal(page: Page) {
-  await expect(ready(page).or(failed(page))).toBeVisible({ timeout: 60_000 });
+async function terminal(page: Page, timeout = 60_000) {
+  await expect(ready(page).or(failed(page))).toBeVisible({ timeout });
   const at = await page.evaluate(() => performance.now());
   const error = await failed(page).isVisible() ? await failed(page).innerText() : null;
   return { at, error };
+}
+
+for (const end of ['deadline', 'abort'] as const) {
+  test(`getFile after close ends on ${end} while the file is still pending (SW-C-3)`, async ({ page, browserName }, info) => {
+    const capability = await openForTest(page, browserName);
+    if (capability !== 'available') {
+      await startExport(page).click();
+      expect((await terminal(page)).error).toBeNull();
+      expect((await stateOf(page)).events).toEqual([]);
+      await checkFile(page, info);
+      return;
+    }
+
+    await holdSink(page, { operation: 'getFile', untilReleased: true });
+    await startExport(page).click();
+    await expect.poll(() => page.evaluate(() => Boolean(window.exportStallTest.release))).toBe(true);
+    const { events } = await stateOf(page);
+    const close = events.find((e) => e.operation === 'close' && e.phase === 'done');
+    const started = events.find((e) => e.operation === 'getFile' && e.phase === 'start' && e.held);
+    expect(close?.at).toBeLessThanOrEqual(started!.at);
+    console.log(JSON.stringify({ browserName, end, events }));
+
+    if (end === 'deadline') {
+      const result = await terminal(page, 35_000);
+      const elapsed = result.at - started!.at;
+      console.log(JSON.stringify({ browserName, end, elapsed, result }));
+      expect(result.error).toMatch(/browser’s storage does not answer/);
+      expect(elapsed).toBeGreaterThanOrEqual(30_000);
+      expect(elapsed).toBeLessThan(35_000);
+      await page.getByRole('button', { name: 'Back', exact: true }).click();
+    } else {
+      const clicked = Date.now();
+      await page.getByRole('button', { name: 'Settings', exact: true }).click();
+      await expect(startExport(page)).toBeVisible({ timeout: 10_000 });
+      expect(await failed(page).isVisible()).toBe(false);
+      console.log(JSON.stringify({ browserName, end, cancelledIn: Date.now() - clicked }));
+    }
+
+    expect(await page.evaluate(() => Boolean(window.exportStallTest.release))).toBe(true);
+    await startExport(page).click();
+    expect((await terminal(page)).error).toBeNull();
+    expect(await page.evaluate(() => Boolean(window.exportStallTest.release))).toBe(true);
+    await checkFile(page, info);
+    await page.evaluate(() => window.exportStallTest.release?.());
+  });
 }
 
 async function checkFile(page: Page, info: TestInfo) {
@@ -206,15 +256,23 @@ test('a pending file write ends on deadline or abort and another export can comp
       expect(await failed(page).isVisible()).toBe(false);
       console.log(JSON.stringify({ browserName, end, elapsed: Date.now() - started }));
     }
-    const { events } = await stateOf(page);
-    expect(events.filter((e) => e.held && e.phase === 'done')).toHaveLength(0);
-    const aborts = events.filter((e) => e.operation === 'abort' && e.phase === 'done').length;
+    const previous = await stateOf(page);
+    await startExport(page).click();
+    expect((await terminal(page)).error).toBeNull();
+    const retry = await stateOf(page);
+    expect(retry.opened).toBe(previous.opened + 1);
+    expect(retry.events.slice(previous.events.length).some((e) => e.operation === 'close' && e.phase === 'done')).toBe(true);
+    expect(retry.events.filter((e) => e.held && e.phase === 'done')).toHaveLength(0);
+    await checkFile(page, info);
+    expect(await page.evaluate(() => Boolean(window.exportStallTest.release))).toBe(true);
+    console.log(JSON.stringify({ browserName, end, retry: 'file saved while the previous writer was still held', opened: retry.opened }));
+
+    const aborts = retry.events.filter((e) => e.operation === 'abort' && e.phase === 'done').length;
     await page.evaluate(() => window.exportStallTest.release?.());
     await expect.poll(async () => (await stateOf(page)).events.filter((e) => e.operation === 'abort' && e.phase === 'done').length).toBe(aborts + 1);
-    await page.evaluate(() => { window.exportStallTest.events = []; });
+    if (end === 'deadline') {
+      await page.getByRole('button', { name: 'Export again', exact: true }).click();
+      await page.evaluate(() => { window.exportStallTest.events = []; });
+    }
   }
-  await startExport(page).click();
-  expect((await terminal(page)).error).toBeNull();
-  expect((await stateOf(page)).events.some((e) => e.operation === 'close' && e.phase === 'done')).toBe(true);
-  await checkFile(page, info);
 });

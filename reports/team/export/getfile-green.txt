@@ -1,0 +1,46 @@
+assets ready (build)
+14:29  up 8 days,  3:11, 1 user, load averages: 2.72 2.31 2.38
+
+Running 10 tests using 1 worker
+
+(node:11125) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"duration":6.014667,"frames":180,"tone":0.12479964115771273,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"282"}]}
+  ✓   1 [iphone-webkit] › e2e/qa-export-stall.spec.ts:126:3 › getFile after close ends on deadline while the file is still pending (SW-C-3) (3.9s)
+{"duration":6.014667,"frames":180,"tone":0.12479964115771273,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"282"}]}
+  ✓   2 [iphone-webkit] › e2e/qa-export-stall.spec.ts:126:3 › getFile after close ends on abort while the file is still pending (SW-C-3) (3.1s)
+{"browserName":"webkit","operation":"write","capability":"UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).","result":{"at":2647,"error":null},"opened":0,"events":[]}
+{"duration":6.014667,"frames":180,"tone":0.12479964115771273,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"282"}]}
+  ✓   3 [iphone-webkit] › e2e/qa-export-stall.spec.ts:195:3 › a slow export file write preserves the whole video (SW-C-3) (3.0s)
+{"browserName":"webkit","operation":"close","capability":"UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).","result":{"at":2599,"error":null},"opened":0,"events":[]}
+{"duration":6.014667,"frames":180,"tone":0.12479964115771273,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"282"}]}
+  ✓   4 [iphone-webkit] › e2e/qa-export-stall.spec.ts:195:3 › a slow export file close preserves the whole video (SW-C-3) (3.0s)
+{"browserName":"webkit","capability":"UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).","path":"memory"}
+{"duration":6.014667,"frames":180,"tone":0.12479964115771273,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"282"}]}
+  ✓   5 [iphone-webkit] › e2e/qa-export-stall.spec.ts:225:1 › a pending file write ends on deadline or abort and another export can complete (SW-C-3) (3.0s)
+(node:11507) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"browserName":"chromium","end":"deadline","events":[{"operation":"write","phase":"start","at":6191.800000011921,"held":false},{"operation":"write","phase":"done","at":6194.700000017881,"held":false},{"operation":"close","phase":"start","at":6194.700000017881,"held":false},{"operation":"close","phase":"done","at":6195.200000017881,"held":false},{"operation":"getFile","phase":"start","at":6195.200000017881,"held":true}]}
+{"browserName":"chromium","end":"deadline","elapsed":31003.59999999404,"result":{"at":37198.80000001192,"error":"Export failed: the browser’s storage does not answer"}}
+{"duration":6.036,"frames":180,"tone":0.12482198425183705,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"283"}]}
+  ✓   6 [android-chromium] › e2e/qa-export-stall.spec.ts:126:3 › getFile after close ends on deadline while the file is still pending (SW-C-3) (42.0s)
+{"browserName":"chromium","end":"abort","events":[{"operation":"write","phase":"start","at":5676.5999999940395,"held":false},{"operation":"write","phase":"done","at":5679.300000011921,"held":false},{"operation":"close","phase":"start","at":5679.300000011921,"held":false},{"operation":"close","phase":"done","at":5679.4000000059605,"held":false},{"operation":"getFile","phase":"start","at":5679.5,"held":true}]}
+{"browserName":"chromium","end":"abort","cancelledIn":38}
+{"duration":6.036,"frames":180,"tone":0.12482198425183705,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"283"}]}
+  ✓   7 [android-chromium] › e2e/qa-export-stall.spec.ts:126:3 › getFile after close ends on abort while the file is still pending (SW-C-3) (10.8s)
+{"browserName":"chromium","operation":"write","capability":"available","result":{"at":31064.09999999404,"error":null},"opened":1,"events":[{"operation":"write","phase":"start","at":5658,"held":true},{"operation":"write","phase":"done","at":30669.5,"held":true},{"operation":"close","phase":"start","at":30669.69999998808,"held":false},{"operation":"close","phase":"done","at":30670.29999998212,"held":false},{"operation":"getFile","phase":"start","at":30670.69999998808,"held":false},{"operation":"getFile","phase":"done","at":30671.09999999404,"held":false}]}
+{"duration":6.036,"frames":180,"tone":0.12482198425183705,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"283"}]}
+  ✓   8 [android-chromium] › e2e/qa-export-stall.spec.ts:195:3 › a slow export file write preserves the whole video (SW-C-3) (31.4s)
+{"browserName":"chromium","operation":"close","capability":"available","result":{"at":30861.40000000596,"error":null},"opened":1,"events":[{"operation":"write","phase":"start","at":5649.200000017881,"held":false},{"operation":"write","phase":"done","at":5652.100000023842,"held":false},{"operation":"close","phase":"start","at":5652.100000023842,"held":true},{"operation":"close","phase":"done","at":30655.600000023842,"held":true},{"operation":"getFile","phase":"start","at":30656,"held":false},{"operation":"getFile","phase":"done","at":30656.90000000596,"held":false}]}
+{"duration":6.036,"frames":180,"tone":0.12482198425183705,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"283"}]}
+  ✓   9 [android-chromium] › e2e/qa-export-stall.spec.ts:195:3 › a slow export file close preserves the whole video (SW-C-3) (31.2s)
+{"browserName":"chromium","end":"deadline","elapsed":30238.19999998808,"result":{"at":35882.5,"error":"Export failed: the browser’s storage does not answer"},"events":[{"operation":"write","phase":"start","at":5644.300000011921,"held":true}]}
+{"duration":6.036,"frames":180,"tone":0.12482198425183705,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"283"}]}
+{"browserName":"chromium","end":"deadline","retry":"file saved while the previous writer was still held","opened":2}
+{"browserName":"chromium","end":"abort","elapsed":5430}
+{"duration":6.036,"frames":180,"tone":0.12482198425183705,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"283"}]}
+{"browserName":"chromium","end":"abort","retry":"file saved while the previous writer was still held","opened":4}
+  ✓  10 [android-chromium] › e2e/qa-export-stall.spec.ts:225:1 › a pending file write ends on deadline or abort and another export can complete (SW-C-3) (55.5s)
+
+  10 passed (3.1m)
+14:32  up 8 days,  3:14, 1 user, load averages: 2.80 2.62 2.50

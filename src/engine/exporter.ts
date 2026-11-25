@@ -228,14 +228,15 @@ const OPFS_MS = 5000;
 /** No frame got through the encoder for this long while Kadr was on screen: it is stuck (the iOS Simulator's H.264
  * encoder stops after a few frames, docs/12) and the export says so instead of standing at the same percent forever. */
 const STALL_MS = 20_000;
-/** The storage deadline for a pending 16 MiB write or close (see the same write limit in modelStore.ts). */
+/** The storage deadline for a pending write, close, or getFile (see the 16 MiB write limit in modelStore.ts). */
 const DISK_STALL_MS = 30_000;
 /** An export that failed gets this long to close its encoders before they are dropped. */
 const ABANDON_MS = 5000;
 
 /**
- * The muxer can be waiting on writer.ready or writer.close after the last frame. A pending file operation has its
- * own deadline. Time in the background does not count, and Cancel rejects either wait at once.
+ * The muxer can wait on writer.ready or writer.close after the last frame, and the finished file still has to be
+ * opened. A pending file operation has its own deadline. Time in the background does not count, and Cancel rejects
+ * either wait at once.
  */
 function stallGuard(signal: AbortSignal, disk: DiskProgress) {
   let last = performance.now();
@@ -251,11 +252,11 @@ function stallGuard(signal: AbortSignal, disk: DiskProgress) {
   const timer = setInterval(() => {
     if (document.hidden) return visibility();
     if (stalled) return;
-    const writing = disk.pendingSince !== null;
+    const waitingForDisk = disk.pendingSince !== null;
     const since = Math.max(visibleSince, disk.pendingSince ?? Math.max(last, disk.finishedAt));
-    if (performance.now() - since <= (writing ? DISK_STALL_MS : STALL_MS)) return;
-    stalled = writing ? 'disk' : 'encoder';
-    fail(new MediaError(writing
+    if (performance.now() - since <= (waitingForDisk ? DISK_STALL_MS : STALL_MS)) return;
+    stalled = waitingForDisk ? 'disk' : 'encoder';
+    fail(new MediaError(waitingForDisk
       ? 'the browser’s storage does not answer'
       : 'The video encoder of this device stopped responding. Try a lower resolution or frame rate.'));
   }, 1000);
@@ -295,10 +296,10 @@ async function openStream(ext: string, type: string, progress: DiskProgress): Pr
   if (!disk) return null; // OPFS unavailable (private mode, old browser)
   const writer = disk.writable.getWriter();
   let interrupt: (() => void) | undefined;
-  const track = async (work: () => Promise<void>) => {
+  const track = async <T>(work: () => Promise<T>) => {
     progress.pendingSince = performance.now();
     try {
-      await new Promise<void>((resolve, reject) => {
+      return await new Promise<T>((resolve, reject) => {
         interrupt = () => reject(new DOMException('Export cancelled', 'AbortError'));
         void work().then(resolve, reject);
       });
@@ -320,8 +321,8 @@ async function openStream(ext: string, type: string, progress: DiskProgress): Pr
   });
   return {
     target: new StreamTarget(writable, { chunked: true }),
-    result: async () => { const file = await disk.file(); return { blob: new Blob([file], { type }), disk: file.name }; },
-    // A native abort can wait behind an in-flight write. Release the muxer's wait separately.
+    result: async () => { const file = await track(disk.file); return { blob: new Blob([file], { type }), disk: file.name }; },
+    // A native abort can wait behind an in-flight write and getFile has no abort API. Release our wait separately.
     drop: () => { interrupt?.(); void abort().catch(() => undefined); },
   };
 }
@@ -491,9 +492,14 @@ async function exportOnce(
     video.close();
     audio?.close();
     await encoding(output.finalize());
-    const { blob, disk } = await result();
+    const { blob, disk } = await guard.race(result());
     return { blob, disk, fileName: `${fileBase(p)}.${mp4 ? 'mp4' : 'webm'}`, seconds: (performance.now() - started) / 1000, noSound: !audio && soundEntries(p).length > 0 };
   } catch (e) {
+    if (output.state === 'finalized') {
+      // The muxer and the encoders have already closed. Only the file read can still be pending.
+      drop?.();
+      throw e;
+    }
     // A stuck encoder holds a graceful end forever: after a stall, or a Cancel that cannot end within ABANDON_MS,
     // the encoders are closed outright.
     const ended = !guard.stalled && await Promise.race([
