@@ -1,0 +1,108 @@
+Isolated minimal module tree. Only src/engine/modelFiles.ts restored from 486f7fb.
+Command: npm test -- src/engine/modelFiles.review.test.ts -t SW-S-3|oversized whole-file
+
+> kadr@1.9.16 test
+> vitest run src/engine/modelFiles.review.test.ts -t SW-S-3|oversized whole-file
+
+
+ RUN  v5.0.2 /Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-range-irip3o4q
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > SW-S-3: can finish when the connection fails after the full part but before EOF
+model review/model/resolve/rev/model.bin from own, try 1, part 1 goes on from byte 4: TypeError: Connection lost before EOF
+    at disconnected (/Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-range-irip3o4q/src/engine/modelFiles.review.test.ts:93:100)
+    at Object.pull (/Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-range-irip3o4q/src/engine/modelFiles.review.test.ts:87:35)
+    at invokePromiseCallback (node:internal/webstreams/util:172:10)
+    at Object.<anonymous> (node:internal/webstreams/util:177:23)
+    at readableStreamDefaultControllerCallPullIfNeeded (node:internal/webstreams/readablestream:2384:24)
+    at readableStreamDefaultControllerPullSteps (node:internal/webstreams/readablestream:2436:3)
+    at [kPull] (node:internal/webstreams/readablestream:1093:5)
+    at readableStreamDefaultReaderRead (node:internal/webstreams/readablestream:2269:39)
+    at ReadableStreamDefaultReader.read (node:internal/webstreams/readablestream:864:5)
+    at guarded (/Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-range-irip3o4q/src/engine/modelFiles.ts:196:44)
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > SW-S-3: can finish when the connection fails after the full part but before EOF
+model review/model/resolve/rev/model.bin from own, try 2, part 1 goes on from byte 4: Error: HTTP 416 for part 1 of 2 from the site
+    at /Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-range-irip3o4q/src/engine/modelFiles.ts:235:45
+    at guarded (/Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-range-irip3o4q/src/engine/modelFiles.ts:191:5)
+    at fetchPart (/Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-range-irip3o4q/src/engine/modelFiles.ts:232:3)
+    at Module.ensureFile (/Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-range-irip3o4q/src/engine/modelFiles.ts:373:23)
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > SW-S-3: can finish when the connection fails after the full part but before EOF
+model review/model/resolve/rev/model.bin from ranges, try 3, part 1 goes on from byte 4: Error: HTTP 416 for part 1 of 2 from the model host
+    at /Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-range-irip3o4q/src/engine/modelFiles.ts:235:45
+    at guarded (/Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-range-irip3o4q/src/engine/modelFiles.ts:191:5)
+    at fetchPart (/Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-range-irip3o4q/src/engine/modelFiles.ts:232:3)
+    at Module.ensureFile (/Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-range-irip3o4q/src/engine/modelFiles.ts:373:23)
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > rejects an oversized whole-file fallback even after receiving all expected bytes
+the model host ignores ranges: the file comes whole review/model/resolve/rev/model.bin
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > rejects an oversized whole-file fallback even after receiving all expected bytes
+model review/model/resolve/rev/model.bin from ranges, try 1: Error: the file is longer than expected
+    at /Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-range-irip3o4q/src/engine/modelFiles.ts:260:38
+    at guarded (/Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-range-irip3o4q/src/engine/modelFiles.ts:199:13)
+    at streamWhole (/Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-range-irip3o4q/src/engine/modelFiles.ts:256:3)
+    at Module.ensureFile (/Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-range-irip3o4q/src/engine/modelFiles.ts:367:9)
+
+ ❯ src/engine/modelFiles.review.test.ts (10 tests | 2 failed | 8 skipped) 3032ms
+   ❯ speech model review (10)
+     × SW-S-3: can finish when the connection fails after the full part but before EOF 28ms
+     × rejects an oversized whole-file fallback even after receiving all expected bytes 3003ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/engine/modelFiles.review.test.ts > speech model review > SW-S-3: can finish when the connection fails after the full part but before EOF
+AssertionError: expected { …(3) } to deeply equal { error: undefined, …(2) }
+
+- Expected
++ Received
+
+  {
+-   "error": undefined,
+-   "invalidRanges": [],
+-   "kept": Uint8Array [
+-     1,
+-     2,
+-     3,
+-     4,
+-     5,
+-     6,
+-     7,
++   "error": "model download stopped: HTTP 416 for part 1 of 2 from the model host",
++   "invalidRanges": [
++     "bytes=4-",
++     "bytes=4-3",
++     "bytes=4-3",
+    ],
++   "kept": undefined,
+  }
+
+ ❯ src/engine/modelFiles.review.test.ts:150:62
+    148|       return range === (url.startsWith(own) ? `bytes=${start}-` : `byt…
+    149|     });
+    150|     expect({ error, kept: await readFile(), invalidRanges }).toEqual({…
+       |                                                              ^
+    151|     expect(fetch).toHaveBeenCalledTimes(2);
+    152|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/engine/modelFiles.review.test.ts > speech model review > rejects an oversized whole-file fallback even after receiving all expected bytes
+AssertionError: expected "vi.fn()" to be called 3 times, but got 2 times
+ ❯ vi.waitFor.timeout src/engine/modelFiles.review.test.ts:198:42
+    196|     vi.stubGlobal('fetch', fetch);
+    197|     const load = ensureFile(fixture.key, () => undefined);
+    198|     await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3), { t…
+       |                                          ^
+    199|     await load;
+    200|     expect(put).toHaveBeenCalledTimes(2);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 8 skipped (10)
+   Start at  13:54:00
+   Duration  3.35s (tests 96%, transform 3%, import 1%)
+
+Exit status: 1

@@ -1,0 +1,107 @@
+
+> kadr@1.9.16 test
+> vitest run src/engine/modelFiles.review.test.ts -t cancels a pending Cache write
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - JSON import "../public/music/music.json" without import attributes (seo/legal.ts:5:19). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.0.2 /Users/timofejsemikin/Developer/kadr-speech-review
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > cancels a pending Cache write without retries or fallback (OPFS: true)
+model parts: cache stalled: write, cache: writing a part did not answer for 30 s
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > cancels a pending Cache write without retries or fallback (OPFS: true)
+model parts: cache stalled → fallback opfs: write, cache: writing a part did not answer for 30 s
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > cancels a pending Cache write without retries or fallback (OPFS: false)
+model parts: cache stalled: write, cache: writing a part did not answer for 30 s
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > cancels a pending Cache write without retries or fallback (OPFS: false)
+model parts: cache stalled → fallback memory: write, cache: writing a part did not answer for 30 s
+
+ ❯ src/engine/modelFiles.review.test.ts (12 tests | 2 failed | 10 skipped) 113ms
+   ❯ speech model review (12)
+     × cancels a pending Cache write without retries or fallback (OPFS: true) 60ms
+     × cancels a pending Cache write without retries or fallback (OPFS: false) 53ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/engine/modelFiles.review.test.ts > speech model review > cancels a pending Cache write without retries or fallback (OPFS: true)
+AssertionError: expected { promptOutcome: undefined, …(5) } to deeply equal { promptOutcome: 'AbortError', …(5) }
+
+- Expected
++ Received
+
+  {
+    "cached": 1,
+-   "opfs": 0,
++   "opfs": 1,
+    "outcome": "AbortError",
+-   "promptOutcome": "AbortError",
+-   "whole": undefined,
+-   "writes": 2,
++   "promptOutcome": undefined,
++   "whole": Uint8Array [
++     1,
++     2,
++     3,
++     4,
++     5,
++     6,
++     7,
++   ],
++   "writes": 3,
+  }
+
+ ❯ src/engine/modelFiles.review.test.ts:157:8
+    155|     await load;
+    156|     expect({ promptOutcome, outcome, writes: put.mock.calls.length, ca…
+    157|       .toEqual({ promptOutcome: 'AbortError', outcome: 'AbortError', w…
+       |        ^
+    158|   });
+    159|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/engine/modelFiles.review.test.ts > speech model review > cancels a pending Cache write without retries or fallback (OPFS: false)
+AssertionError: expected { promptOutcome: undefined, …(5) } to deeply equal { promptOutcome: 'AbortError', …(5) }
+
+- Expected
++ Received
+
+  {
+    "cached": 1,
+    "opfs": 0,
+    "outcome": "AbortError",
+-   "promptOutcome": "AbortError",
+-   "whole": undefined,
+-   "writes": 2,
++   "promptOutcome": undefined,
++   "whole": Uint8Array [
++     1,
++     2,
++     3,
++     4,
++     5,
++     6,
++     7,
++   ],
++   "writes": 3,
+  }
+
+ ❯ src/engine/modelFiles.review.test.ts:157:8
+    155|     await load;
+    156|     expect({ promptOutcome, outcome, writes: put.mock.calls.length, ca…
+    157|       .toEqual({ promptOutcome: 'AbortError', outcome: 'AbortError', w…
+       |        ^
+    158|   });
+    159|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 10 skipped (12)
+   Start at  14:26:57
+   Duration  238ms (tests 64%, transform 28%, import 7%, worker 1%)

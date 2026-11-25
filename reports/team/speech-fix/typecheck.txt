@@ -1,0 +1,3 @@
+
+> kadr@1.9.16 typecheck
+> tsc -b
