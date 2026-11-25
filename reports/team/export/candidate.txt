@@ -1,0 +1,42 @@
+
+Running 12 tests using 1 worker
+
+(node:8388) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+export with a hung probe and storage (iphone-webkit): 1 parts hung, made in 11.7 s, 6.02 s long
+  ✓   1 [iphone-webkit] › e2e/editor.spec.ts:4412:1 › an export never waits forever: an encoder probe that never answers and storage that never opens — the video is still made (14.1s)
+stuck encoder: the export ended in 21.2 s
+  ✓   2 [iphone-webkit] › e2e/editor.spec.ts:4448:1 › an encoder that stops answering mid-export ends the export with a clear message, not a percent that never moves (23.7s)
+encoder fallback, stall (iphone-webkit): avc1.42401f 180 packets; percents 0 2 4 5 6 7 8 9 11 12 13 14 15 16 17 18 21 23 24 26 27 29 30 31 32 33 34 35 36 37 38 39 41 42 43 44 45 46 47 48 49 50 51 54 55 57 58 59 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 91 92 93 94 95 96 97 98 99 100
+
+  ✓   3 [iphone-webkit] › e2e/qa-encoder-fallback.spec.ts:154:1 › H.264 High gives nothing back: the export starts again with Baseline by itself and the file is whole (3.0s)
+{"browserName":"webkit","operation":"write","capability":"UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).","result":{"at":2546,"error":null},"opened":0,"events":[]}
+{"duration":6.014667,"frames":180,"tone":0.12479964115771273,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"282"}]}
+  ✓   4 [iphone-webkit] › e2e/qa-export-stall.spec.ts:145:3 › a slow export file write preserves the whole video (SW-C-3) (3.0s)
+{"browserName":"webkit","operation":"close","capability":"UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).","result":{"at":2680,"error":null},"opened":0,"events":[]}
+{"duration":6.014667,"frames":180,"tone":0.12479964115771273,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"282"}]}
+  ✓   5 [iphone-webkit] › e2e/qa-export-stall.spec.ts:145:3 › a slow export file close preserves the whole video (SW-C-3) (3.1s)
+{"browserName":"webkit","capability":"UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).","path":"memory"}
+{"duration":6.014667,"frames":180,"tone":0.12479964115771273,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"282"}]}
+  ✓   6 [iphone-webkit] › e2e/qa-export-stall.spec.ts:175:1 › a pending file write ends on deadline or abort and another export can complete (SW-C-3) (3.2s)
+(node:8775) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+export with a hung probe and storage (android-chromium): 2 parts hung, made in 18.5 s, 6.04 s long
+  ✓   7 [android-chromium] › e2e/editor.spec.ts:4412:1 › an export never waits forever: an encoder probe that never answers and storage that never opens — the video is still made (20.1s)
+stuck encoder: the export ended in 24.2 s
+  ✓   8 [android-chromium] › e2e/editor.spec.ts:4448:1 › an encoder that stops answering mid-export ends the export with a clear message, not a percent that never moves (26.0s)
+encoder fallback, stall (android-chromium): avc1.64001f broken, took 4 frames; avc1.42401f 180 packets; percents 0 2 0 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100
+
+  ✓   9 [android-chromium] › e2e/qa-encoder-fallback.spec.ts:154:1 › H.264 High gives nothing back: the export starts again with Baseline by itself and the file is whole (27.1s)
+{"browserName":"chromium","operation":"write","capability":"available","result":{"at":30973.79999998212,"error":null},"opened":1,"events":[{"operation":"write","phase":"start","at":5865.699999988079,"held":true},{"operation":"write","phase":"done","at":30882.5,"held":true},{"operation":"close","phase":"start","at":30882.69999998808,"held":false},{"operation":"close","phase":"done","at":30883.399999976158,"held":false}]}
+{"duration":6.036,"frames":180,"tone":0.12482198425183705,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"283"}]}
+  ✓  10 [android-chromium] › e2e/qa-export-stall.spec.ts:145:3 › a slow export file write preserves the whole video (SW-C-3) (31.3s)
+{"browserName":"chromium","operation":"close","capability":"available","result":{"at":30944.20000001788,"error":null},"opened":1,"events":[{"operation":"write","phase":"start","at":5865.4000000059605,"held":false},{"operation":"write","phase":"done","at":5868.300000011921,"held":false},{"operation":"close","phase":"start","at":5868.4000000059605,"held":true},{"operation":"close","phase":"done","at":30872.600000023842,"held":true}]}
+{"duration":6.036,"frames":180,"tone":0.12482198425183705,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"283"}]}
+  ✓  11 [android-chromium] › e2e/qa-export-stall.spec.ts:145:3 › a slow export file close preserves the whole video (SW-C-3) (31.3s)
+{"browserName":"chromium","end":"deadline","elapsed":31324.80000001192,"result":{"at":37237,"error":"Export failed: the browser’s storage does not answer"},"events":[{"operation":"write","phase":"start","at":5912.199999988079,"held":true}]}
+{"browserName":"chromium","end":"abort","elapsed":5435}
+{"duration":6.036,"frames":180,"tone":0.12482198425183705,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"283"}]}
+  ✓  12 [android-chromium] › e2e/qa-export-stall.spec.ts:175:1 › a pending file write ends on deadline or abort and another export can complete (SW-C-3) (52.2s)
+
+  12 passed (4.0m)
