@@ -1,0 +1,112 @@
+v1.9.16 486f7fb runtime, 81b4c83 worktree. Run with it.fails temporarily changed to it in the review test only.
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - JSON import "../public/music/music.json" without import attributes (seo/legal.ts:5:19). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.0.2 /Users/timofejsemikin/Developer/kadr-speech-review
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > SW-S-2: can read a whole model when the cache stops writing after its first part
+model parts: cache stalled: write, cache: writing a part did not answer for 30 s
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > SW-S-2: can read a whole model when the cache stops writing after its first part
+model parts: cache stalled → fallback opfs: write, cache: writing a part did not answer for 30 s
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > SW-S-3: can finish when the connection fails after the full part but before EOF
+model review/model/resolve/rev/model.bin from own, try 1, part 1 goes on from byte 4: TypeError: Connection lost before EOF
+    at Object.pull (/Users/timofejsemikin/Developer/kadr-speech-review/src/engine/modelFiles.review.test.ts:74:38)
+    at invokePromiseCallback (node:internal/webstreams/util:172:10)
+    at Object.<anonymous> (node:internal/webstreams/util:177:23)
+    at readableStreamDefaultControllerCallPullIfNeeded (node:internal/webstreams/readablestream:2384:24)
+    at node:internal/webstreams/readablestream:2389:9
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > SW-S-3: can finish when the connection fails after the full part but before EOF
+model review/model/resolve/rev/model.bin from own, try 2, part 1 goes on from byte 4: Error: HTTP 416 for part 1 of 2 from the site
+    at /Users/timofejsemikin/Developer/kadr-speech-review/src/engine/modelFiles.ts:235:45
+    at guarded (/Users/timofejsemikin/Developer/kadr-speech-review/src/engine/modelFiles.ts:191:5)
+    at fetchPart (/Users/timofejsemikin/Developer/kadr-speech-review/src/engine/modelFiles.ts:232:3)
+    at Module.ensureFile (/Users/timofejsemikin/Developer/kadr-speech-review/src/engine/modelFiles.ts:373:23)
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > SW-S-3: can finish when the connection fails after the full part but before EOF
+model review/model/resolve/rev/model.bin from ranges, try 3, part 1 goes on from byte 4: Error: HTTP 416 for part 1 of 2 from the model host
+    at /Users/timofejsemikin/Developer/kadr-speech-review/src/engine/modelFiles.ts:235:45
+    at guarded (/Users/timofejsemikin/Developer/kadr-speech-review/src/engine/modelFiles.ts:191:5)
+    at fetchPart (/Users/timofejsemikin/Developer/kadr-speech-review/src/engine/modelFiles.ts:232:3)
+    at Module.ensureFile (/Users/timofejsemikin/Developer/kadr-speech-review/src/engine/modelFiles.ts:373:23)
+
+ ❯ src/engine/modelFiles.review.test.ts (3 tests | 2 failed) 75ms
+   ❯ speech model review (3)
+     × SW-S-2: can read a whole model when the cache stops writing after its first part 56ms
+     × SW-S-3: can finish when the connection fails after the full part but before EOF 6ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/engine/modelFiles.review.test.ts > speech model review > SW-S-2: can read a whole model when the cache stops writing after its first part
+AssertionError: expected undefined to deeply equal Uint8Array[ 1, 2, 3, 4, 5, 6, 7 ]
+
+- Expected:
+Uint8Array [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+]
+
++ Received:
+undefined
+
+ ❯ src/engine/modelFiles.review.test.ts:122:30
+    120|     expect(stored.size).toBe(1);
+    121|     expect(fetch).toHaveBeenCalledTimes(2);
+    122|     expect(await readFile()).toEqual(fixture.data);
+       |                              ^
+    123|   });
+    124|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/engine/modelFiles.review.test.ts > speech model review > SW-S-3: can finish when the connection fails after the full part but before EOF
+AssertionError: expected { …(3) } to deeply equal { error: undefined, …(2) }
+
+- Expected
++ Received
+
+  {
+-   "error": undefined,
+-   "invalidRanges": [],
+-   "kept": Uint8Array [
+-     1,
+-     2,
+-     3,
+-     4,
+-     5,
+-     6,
+-     7,
++   "error": "model download stopped: HTTP 416 for part 1 of 2 from the model host",
++   "invalidRanges": [
++     "bytes=4-",
++     "bytes=4-3",
++     "bytes=4-3",
+    ],
++   "kept": undefined,
+  }
+
+ ❯ src/engine/modelFiles.review.test.ts:137:62
+    135|       return range === (url.startsWith(own) ? `bytes=${start}-` : `byt…
+    136|     });
+    137|     expect({ error, kept: await readFile(), invalidRanges }).toEqual({…
+       |                                                              ^
+    138|   });
+    139| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+   Start at  11:56:02
+   Duration  201ms (tests 56%, transform 35%, import 8%, worker 2%)
+
+Exit status: 1
