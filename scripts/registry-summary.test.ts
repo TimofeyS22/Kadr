@@ -34,9 +34,29 @@ describe('registry count', () => {
     });
   });
 
+  it('keeps a P0 blocker when spacing around the table separators changes', () => {
+    const input = '  |V-1|P0|N4|суть|причина|открыта|L2|v1.9.16|основание|';
+    const { total, bySeverity: [p0] } = summarizeRegistry(input);
+
+    expect(total).toBe(1);
+    expect(p0).toMatchObject({ unresolved: [{ id: 'V-1' }], z1Blockers: [{ id: 'V-1' }] });
+  });
+
+  it.each([
+    ['an extra cell before the state', row('V-1', 'P0', 'открыта').replace('| причина |', '| причина | закрыта |')],
+    ['a missing closing pipe', row('V-1', 'P0', 'закрыта').slice(0, -1)],
+    ['an extra cell in the evidence', row('V-1', 'P0', limitation, `Лишняя | колонка · ${acceptance}`)],
+  ])('retains a malformed row for a blocking diagnostic with %s', (_case, input) => {
+    const { total, malformedRows, bySeverity: [p0] } = summarizeRegistry(input);
+
+    expect(total).toBe(1);
+    expect(malformedRows).toMatchObject([{ id: 'V-1' }]);
+    expect(p0.accepted).toEqual([]);
+  });
+
   it('records an explicit acceptance without removing the limitation from unresolved rows', () => {
     const input = [
-      row('V-223', 'P0', limitation, `Решение владельца · ${acceptance}`),
+      row('V-223', 'P0', limitation, `Решение владельца · <!-- пояснение --> · ${acceptance}`),
       row('V-224', 'P0', limitation),
     ].join('\n');
     const { bySeverity: [p0] } = summarizeRegistry(input);
@@ -60,7 +80,8 @@ describe('registry count', () => {
     ['a non-final marker', limitation, `${acceptance} · Решение отозвано`],
     ['conflicting markers', limitation, `<!-- owner-accepted-section-8: 2026-11-24 --> · ${acceptance}`],
     ['a malformed competing marker', limitation, `<!--owner-accepted-section-8: 2026-11-24 --> · ${acceptance}`],
-    ['an extra table cell', limitation, `Лишняя | колонка · ${acceptance}`],
+    ['an unclosed comment around the marker', limitation, `<!-- черновик · ${acceptance}`],
+    ['nested comment openings before the marker', limitation, `<!-- черновик <!-- пояснение --> · ${acceptance}`],
   ])('keeps a blocker with %s', (_case, state, evidence) => {
     const { bySeverity: [, p1] } = summarizeRegistry(row('V-1', 'P1', state, evidence));
 
