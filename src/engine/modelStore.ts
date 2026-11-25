@@ -117,26 +117,27 @@ const memoryStore: Store = {
   drop: async (prefix) => { for (const id of held.keys()) if (id.startsWith(prefix)) held.delete(id); },
 };
 
-/** Stores that stopped answering in this page or worker: not asked again until it is loaded anew. */
-const dead = new Set<StoreName>();
-const strikes: Partial<Record<StoreName, number>> = {};
+/** A store that stopped accepting parts may still be able to read the parts it already kept. */
+const unreadable = new Set<StoreName>();
+const unwritable = new Set<StoreName>();
 let listener: ((e: StoreEvent) => void) | null = null;
 /** Told of every store that failed or was given up on (the speech worker passes it to the page's log). */
 export const onStoreEvent = (fn: ((e: StoreEvent) => void) | null) => { listener = fn; };
 
-/** The stores this place has, in order, without the ones given up on. `keeps`: only the ones that outlive the session. */
-function stores(keeps = false): Store[] {
+/** Stores still available for the requested use. `keeps`: only the ones that outlive the session. */
+function stores(use: 'read' | 'write' = 'read', keeps = false): Store[] {
   const all: Store[] = [];
   if (typeof caches !== 'undefined') all.push(cacheStore);
   if (typeof navigator !== 'undefined' && typeof navigator.storage?.getDirectory === 'function') all.push(opfsStore);
   if (!keeps) all.push(memoryStore);
-  return all.filter((s) => !dead.has(s.name));
+  return all.filter((s) => !unreadable.has(s.name) && (use === 'read' || !unwritable.has(s.name)));
 }
 
 /** Notes that `s` did not do `op`; `giveUp` takes it out of use. */
 function failed(s: Store, op: StoreEvent['op'], e: unknown, giveUp: boolean): void {
-  if (giveUp) dead.add(s.name);
-  const next = giveUp ? stores()[0]?.name ?? null : null;
+  const use = op === 'write' ? 'write' : 'read';
+  if (giveUp) (use === 'write' ? unwritable : unreadable).add(s.name);
+  const next = giveUp ? stores(use)[0]?.name ?? null : null;
   const stalled = e instanceof Stalled;
   const message = `${s.name} ${stalled ? 'stalled' : 'failed'}${next ? ` → fallback ${next}` : ''}: ${op}, ${(e as Error).message}`;
   console.warn(`model parts: ${message}`);
@@ -146,24 +147,25 @@ function failed(s: Store, op: StoreEvent['op'], e: unknown, giveUp: boolean): vo
 /** A failure that another store cannot help with: the device is out of room, and they share it. */
 const noRoom = (e: unknown) => (e as Error).name === 'QuotaExceededError';
 
-/** `op` on store `s`, with a second try before the store is given up on; undefined when it was. */
-async function asked<T>(s: Store, op: 'look' | 'read', ms: number, run: () => Promise<T>): Promise<T | undefined> {
-  for (;;) {
+const operations = { look: 'looking a part up', read: 'reading a part', write: 'writing a part' };
+
+/** Tries `op` twice before giving up on this use of `s`. Returns undefined if both tries fail. */
+async function asked<T>(s: Store, op: keyof typeof operations, ms: number, run: () => Promise<T>): Promise<T | undefined> {
+  for (let attempt = 1; ; attempt++) {
     try {
-      const v = await limited(run(), ms, `${s.name}: ${op === 'look' ? 'looking a part up' : 'reading a part'}`);
-      strikes[s.name] = 0;
-      return v;
+      return await limited(run(), ms, `${s.name}: ${operations[op]}`);
     } catch (e) {
-      const n = (strikes[s.name] = (strikes[s.name] ?? 0) + 1);
-      failed(s, op, e, n >= STRIKES);
-      if (n >= STRIKES) return undefined;
+      if (op === 'write' && noRoom(e)) throw e;
+      const giveUp = attempt >= STRIKES;
+      failed(s, op, e, giveUp);
+      if (giveUp) return undefined;
     }
   }
 }
 
 /** The store that keeps part `id` whole, if any does. A store that does not answer twice is given up on. */
 export async function partStore(id: string, size: number, keeps = false): Promise<StoreName | null> {
-  for (const s of stores(keeps)) if (await asked(s, 'look', QUICK_MS, () => s.has(id, size))) return s.name;
+  for (const s of stores('read', keeps)) if (await asked(s, 'look', QUICK_MS, () => s.has(id, size))) return s.name;
   return null;
 }
 
@@ -183,16 +185,9 @@ export async function readPart(id: string, size: number): Promise<Uint8Array<Arr
  */
 export async function writePart(id: string, bytes: Uint8Array<ArrayBuffer>): Promise<StoreName> {
   for (;;) {
-    const s = stores()[0];
-    try {
-      await limited(s.write(id, bytes), WRITE_MS, `${s.name}: writing a part`);
-      strikes[s.name] = 0;
-      return s.name;
-    } catch (e) {
-      if (noRoom(e)) throw e;
-      const n = (strikes[s.name] = (strikes[s.name] ?? 0) + 1);
-      failed(s, 'write', e, n >= STRIKES);
-    }
+    const s = stores('write')[0];
+    const wrote = await asked(s, 'write', WRITE_MS, async () => { await s.write(id, bytes); return true; });
+    if (wrote) return s.name;
   }
 }
 
@@ -234,8 +229,8 @@ export const within = <T>(p: Promise<T>, what: string): Promise<T | undefined> =
 
 /** For tests: every store in use again, nothing held in memory. */
 export function resetStores(): void {
-  dead.clear();
-  for (const k of Object.keys(strikes) as StoreName[]) delete strikes[k];
+  unreadable.clear();
+  unwritable.clear();
   held.clear();
   opened = null;
 }

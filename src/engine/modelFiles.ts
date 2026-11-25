@@ -173,16 +173,21 @@ async function migrate(key: string, f: ModelFile, have: boolean[]): Promise<void
   }
 }
 
+/** Distinguishes a failed body read from a response or chunk that the loader rejected. */
+class BodyReadFailed extends Error {}
+
 /**
  * A response body read with a stall guard: `onChunk` gets each piece; no piece for STALL_MS aborts it. The
  * request is made inside, so the guard also covers a server that never answers.
  */
 async function guarded(target: string, init: RequestInit, onResponse: (res: Response) => void, onChunk: (b: Uint8Array) => void | Promise<void>, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) throw cancelled();
   const ctrl = new AbortController();
   const cancel = () => ctrl.abort();
   signal?.addEventListener('abort', cancel);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stalled = false;
+  let reading = false;
   const watch = () => { clearTimeout(timer); timer = setTimeout(() => { stalled = true; ctrl.abort(); }, STALL_MS); };
   try {
     watch();
@@ -193,14 +198,18 @@ async function guarded(target: string, init: RequestInit, onResponse: (res: Resp
     const reader = res.body.getReader();
     for (;;) {
       watch();
+      reading = true;
       const { done, value } = await reader.read();
+      reading = false;
       if (done) return;
       diag.firstByteMs ??= Date.now() - diagFrom;
       await onChunk(value);
     }
   } catch (e) {
     if (signal?.aborted) throw cancelled();
-    throw stalled ? new Error(`no data for ${STALL_MS / 1000} s`) : e;
+    const error = stalled ? new Error(`no data for ${STALL_MS / 1000} s`) : e;
+    if (reading) throw new BodyReadFailed(error instanceof Error ? error.message : String(error), { cause: error });
+    throw error;
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', cancel);
@@ -235,23 +244,34 @@ async function fetchPart(source: 'own' | 'ranges', key: string, f: ModelFile, pa
     if (res.status !== 206 && !whole) throw new Error(`HTTP ${res.status} for part ${i + 1} of ${f.parts.length} from ${source === 'own' ? 'the site' : 'the model host'}`);
     if (whole && part.at) { part.at = 0; onAt(); } // the whole part instead of its rest: from its first byte
   }, (value) => {
-    if (part.at + value.byteLength > out.byteLength) throw new Error(`part ${i + 1} is longer than expected`);
+    if (part.at + value.byteLength > out.byteLength) {
+      part.at = 0;
+      throw new Error(`part ${i + 1} is longer than expected`);
+    }
     out.set(value, part.at);
     part.at += value.byteLength;
     onAt();
-  }, signal);
+  }, signal).catch((e: unknown) => {
+    // The caller will still verify the complete bytes before it writes the part.
+    if (e instanceof BodyReadFailed && part.at === out.byteLength) return;
+    if (part.at === out.byteLength) part.at = 0;
+    throw e;
+  });
+  if (signal?.aborted) throw cancelled();
   if (part.at !== out.byteLength) throw new Error(`part ${i + 1} ended early`);
   return out;
 }
 
 /**
  * The whole file in one response from a host that ignores ranges, cut into parts as it comes: each missing part is
- * checked and kept as soon as it is whole, bytes of parts already kept are passed over. Slower to resume than parts
- * (it starts from the top), but it never waits forever and never keeps a broken part.
+ * checked and kept as soon as it is whole, except the last missing part, which waits for the end of the response.
+ * Bytes of parts already kept are passed over. Slower to resume than parts (it starts from the top).
  */
 async function streamWhole(key: string, f: ModelFile, have: boolean[], onPart: (i: number, bytes: Uint8Array<ArrayBuffer>) => Promise<void>, onBytes: (n: number) => void, signal?: AbortSignal): Promise<void> {
   let i = 0, at = 0; // part, bytes of it so far
   const size = (j: number) => partRange(f, j)[1] - partRange(f, j)[0] + 1;
+  const lastMissing = have.lastIndexOf(false);
+  let lastPart: Uint8Array<ArrayBuffer> | null = null;
   let part: Uint8Array<ArrayBuffer> | null = have[0] ? null : new Uint8Array(size(0));
   await guarded(url('ranges', key), {}, (res) => {
     if (res.status !== 200) throw new Error(`HTTP ${res.status} for the whole file`);
@@ -263,14 +283,18 @@ async function streamWhole(key: string, f: ModelFile, have: boolean[], onPart: (
       off += take;
       at += take;
       if (at === size(i)) {
-        if (part) await onPart(i, part);
+        if (part && i === lastMissing) lastPart = part;
+        else if (part) await onPart(i, part);
         i++;
         at = 0;
         part = i < f.parts.length && !have[i] ? new Uint8Array(size(i)) : null;
       }
     }
-  }, signal);
+  }, signal).catch((e: unknown) => {
+    if (!(e instanceof BodyReadFailed) || i !== f.parts.length) throw e;
+  });
   if (i !== f.parts.length) throw new Error(`the file ended early, in part ${i + 1}`);
+  if (lastPart) await onPart(lastMissing, lastPart);
 }
 
 /**
@@ -340,6 +364,7 @@ const final = (e: unknown) => (e as Error).name === 'AbortError' || (e as Error)
 export async function ensureFile(key: string, onProgress: (loaded: number, total: number) => void, signal?: AbortSignal): Promise<void> {
   const f = FILES[key];
   if (!f) return;
+  if (signal?.aborted) throw cancelled();
   const have = await keptParts(key, f);
   if (have.some((x) => !x)) await migrate(key, f, have);
   const size = (i: number) => { const [a, b] = partRange(f, i); return b - a + 1; };
@@ -350,8 +375,12 @@ export async function ensureFile(key: string, onProgress: (loaded: number, total
   let ranges = true; // the ranges host honours Range (else its whole file is cut into parts)
   let ownMissing = false; // the site answered with an error status: its copy is not there, the fallback keeps the file
   const keepPart = async (i: number, bytes: Uint8Array<ArrayBuffer>) => {
-    if (!(await checked(bytes, f, i))) throw new Error(`part ${i + 1} of ${key} does not match its checksum`);
+    if (signal?.aborted) throw cancelled();
+    const valid = await checked(bytes, f, i);
+    if (signal?.aborted) throw cancelled();
+    if (!valid) throw new Error(`part ${i + 1} of ${key} does not match its checksum`);
     await keep(key, i, bytes);
+    if (signal?.aborted) throw cancelled();
     have[i] = true;
     loaded += bytes.byteLength;
   };

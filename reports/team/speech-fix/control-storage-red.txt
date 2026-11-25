@@ -1,0 +1,63 @@
+Isolated minimal module tree. Only src/engine/modelStore.ts restored from 486f7fb.
+Command: npm test -- src/engine/modelFiles.review.test.ts -t SW-S-2
+
+> kadr@1.9.16 test
+> vitest run src/engine/modelFiles.review.test.ts -t SW-S-2
+
+
+ RUN  v5.0.2 /Users/timofejsemikin/Developer/kadr-speech-review/test-results/speech-storage-qjvoarob
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > SW-S-2: can restart offline in the same worker after a mid-file write stall (OPFS: true)
+model parts: cache stalled: write, cache: writing a part did not answer for 30 s
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > SW-S-2: can restart offline in the same worker after a mid-file write stall (OPFS: true)
+model parts: cache stalled → fallback opfs: write, cache: writing a part did not answer for 30 s
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > SW-S-2: can restart offline in the same worker after a mid-file write stall (OPFS: false)
+model parts: cache stalled: write, cache: writing a part did not answer for 30 s
+
+stderr | src/engine/modelFiles.review.test.ts > speech model review > SW-S-2: can restart offline in the same worker after a mid-file write stall (OPFS: false)
+model parts: cache stalled → fallback memory: write, cache: writing a part did not answer for 30 s
+
+ ❯ src/engine/modelFiles.review.test.ts (10 tests | 2 failed | 8 skipped) 112ms
+   ❯ speech model review (10)
+     × SW-S-2: can restart offline in the same worker after a mid-file write stall (OPFS: true) 58ms
+     × SW-S-2: can restart offline in the same worker after a mid-file write stall (OPFS: false) 54ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/engine/modelFiles.review.test.ts > speech model review > SW-S-2: can restart offline in the same worker after a mid-file write stall (OPFS: true)
+ FAIL  src/engine/modelFiles.review.test.ts > speech model review > SW-S-2: can restart offline in the same worker after a mid-file write stall (OPFS: false)
+AssertionError: expected undefined to deeply equal Uint8Array[ 1, 2, 3, 4, 5, 6, 7 ]
+
+- Expected:
+Uint8Array [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+]
+
++ Received:
+undefined
+
+ ❯ src/engine/modelFiles.review.test.ts:132:30
+    130|     expect(fetch).toHaveBeenCalledTimes(2);
+    131|     fetch.mockImplementation(async () => { throw new TypeError('Offlin…
+    132|     expect(await readFile()).toEqual(fixture.data);
+       |                              ^
+    133|     expect(await missingBytes('review/model')).toBe(opfs ? 0 : fixture…
+    134|     await ensureFile(fixture.key, () => undefined);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 8 skipped (10)
+   Start at  13:54:00
+   Duration  447ms (transform 49%, tests 43%, import 8%, worker 1%)
+
+Exit status: 1

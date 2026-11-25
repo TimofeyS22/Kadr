@@ -1,0 +1,15 @@
+
+> kadr@1.9.16 test
+> vitest run src/engine/modelFiles.review.test.ts src/engine/modelStore.test.ts src/engine/modelFiles.test.ts src/engine/modelResume.test.ts src/engine/asr-restart.verify.test.ts src/engine/captions-choice.verify.test.ts
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - JSON import "../public/music/music.json" without import attributes (seo/legal.ts:5:19). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.0.2 /Users/timofejsemikin/Developer/kadr-speech-review
+
+
+ Test Files  6 passed (6)
+      Tests  30 passed (30)
+   Start at  13:54:00
+   Duration  3.71s (tests 82%, transform 13%, import 5%)

@@ -14,13 +14,13 @@ const fixture = vi.hoisted(() => {
 
 vi.mock('./models.json', () => ({ default: fixture.manifest }));
 
-import { ensureFile, keptFile, setModelHosts } from './modelFiles';
+import { ensureFile, keptFile, missingBytes, setModelHosts } from './modelFiles';
 import { WRITE_MS, resetStores } from './modelStore';
 
 const own = 'https://kadr.test/models/';
 const ranges = 'https://ranges.test/';
 
-function stubStorage(stallSecondPart: boolean) {
+function stubStorage({ stallSecondPart = false, opfs = true } = {}) {
   const cached = new Map<string, Response>();
   const stored = new Map<string, Uint8Array<ArrayBuffer>>();
   const put = vi.fn(async (url: string, body: Response) => {
@@ -31,7 +31,7 @@ function stubStorage(stallSecondPart: boolean) {
     has: async () => false,
     open: async () => ({ match: async (url: string) => cached.get(url)?.clone(), put }),
   });
-  vi.stubGlobal('navigator', {
+  vi.stubGlobal('navigator', !opfs ? {} : {
     storage: {
       getDirectory: async () => ({
         getDirectoryHandle: async () => ({
@@ -54,8 +54,8 @@ function stubStorage(stallSecondPart: boolean) {
   return { cached, stored, put };
 }
 
-function stubPartHosts(failAfterFirstPart = false) {
-  let interrupted = false;
+function stubPartHosts(firstPart?: (bytes: Uint8Array<ArrayBuffer>) => Response) {
+  let sentFirstPart = false;
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const range = new Headers(init?.headers).get('range');
     const index = Number(url.split('/').pop());
@@ -65,22 +65,32 @@ function stubPartHosts(failAfterFirstPart = false) {
       return new Response(fixture.data.slice(Number(match[1]), Number(match[2]) + 1), { status: 206 });
     }
     const bytes = fixture.data.slice(index * fixture.partSize, (index + 1) * fixture.partSize);
-    if (range === `bytes=${bytes.length}-`) return new Response(null, { status: 416 });
-    if (failAfterFirstPart && index === 0 && !interrupted) {
-      let sent = false;
-      interrupted = true;
-      return new Response(new ReadableStream({
-        pull(controller) {
-          if (sent) controller.error(new TypeError('Connection lost before EOF'));
-          else { controller.enqueue(bytes); sent = true; }
-        },
-      }));
+    if (range) {
+      const match = /^bytes=(\d+)-$/.exec(range);
+      if (!match || Number(match[1]) >= bytes.length) return new Response(null, { status: 416 });
+      return new Response(bytes.subarray(Number(match[1])), { status: 206 });
+    }
+    if (firstPart && index === 0 && !sentFirstPart) {
+      sentFirstPart = true;
+      return firstPart(bytes);
     }
     return new Response(bytes);
   });
   vi.stubGlobal('fetch', fetch);
   return fetch;
 }
+
+function streamed(chunks: Uint8Array[], end = (controller: ReadableStreamDefaultController<Uint8Array>) => controller.close()) {
+  let next = 0;
+  return new Response(new ReadableStream({
+    pull(controller) {
+      if (next === chunks.length) end(controller);
+      else controller.enqueue(chunks[next++]);
+    },
+  }, { highWaterMark: 0 }));
+}
+
+const disconnected = (controller: ReadableStreamDefaultController<Uint8Array>) => controller.error(new TypeError('Connection lost before EOF'));
 
 async function readFile() {
   const hit = await keptFile(fixture.key);
@@ -100,16 +110,15 @@ describe('speech model review', () => {
   });
 
   it('reads both checked parts of a model downloaded through a working cache', async () => {
-    stubStorage(false);
+    stubStorage();
     stubPartHosts();
     await ensureFile(fixture.key, () => undefined);
     expect(await readFile()).toEqual(fixture.data);
   });
 
-  // These assertions describe the intended behavior and are red on 486f7fb.
-  it.fails('SW-S-2: can read a whole model when the cache stops writing after its first part', async () => {
+  it.each([true, false])('SW-S-2: can restart offline in the same worker after a mid-file write stall (OPFS: %s)', async (opfs) => {
     vi.useFakeTimers();
-    const { cached, stored, put } = stubStorage(true);
+    const { cached, stored, put } = stubStorage({ stallSecondPart: true, opfs });
     const fetch = stubPartHosts();
     const load = ensureFile(fixture.key, () => undefined);
     await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(2));
@@ -117,15 +126,19 @@ describe('speech model review', () => {
     await load;
     expect(put).toHaveBeenCalledTimes(3);
     expect(cached.size).toBe(1);
-    expect(stored.size).toBe(1);
+    expect(stored.size).toBe(opfs ? 1 : 0);
     expect(fetch).toHaveBeenCalledTimes(2);
+    fetch.mockImplementation(async () => { throw new TypeError('Offline'); });
     expect(await readFile()).toEqual(fixture.data);
+    expect(await missingBytes('review/model')).toBe(opfs ? 0 : fixture.data.length - fixture.partSize);
+    await ensureFile(fixture.key, () => undefined);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it.fails('SW-S-3: can finish when the connection fails after the full part but before EOF', async () => {
+  it('SW-S-3: can finish when the connection fails after the full part but before EOF', async () => {
     vi.useFakeTimers();
-    stubStorage(false);
-    const fetch = stubPartHosts(true);
+    stubStorage();
+    const fetch = stubPartHosts((bytes) => streamed([bytes], disconnected));
     const load = ensureFile(fixture.key, () => undefined).catch((error: Error) => error.message);
     await vi.advanceTimersByTimeAsync(20_000);
     const error = await load;
@@ -135,5 +148,56 @@ describe('speech model review', () => {
       return range === (url.startsWith(own) ? `bytes=${start}-` : `bytes=${start}-${start - 1}`) ? [range] : [];
     });
     expect({ error, kept: await readFile(), invalidRanges }).toEqual({ error: undefined, kept: fixture.data, invalidRanges: [] });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('resumes a short response from the last received byte', async () => {
+    vi.useFakeTimers();
+    stubStorage();
+    const fetch = stubPartHosts((bytes) => new Response(bytes.subarray(0, bytes.length - 1)));
+    const load = ensureFile(fixture.key, () => undefined);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await load;
+    expect(await readFile()).toEqual(fixture.data);
+    expect(new Headers(fetch.mock.calls[1][1]?.headers).get('range')).toBe(`bytes=${fixture.partSize - 1}-`);
+  });
+
+  it.each([
+    ['wrong hash and a transport failure', (bytes: Uint8Array<ArrayBuffer>) => streamed([bytes.map((byte) => byte ^ 1)], disconnected)],
+    ['extra bytes after the full part', (bytes: Uint8Array<ArrayBuffer>) => streamed([bytes, new Uint8Array([99])])],
+  ] as const)('rejects %s before writing a part, then retries it from the start', async (_name, body) => {
+    vi.useFakeTimers();
+    const { put } = stubStorage();
+    const fetch = stubPartHosts(body);
+    const load = ensureFile(fixture.key, () => undefined);
+    await vi.waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(2), { timeout: 3_000 });
+    await load;
+    expect(new Headers(fetch.mock.calls[1][1]?.headers).get('range')).toBe(`bytes=0-${fixture.partSize - 1}`);
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(await readFile()).toEqual(fixture.data);
+  });
+
+  it.each([disconnected, (controller: ReadableStreamDefaultController<Uint8Array>) => controller.close()])('does not write a fully received part after cancellation', async (end) => {
+    const { put } = stubStorage();
+    const abort = new AbortController();
+    const fetch = stubPartHosts((bytes) => streamed([bytes], (controller) => { abort.abort(); end(controller); }));
+    await expect(ensureFile(fixture.key, () => undefined, abort.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(put).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects an oversized whole-file fallback even after receiving all expected bytes', async () => {
+    vi.useFakeTimers();
+    const { put } = stubStorage();
+    setModelHosts({ own: null, ranges });
+    const fetch = vi.fn().mockImplementationOnce(() => new Response(fixture.data))
+      .mockImplementationOnce(() => streamed([fixture.data, new Uint8Array([99])]))
+      .mockImplementation(() => new Response(fixture.data));
+    vi.stubGlobal('fetch', fetch);
+    const load = ensureFile(fixture.key, () => undefined);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3), { timeout: 3_000 });
+    await load;
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(await readFile()).toEqual(fixture.data);
   });
 });

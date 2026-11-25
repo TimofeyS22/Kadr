@@ -29,7 +29,7 @@ describe('model parts: a store that does not answer gives way (SW-S-2)', () => {
     expect((await readPart('repo/file/0', 64))?.byteLength).toBe(64);
   });
 
-  it('a Cache Storage whose write never finishes: two tries, then the part is held in memory, and the cache is not asked again', async () => {
+  it('a Cache Storage whose write never finishes: two tries, then the part is held in memory, and future writes skip the cache', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('self', { location: { origin: ORIGIN } });
     fakeCaches('hangs');
@@ -44,6 +44,30 @@ describe('model parts: a store that does not answer gives way (SW-S-2)', () => {
     expect(await partStore('repo/file/1', 64)).toBe('memory');
     expect(await partStore('repo/file/1', 64, true)).toBeNull(); // held for this session only: still to come next time
     expect((await readPart('repo/file/0', 64))?.byteLength).toBe(64);
+  });
+
+  it('a cache read that never finishes: two tries, then the read falls back and the cache is not used again', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('self', { location: { origin: ORIGIN } });
+    vi.stubGlobal('navigator', {});
+    vi.stubGlobal('caches', undefined);
+    const part = bytes(64);
+    await writePart('repo/file/0', part);
+    const match = vi.fn(async () => ({ headers: new Headers({ 'content-length': '64' }), arrayBuffer: () => never<ArrayBuffer>() }));
+    vi.stubGlobal('caches', { open: async () => ({ match }) });
+    const events: StoreEvent[] = [];
+    onStoreEvent((e) => events.push(e));
+    expect(await partStore('repo/file/0', 64)).toBe('cache');
+
+    const read = readPart('repo/file/0', 64);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(await read).toEqual(part);
+    expect(match).toHaveBeenCalledTimes(3);
+    expect(events.map((e) => e.next)).toEqual([null, 'memory']);
+    expect(await partStore('repo/file/0', 64)).toBe('memory');
+    expect(await readPart('repo/file/0', 64)).toEqual(part);
+    expect(await writePart('repo/file/1', part)).toBe('memory');
+    expect(match).toHaveBeenCalledTimes(3);
   });
 
   it('a slow store is not a hung one: a look-up that takes 15 s is waited for, and one that hung once gets a second try', async () => {
