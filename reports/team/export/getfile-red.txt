@@ -1,0 +1,85 @@
+14:27  up 8 days,  3:10, 1 user, load averages: 2.10 2.08 2.32
+
+Running 2 tests using 1 worker
+
+(node:10916) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"browserName":"chromium","end":"deadline","events":[{"operation":"write","phase":"start","at":6106.800000011921,"held":false},{"operation":"write","phase":"done","at":6109.5999999940395,"held":false},{"operation":"close","phase":"start","at":6109.699999988079,"held":false},{"operation":"close","phase":"done","at":6110.199999988079,"held":false},{"operation":"getFile","phase":"start","at":6110.199999988079,"held":true}]}
+  ✘  1 [android-chromium] › e2e/qa-export-stall.spec.ts:126:3 › getFile after close ends on deadline while the file is still pending (SW-C-3) (42.0s)
+(node:10947) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"browserName":"chromium","end":"abort","events":[{"operation":"write","phase":"start","at":5704.799999982119,"held":false},{"operation":"write","phase":"done","at":5707.5999999940395,"held":false},{"operation":"close","phase":"start","at":5707.699999988079,"held":false},{"operation":"close","phase":"done","at":5707.799999982119,"held":false},{"operation":"getFile","phase":"start","at":5707.9000000059605,"held":true}]}
+  ✘  2 [android-chromium] › e2e/qa-export-stall.spec.ts:126:3 › getFile after close ends on abort while the file is still pending (SW-C-3) (16.3s)
+
+
+  1) [android-chromium] › e2e/qa-export-stall.spec.ts:126:3 › getFile after close ends on deadline while the file is still pending (SW-C-3)
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText(/Ready: .* MB/).or(locator('.error-text').filter({ hasText: 'Export failed:' }))
+    Expected: visible
+    Timeout: 35000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText(/Ready: .* MB/).or(locator('.error-text').filter({ hasText: 'Export failed:' })) with timeout 35000ms
+      - waiting for getByText(/Ready: .* MB/).or(locator('.error-text').filter({ hasText: 'Export failed:' }))
+
+
+      117 |
+      118 | async function terminal(page: Page, timeout = 60_000) {
+    > 119 |   await expect(ready(page).or(failed(page))).toBeVisible({ timeout });
+          |                                              ^
+      120 |   const at = await page.evaluate(() => performance.now());
+      121 |   const error = await failed(page).isVisible() ? await failed(page).innerText() : null;
+      122 |   return { at, error };
+        at terminal (/Users/timofejsemikin/Developer/kadr-export/e2e/qa-export-stall.spec.ts:119:46)
+        at /Users/timofejsemikin/Developer/kadr-export/e2e/qa-export-stall.spec.ts:146:28
+
+    Error Context: test-results/export/getfile-red/pw/qa-export-stall-getFile-af-25570-le-is-still-pending-SW-C-3--android-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/export/getfile-red/pw/qa-export-stall-getFile-af-25570-le-is-still-pending-SW-C-3--android-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/export/getfile-red/pw/qa-export-stall-getFile-af-25570-le-is-still-pending-SW-C-3--android-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [android-chromium] › e2e/qa-export-stall.spec.ts:126:3 › getFile after close ends on abort while the file is still pending (SW-C-3)
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('button', { name: /^Export video/ })
+    Expected: visible
+    Timeout: 10000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('button', { name: /^Export video/ }) with timeout 10000ms
+      - waiting for getByRole('button', { name: /^Export video/ })
+
+
+      154 |       const clicked = Date.now();
+      155 |       await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    > 156 |       await expect(startExport(page)).toBeVisible({ timeout: 10_000 });
+          |                                       ^
+      157 |       expect(await failed(page).isVisible()).toBe(false);
+      158 |       console.log(JSON.stringify({ browserName, end, cancelledIn: Date.now() - clicked }));
+      159 |     }
+        at /Users/timofejsemikin/Developer/kadr-export/e2e/qa-export-stall.spec.ts:156:39
+
+    Error Context: test-results/export/getfile-red/pw/qa-export-stall-getFile-af-b3c65-le-is-still-pending-SW-C-3--android-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/export/getfile-red/pw/qa-export-stall-getFile-af-b3c65-le-is-still-pending-SW-C-3--android-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/export/getfile-red/pw/qa-export-stall-getFile-af-b3c65-le-is-still-pending-SW-C-3--android-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [android-chromium] › e2e/qa-export-stall.spec.ts:126:3 › getFile after close ends on deadline while the file is still pending (SW-C-3)
+    [android-chromium] › e2e/qa-export-stall.spec.ts:126:3 › getFile after close ends on abort while the file is still pending (SW-C-3)
+14:28  up 8 days,  3:11, 1 user, load averages: 2.82 2.26 2.37

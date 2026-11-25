@@ -1,0 +1,81 @@
+
+Running 4 tests using 1 worker
+
+(node:7670) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"browserName":"webkit","operation":"write","capability":"UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).","result":{"at":2655,"error":null},"opened":0,"events":[]}
+{"duration":6.014667,"frames":180,"tone":0.12479964115771273,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"282"}]}
+  ✓  1 [iphone-webkit] › e2e/qa-export-stall.spec.ts:125:3 › a slow export file write preserves the whole video (SW-C-3) (3.9s)
+{"browserName":"webkit","operation":"close","capability":"UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).","result":{"at":2814,"error":null},"opened":0,"events":[]}
+{"duration":6.014667,"frames":180,"tone":0.12479964115771273,"streams":[{"codec_name":"h264","codec_type":"video","width":1280,"height":720,"r_frame_rate":"30/1","nb_read_frames":"180"},{"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","nb_read_frames":"282"}]}
+  ✓  2 [iphone-webkit] › e2e/qa-export-stall.spec.ts:125:3 › a slow export file close preserves the whole video (SW-C-3) (3.6s)
+(node:7850) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"browserName":"chromium","operation":"write","capability":"available","result":{"at":27224.80000001192,"error":"Export failed: The video encoder of this device stopped responding. Try a lower resolution or frame rate."},"opened":1,"events":[{"operation":"write","phase":"start","at":6817.0999999940395,"held":true}]}
+  ✘  3 [android-chromium] › e2e/qa-export-stall.spec.ts:125:3 › a slow export file write preserves the whole video (SW-C-3) (27.7s)
+(node:7892) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"browserName":"chromium","operation":"close","capability":"available","result":{"at":27319.80000001192,"error":"Export failed: The video encoder of this device stopped responding. Try a lower resolution or frame rate."},"opened":1,"events":[{"operation":"write","phase":"start","at":6720.700000017881,"held":false},{"operation":"write","phase":"done","at":6723.300000011921,"held":false},{"operation":"close","phase":"start","at":6723.300000011921,"held":true}]}
+  ✘  4 [android-chromium] › e2e/qa-export-stall.spec.ts:125:3 › a slow export file close preserves the whole video (SW-C-3) (27.7s)
+
+
+  1) [android-chromium] › e2e/qa-export-stall.spec.ts:125:3 › a slow export file write preserves the whole video (SW-C-3)
+
+    Error: elapsed 20408 ms since the sink operation began
+
+    expect(received).not.toMatch(expected)
+
+    Expected pattern: not /video encoder of this device stopped responding/i
+    Received string:      "Export failed: The video encoder of this device stopped responding. Try a lower resolution or frame rate."
+
+      138 |       const finished = events.find((e) => e.phase === 'done' && e.held);
+      139 |       expect(started?.operation, 'the selected sink operation was actually held').toBe(operation);
+    > 140 |       expect(result.error ?? '', `elapsed ${Math.round(result.at - started!.at)} ms since the sink operation began`).not.toMatch(ENCODER_STALL);
+          |                                                                                                                          ^
+      141 |       expect(result.error).toBeNull();
+      142 |       expect(finished?.at).toBeGreaterThanOrEqual(started!.at + HOLD_MS);
+      143 |       const closeStart = events.find((e) => e.operation === 'close' && e.phase === 'start');
+        at /Users/timofejsemikin/Developer/kadr-export/e2e/qa-export-stall.spec.ts:140:122
+
+    Error Context: test-results/export/baseline-repro/pw/qa-export-stall-a-slow-exp-58339-ves-the-whole-video-SW-C-3--android-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/export/baseline-repro/pw/qa-export-stall-a-slow-exp-58339-ves-the-whole-video-SW-C-3--android-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/export/baseline-repro/pw/qa-export-stall-a-slow-exp-58339-ves-the-whole-video-SW-C-3--android-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [android-chromium] › e2e/qa-export-stall.spec.ts:125:3 › a slow export file close preserves the whole video (SW-C-3)
+
+    Error: elapsed 20597 ms since the sink operation began
+
+    expect(received).not.toMatch(expected)
+
+    Expected pattern: not /video encoder of this device stopped responding/i
+    Received string:      "Export failed: The video encoder of this device stopped responding. Try a lower resolution or frame rate."
+
+      138 |       const finished = events.find((e) => e.phase === 'done' && e.held);
+      139 |       expect(started?.operation, 'the selected sink operation was actually held').toBe(operation);
+    > 140 |       expect(result.error ?? '', `elapsed ${Math.round(result.at - started!.at)} ms since the sink operation began`).not.toMatch(ENCODER_STALL);
+          |                                                                                                                          ^
+      141 |       expect(result.error).toBeNull();
+      142 |       expect(finished?.at).toBeGreaterThanOrEqual(started!.at + HOLD_MS);
+      143 |       const closeStart = events.find((e) => e.operation === 'close' && e.phase === 'start');
+        at /Users/timofejsemikin/Developer/kadr-export/e2e/qa-export-stall.spec.ts:140:122
+
+    Error Context: test-results/export/baseline-repro/pw/qa-export-stall-a-slow-exp-2a289-ves-the-whole-video-SW-C-3--android-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/export/baseline-repro/pw/qa-export-stall-a-slow-exp-2a289-ves-the-whole-video-SW-C-3--android-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/export/baseline-repro/pw/qa-export-stall-a-slow-exp-2a289-ves-the-whole-video-SW-C-3--android-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [android-chromium] › e2e/qa-export-stall.spec.ts:125:3 › a slow export file write preserves the whole video (SW-C-3)
+    [android-chromium] › e2e/qa-export-stall.spec.ts:125:3 › a slow export file close preserves the whole video (SW-C-3)
+  2 passed (1.1m)
