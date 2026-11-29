@@ -60,6 +60,36 @@ test('camera is modal and restores focus to the Camera button', async ({ page })
   checkRequests();
 });
 
+test('camera keys do not edit or play the project behind the dialog', async ({ page }) => {
+  const checkRequests = await watch(page);
+  await setup(page);
+  await importFiles(page, 'Media', ['photo.png']);
+  const clips = page.locator('.tl-row.main .clip');
+  await expect(clips).toHaveCount(1);
+  await page.getByRole('slider', { name: 'Position in the video' }).fill('1');
+  await closeTools(page);
+  await tool(page, 'Camera').click();
+  const dialog = camera(page);
+  await expect(dialog).toBeFocused();
+  const transport = page.locator('.transport .play-btn');
+  await expect(transport).toHaveAttribute('aria-label', 'Play');
+
+  await page.keyboard.press('Space');
+  expect.soft(await transport.getAttribute('aria-label'), 'Space leaves the project paused').toBe('Play');
+  await page.keyboard.press('s');
+  expect(await clips.count(), 'S leaves the clip intact').toBe(1);
+
+  await dialog.getByRole('button', { name: 'Edit script' }).press('Space');
+  const script = dialog.getByRole('textbox', { name: 'Script to read' });
+  await script.pressSequentially('s s');
+  await expect(script).toHaveValue('s s');
+  await dialog.getByRole('button', { name: 'Close camera' }).press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press('s');
+  await expect(clips).toHaveCount(2);
+  checkRequests();
+});
+
 test('camera exposes a named script and announces an active take', async ({ page }, info) => {
   const checkRequests = await watch(page);
   await page.setViewportSize({ width: 375, height: 667 });

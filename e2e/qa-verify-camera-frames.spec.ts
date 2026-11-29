@@ -22,9 +22,9 @@ async function countingCamera(page: Page) {
     localStorage.setItem('kadr.iosVideoTip.v3', '1');
     const w = window as unknown as { __e4: Counters; __seen: string[] };
     const c4: Counters = (w.__e4 = { paints: 0, cams: [], mirror: 0, recorders: [] });
-    // Every note as it is shown (a toast lives seconds; the outcome of a take is read from these).
+    // Every note as it is shown: a toast or an alert inside the camera.
     w.__seen = [];
-    new MutationObserver(() => document.querySelectorAll('.toast').forEach((el) => {
+    new MutationObserver(() => document.querySelectorAll('.toast, .camera [role=alert]').forEach((el) => {
       const text = el.textContent ?? '';
       if (!w.__seen.includes(text)) w.__seen.push(text);
     })).observe(document, { subtree: true, childList: true, characterData: true });

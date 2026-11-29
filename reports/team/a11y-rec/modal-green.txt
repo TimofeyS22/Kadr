@@ -1,0 +1,23 @@
+assets ready (build)
+ 2:09  up 12 days, 14:51, 2 users, load averages: 35.34 30.60 29.37
+
+Running 10 tests using 1 worker
+
+(node:64449) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [iphone-webkit] › e2e/editor.spec.ts:969:1 › a camera recorder that gives no video is said to within seconds, and an empty take is never "an unsupported format" (S-1-12) (16.2s)
+  ✓   2 [iphone-webkit] › e2e/editor.spec.ts:1001:1 › an empty camera take is reported after Escape closes a saving dialog (5.5s)
+  ✓   3 [iphone-webkit] › e2e/qa-a11y-record.spec.ts:63:1 › camera keys do not edit or play the project behind the dialog (1.9s)
+  ✓   4 [iphone-webkit] › e2e/qa-a11y-record.spec.ts:140:1 › Escape during a camera take saves it and releases both tracks (6.1s)
+  ✓   5 [iphone-webkit] › e2e/qa-media-camera.spec.ts:152:1 › a camera refused, missing or busy is said in Kadr's words; Close works and nothing is recorded (QA matrix Q-27, §3.8) (4.4s)
+(node:64763) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   6 [android-chromium] › e2e/editor.spec.ts:969:1 › a camera recorder that gives no video is said to within seconds, and an empty take is never "an unsupported format" (S-1-12) (14.4s)
+  ✓   7 [android-chromium] › e2e/editor.spec.ts:1001:1 › an empty camera take is reported after Escape closes a saving dialog (5.0s)
+  ✓   8 [android-chromium] › e2e/qa-a11y-record.spec.ts:63:1 › camera keys do not edit or play the project behind the dialog (2.8s)
+  ✓   9 [android-chromium] › e2e/qa-a11y-record.spec.ts:140:1 › Escape during a camera take saves it and releases both tracks (6.0s)
+  ✓  10 [android-chromium] › e2e/qa-media-camera.spec.ts:152:1 › a camera refused, missing or busy is said in Kadr's words; Close works and nothing is recorded (QA matrix Q-27, §3.8) (2.6s)
+
+  10 passed (1.2m)
+
+Candidate exit status: 0

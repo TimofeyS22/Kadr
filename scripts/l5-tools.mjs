@@ -115,7 +115,7 @@ const WATCH = `if (!window.__l5) {
   console.warn = function (...a) { try { window.__l5.warns.push(a.map((x) => x instanceof Error || (x && x.name && x.message) ? x.name + ': ' + x.message + ' @ ' + String(x.stack || '').slice(0, 600) : String(x)).join(' ').slice(0, 900)); } catch {} return warn.apply(this, a); };
   addEventListener('error', (e) => window.__l5.errors.push(String(e.message).slice(0, 200)));
   addEventListener('unhandledrejection', (e) => window.__l5.errors.push(String(e.reason && (e.reason.message || e.reason)).slice(0, 200)));
-  new MutationObserver(() => document.querySelectorAll('.toast.error').forEach((el) => { const t = el.textContent.slice(0, 200); if (!window.__l5.toasts.includes(t)) window.__l5.toasts.push(t); })).observe(document, { subtree: true, childList: true });
+  new MutationObserver(() => document.querySelectorAll('.toast.error, .camera [role=alert]').forEach((el) => { const t = el.textContent.slice(0, 200); if (!window.__l5.toasts.includes(t)) window.__l5.toasts.push(t); })).observe(document, { subtree: true, childList: true });
   Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true });
   const aclick = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function () { if (this.download && this.href.startsWith('blob:')) { window.__l5.saved = this.download; fetch(this.href).then((r) => r.blob()).then((b) => { window.__l5.blob = b; }); return; } return aclick.call(this); };

@@ -1,0 +1,47 @@
+e2e-slot: slot 1 after 160s
+ 2:08  up 12 days, 14:51, 2 users, load averages: 35.87 29.61 28.96
+
+Running 1 test using 1 worker
+
+(node:64152) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [android-chromium] › e2e/editor.spec.ts:1001:1 › an empty camera take is reported after Escape closes a saving dialog (15.5s)
+
+
+  1) [android-chromium] › e2e/editor.spec.ts:1001:1 › an empty camera take is reported after Escape closes a saving dialog
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.toast.error').filter({ hasText: 'The recording came out empty: the browser gave no video. Record again.' })
+    Expected: visible
+    Timeout: 8000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.toast.error').filter({ hasText: 'The recording came out empty: the browser gave no video. Record again.' }) with timeout 8000ms
+      - waiting for locator('.toast.error').filter({ hasText: 'The recording came out empty: the browser gave no video. Record again.' })
+
+
+      1013 |
+      1014 |   await page.evaluate(() => (window as unknown as { finishSilentCameraStop: () => void }).finishSilentCameraStop());
+    > 1015 |   await expect(empty).toBeVisible({ timeout: 8_000 });
+           |                       ^
+      1016 |   await expect(page.locator('.tl-row.main .clip')).toHaveCount(0);
+      1017 |   const errors = await page.evaluate(() => (window as unknown as { __toastErrors: string[] }).__toastErrors.splice(0));
+      1018 |   expect(errors).toHaveLength(1);
+        at /Users/timofejsemikin/Developer/kadr-a11y-review/e2e/editor.spec.ts:1015:23
+
+    Error Context: test-results/a11y-rec/modal-async-control/pw/editor-an-empty-camera-tak-c8f51-cape-closes-a-saving-dialog-android-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/a11y-rec/modal-async-control/pw/editor-an-empty-camera-tak-c8f51-cape-closes-a-saving-dialog-android-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/a11y-rec/modal-async-control/pw/editor-an-empty-camera-tak-c8f51-cape-closes-a-saving-dialog-android-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [android-chromium] › e2e/editor.spec.ts:1001:1 › an empty camera take is reported after Escape closes a saving dialog
+
+Expected-red control exit status: 1

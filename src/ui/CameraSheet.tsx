@@ -163,6 +163,7 @@ export function CameraSheet() {
   useEffect(() => {
     let alive = true;
     player.pause();
+    setError('');
     setState('starting');
     const md = navigator.mediaDevices;
     if (!md?.getUserMedia) { setError(t('No camera was found on this device')); setState('error'); return; }
@@ -230,6 +231,7 @@ export function CameraSheet() {
 
   function start() {
     if (!stream.current) return;
+    setError('');
     setEditing(false);
     setPreviewing(false);
     if (prompter.current) prompter.current.scrollTop = 0;
@@ -274,7 +276,11 @@ export function CameraSheet() {
     void r.take.discard();
     rec.current = null;
     track('camera_recording_empty', { seconds: Math.round(elapsed) });
-    editor().toast(said, 'error');
+    if (!dialog.current?.open) {
+      editor().toast(said, 'error');
+      return;
+    }
+    setError(said);
     if (prompter.current) prompter.current.scrollTop = 0; // the script waits at its start for the next take, not scrolled away
     setState('ready');
   }
@@ -313,7 +319,7 @@ export function CameraSheet() {
         </div>
       )}
       {state === 'countdown' && <div className="countdown ck-countdown" aria-live="assertive">{count}</div>}
-      {state === 'error' && <p className="camera-error ck-cam-note" role="alert"><CircleAlert aria-hidden />{error}</p>}
+      {error && <p className="camera-error ck-cam-note" role="alert"><CircleAlert aria-hidden />{error}</p>}
       {state === 'saving' && <p className="camera-error ck-cam-note" role="status">{t('Saving the recording…')}</p>}
       {editing && (
         <div className="script-editor ck-script">

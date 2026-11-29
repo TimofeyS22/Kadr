@@ -280,6 +280,7 @@ export function Editor({ id }: { id: string }) {
         if (s.closeSheet()) s.select(null);
         return;
       }
+      if (s.sheet === 'camera') return; // the modal's controls handle their own keys; the project stays paused
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable) return; // the s in a list must not cut the video (audit V-186)
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();

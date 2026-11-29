@@ -1,0 +1,116 @@
+e2e-slot: slot 1 after 75s
+ 2:01  up 12 days, 14:44, 2 users, load averages: 52.62 37.97 30.87
+
+Running 2 tests using 1 worker
+
+(node:59502) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [android-chromium] › e2e/editor.spec.ts:940:1 › a camera recorder that gives no video is said to within seconds, and an empty take is never "an unsupported format" (S-1-12) (27.4s)
+(node:59789) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  2 [android-chromium] › e2e/qa-a11y-record.spec.ts:63:1 › camera keys do not edit or play the project behind the dialog (6.0s)
+
+
+  1) [android-chromium] › e2e/editor.spec.ts:940:1 › a camera recorder that gives no video is said to within seconds, and an empty take is never "an unsupported format" (S-1-12)
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Camera' }).getByRole('alert').filter({ hasText: 'The recording did not start' })
+    Expected: visible
+    Timeout: 8000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "soft toBeVisible" getByRole('dialog', { name: 'Camera' }).getByRole('alert').filter({ hasText: 'The recording did not start' }) with timeout 8000ms
+      - waiting for getByRole('dialog', { name: 'Camera' }).getByRole('alert').filter({ hasText: 'The recording did not start' })
+
+
+      964 |   await page.getByRole('button', { name: 'Start recording' }).click();
+      965 |   await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible({ timeout: 10_000 }); // after 3-2-1
+    > 966 |   await expect.soft(said('The recording did not start')).toBeVisible({ timeout: 8_000 });
+          |                                                          ^
+      967 |   cameraErrors.push(...await alert.allTextContents());
+      968 |   await expect(page.getByRole('button', { name: 'Start recording' })).toBeEnabled(); // ready for the next take
+      969 |   // Stopped before that: an empty take is said to be empty and not imported. Before: "Unsupported file format".
+        at /Users/timofejsemikin/Developer/kadr-a11y-review/e2e/editor.spec.ts:966:58
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Camera' }).getByRole('alert').filter({ hasText: 'The recording came out empty' })
+    Expected: visible
+    Timeout: 8000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "soft toBeVisible" getByRole('dialog', { name: 'Camera' }).getByRole('alert').filter({ hasText: 'The recording came out empty' }) with timeout 8000ms
+      - waiting for getByRole('dialog', { name: 'Camera' }).getByRole('alert').filter({ hasText: 'The recording came out empty' })
+
+
+      973 |   await page.waitForTimeout(1000);
+      974 |   await page.getByRole('button', { name: 'Stop recording' }).click();
+    > 975 |   await expect.soft(said('The recording came out empty')).toBeVisible({ timeout: 8_000 });
+          |                                                           ^
+      976 |   cameraErrors.push(...await alert.allTextContents());
+      977 |   await expect(page.locator('.tl-row.main .clip')).toHaveCount(0);
+      978 |   await expect(camera.getByRole('button', { name: 'Start recording' })).toBeEnabled();
+        at /Users/timofejsemikin/Developer/kadr-a11y-review/e2e/editor.spec.ts:975:59
+
+    Error Context: test-results/a11y-rec/modal-control/pw/editor-a-camera-recorder-t-e989b--unsupported-format-S-1-12--android-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/a11y-rec/modal-control/pw/editor-a-camera-recorder-t-e989b--unsupported-format-S-1-12--android-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/a11y-rec/modal-control/pw/editor-a-camera-recorder-t-e989b--unsupported-format-S-1-12--android-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [android-chromium] › e2e/qa-a11y-record.spec.ts:63:1 › camera keys do not edit or play the project behind the dialog
+
+    Error: Space leaves the project paused
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "Play"
+    Received: "Pause"
+
+      76 |
+      77 |   await page.keyboard.press('Space');
+    > 78 |   expect.soft(await transport.getAttribute('aria-label'), 'Space leaves the project paused').toBe('Play');
+         |                                                                                              ^
+      79 |   await page.keyboard.press('s');
+      80 |   expect(await clips.count(), 'S leaves the clip intact').toBe(1);
+      81 |
+        at /Users/timofejsemikin/Developer/kadr-a11y-review/e2e/qa-a11y-record.spec.ts:78:94
+
+    Error: S leaves the clip intact
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 1
+    Received: 2
+
+      78 |   expect.soft(await transport.getAttribute('aria-label'), 'Space leaves the project paused').toBe('Play');
+      79 |   await page.keyboard.press('s');
+    > 80 |   expect(await clips.count(), 'S leaves the clip intact').toBe(1);
+         |                                                           ^
+      81 |
+      82 |   await dialog.getByRole('button', { name: 'Edit script' }).press('Space');
+      83 |   const script = dialog.getByRole('textbox', { name: 'Script to read' });
+        at /Users/timofejsemikin/Developer/kadr-a11y-review/e2e/qa-a11y-record.spec.ts:80:59
+
+    Error Context: test-results/a11y-rec/modal-control/pw/qa-a11y-record-camera-keys-5b70d-e-project-behind-the-dialog-android-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/a11y-rec/modal-control/pw/qa-a11y-record-camera-keys-5b70d-e-project-behind-the-dialog-android-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/a11y-rec/modal-control/pw/qa-a11y-record-camera-keys-5b70d-e-project-behind-the-dialog-android-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [android-chromium] › e2e/editor.spec.ts:940:1 › a camera recorder that gives no video is said to within seconds, and an empty take is never "an unsupported format" (S-1-12)
+    [android-chromium] › e2e/qa-a11y-record.spec.ts:63:1 › camera keys do not edit or play the project behind the dialog
+
+Exit status: 1
