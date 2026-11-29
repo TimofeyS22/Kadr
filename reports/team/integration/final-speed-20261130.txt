@@ -1,0 +1,119 @@
+ 2:20  up 12 days, 15:03, 2 users, load averages: 3.22 8.94 17.57
+
+Running 12 tests using 1 worker
+
+(node:70276) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+scrub and play (speed-webkit): scrub to frame, ms 32 46 37 53 43 68 27 46 43 27, p90 53; playback 60.3 fps
+  ✓   1 [speed-webkit] › e2e/qa-speed.spec.ts:21:1 › scrubbing shows a frame within 100 ms and a 1080p clip plays at 30 frames a second (9.8s)
+main thread held during export (speed-webkit): 225 beats, median 4 ms, p95 6 ms, max 9 ms, export 5 s
+  ✓   2 [speed-webkit] › e2e/qa-speed.spec.ts:84:1 › a tap is answered within 200 ms while a 1080p video exports (7.0s)
+overlay export (speed-webkit): 6.6 s for 30.0 s with a 4K overlay; frames into WebGL 0.9 ms each
+  ✓   3 [speed-webkit] › e2e/qa-speed.spec.ts:134:1 › a 30 s project with a 4K overlay exports within its own length, frames handed to WebGL in under 15 ms each (10.0s)
+?styles (speed-webkit): 216 drawings. Preview size (540×960): before v1.5 median 0.25, max 1.5 ms, v1.5 median 1, max 5.5 ms. Export size (1080×1920): before median 0.5, max 1.75, v1.5 median 1, max 5.25 ms. Slowest: caption comic 5.5/5.25, caption comic 4.75/4.75, caption glitch 4.5/3.75, caption candy 4/4, caption street 4/2.25. Budget 16 ms
+  ✓   4 [speed-webkit] › e2e/qa-speed.spec.ts:200:1 › every caption and text template draws within half a 30 fps frame at the preview size (?styles) (28.9s)
+person tools export (speed-webkit): 45.5 s for 30.01 s, 900 frames; mask 18.1 ms × 900, faces 35.8 ms × 900; masks 512 px long; load 3.7 → 4.7
+  ✓   5 [speed-webkit] › e2e/qa-speed.spec.ts:221:1 › a 30 s 1080p clip with Cutout, Hide faces and Auto reframe exports within 1.8× its length, its masks at most 512 px (54.8s)
+WebKit GPU process (speed-webkit): 82 MB after the import, 166 MB after the first 4K export, 198 MB after the second
+  ✓   6 [speed-webkit] › e2e/qa-speed.spec.ts:321:1 › a second 4K export in a row leaves WebKit's GPU process no fuller than the first (SW-L-2) (1.0m)
+(node:71156) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+scrub and play (speed-chromium): scrub to frame, ms 18 50 30 43 26 41 26 29 29 19, p90 43; playback 60.3 fps
+  ✓   7 [speed-chromium] › e2e/qa-speed.spec.ts:21:1 › scrubbing shows a frame within 100 ms and a 1080p clip plays at 30 frames a second (8.6s)
+main thread held during export (speed-chromium): 408 beats, median 0 ms, p95 7 ms, max 43 ms, export 7 s
+  ✓   8 [speed-chromium] › e2e/qa-speed.spec.ts:84:1 › a tap is answered within 200 ms while a 1080p video exports (8.2s)
+overlay export (speed-chromium): 9.4 s for 30.0 s with a 4K overlay; frames into WebGL 0.0 ms each
+  ✓   9 [speed-chromium] › e2e/qa-speed.spec.ts:134:1 › a 30 s project with a 4K overlay exports within its own length, frames handed to WebGL in under 15 ms each (11.5s)
+?styles (speed-chromium, CPU 4× slower): 216 drawings. Preview size (540×960): before v1.5 median 2.15, max 5.5 ms, v1.5 median 2.7, max 33.25 ms. Export size (1080×1920): before median 2.42, max 7.27, v1.5 median 3.3, max 33.18 ms. Slowest: caption spotlight 33.25/32.95, caption block3d 33.1/33.18, caption comic 32.9/33.1, caption glitch 32.9/33.15, caption stream 29.38/32.93. Budget 16 ms
+  ✘  10 [speed-chromium] › e2e/qa-speed.spec.ts:200:1 › every caption and text template draws within half a 30 fps frame at the preview size (?styles) (2.4m)
+(node:71412) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+person tools export (speed-chromium): 103.5 s for 30.04 s, 900 frames; mask 22.5 ms × 900, faces 112.4 ms × 900; masks 512 px long; load 17.7 → 29.9
+  ✘  11 [speed-chromium] › e2e/qa-speed.spec.ts:221:1 › a 30 s 1080p clip with Cutout, Hide faces and Auto reframe exports within 1.8× its length, its masks at most 512 px (2.2m)
+(node:72275) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  -  12 [speed-chromium] › e2e/qa-speed.spec.ts:321:1 › a second 4K export in a row leaves WebKit's GPU process no fuller than the first (SW-L-2)
+
+
+  1) [speed-chromium] › e2e/qa-speed.spec.ts:200:1 › every caption and text template draws within half a 30 fps frame at the preview size (?styles) 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  -  1
+    + Received  + 21
+
+    - Array []
+    + Array [
+    +   "caption soft en: 21.2 ms at preview size (budget 16)",
+    +   "caption serif en: 16.48 ms at preview size (budget 16)",
+    +   "caption sunset en: 21.23 ms at preview size (budget 16)",
+    +   "caption candy en: 16.48 ms at preview size (budget 16)",
+    +   "caption comic en: 32.9 ms at preview size (budget 16)",
+    +   "caption pastel en: 16.55 ms at preview size (budget 16)",
+    +   "caption street en: 27.85 ms at preview size (budget 16)",
+    +   "caption block3d en: 33.1 ms at preview size (budget 16)",
+    +   "caption fill en: 16.43 ms at preview size (budget 16)",
+    +   "caption lyrics en: 19.73 ms at preview size (budget 16)",
+    +   "caption gold en: 16.88 ms at preview size (budget 16)",
+    +   "caption spotlight en: 33.25 ms at preview size (budget 16)",
+    +   "caption pixel en: 16.38 ms at preview size (budget 16)",
+    +   "caption arcade en: 16.4 ms at preview size (budget 16)",
+    +   "caption glitch en: 32.9 ms at preview size (budget 16)",
+    +   "caption esports en: 20.23 ms at preview size (budget 16)",
+    +   "caption levelup en: 16.48 ms at preview size (budget 16)",
+    +   "caption stream en: 29.38 ms at preview size (budget 16)",
+    +   "caption corporate en: 16.52 ms at preview size (budget 16)",
+    + ]
+
+      210 |   console.log(`?styles (${info.project.name}${slowed ? ', CPU 4× slower' : ''}): ${r.rows.length} drawings. Preview size (540×960): before v1.5 ${stat(r.rows.filter((x) => !isNew(x)), 'msPreview')} ms, v1.5 ${stat(r.rows.filter(isNew), 'msPreview')} ms. Export size (1080×1920): before ${stat(r.rows.filter((x) => !isNew(x)), 'ms')}, v1.5 ${stat(r.rows.filter(isNew), 'ms')} ms. Slowest: ${[...r.rows].sort((a, b) => b.msPreview - a.msPreview).slice(0, 5).map((x) => `${x.kind} ${x.id} ${x.msPreview}/${x.ms}`).join(', ')}. Budget ${budget} ms`);
+      211 |   expect(r.rows.length, 'templates drawn').toBeGreaterThan(CAPTION_PRESETS.length);
+    > 212 |   expect(r.rows.filter((x) => x.msPreview > budget).map((x) => `${x.kind} ${x.id} ${x.lang}: ${x.msPreview} ms at preview size (budget ${budget})`)).toEqual([]);
+          |                                                                                                                                                      ^
+      213 | });
+      214 |
+      215 | // The person tools in an export (SW-L-1, Q-13/Q-14 on an iPhone 15: 107 s for a 30 s 1080p clip with Cutout, Hide
+        at /Users/timofejsemikin/Developer/kadr-intake/e2e/qa-speed.spec.ts:212:150
+
+    Error Context: test-results/final-speed/qa-speed-every-caption-and-a3c59-at-the-preview-size-styles--speed-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/final-speed/qa-speed-every-caption-and-a3c59-at-the-preview-size-styles--speed-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/final-speed/qa-speed-every-caption-and-a3c59-at-the-preview-size-styles--speed-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [speed-chromium] › e2e/qa-speed.spec.ts:221:1 › a 30 s 1080p clip with Cutout, Hide faces and Auto reframe exports within 1.8× its length, its masks at most 512 px 
+
+    Error: a 30 s 1080p clip with the person tools exports within 1.8× its length (54 s)
+
+    expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 54
+    Received:    103.547
+
+      310 |   expect(q.ops.faces?.n ?? 0, 'faces looked for in every frame').toBeGreaterThanOrEqual(899);
+      311 |   expect(q.maskSide, 'the segmenter gets the frame at most 512 px long (it answers at that size)').toBeLessThanOrEqual(512);
+    > 312 |   expect(seconds, 'a 30 s 1080p clip with the person tools exports within 1.8× its length (54 s)').toBeLessThanOrEqual(54);
+          |                                                                                                    ^
+      313 | });
+      314 |
+      315 | // A 4K export gives its GPU memory back when it ends (SW-L-2, V-190). On an iPhone 15 a 4K export of 40 photos that
+        at /Users/timofejsemikin/Developer/kadr-intake/e2e/qa-speed.spec.ts:312:100
+
+    Error Context: test-results/final-speed/qa-speed-a-30-s-1080p-clip-93f54-th-its-masks-at-most-512-px-speed-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/final-speed/qa-speed-a-30-s-1080p-clip-93f54-th-its-masks-at-most-512-px-speed-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/final-speed/qa-speed-a-30-s-1080p-clip-93f54-th-its-masks-at-most-512-px-speed-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [speed-chromium] › e2e/qa-speed.spec.ts:200:1 › every caption and text template draws within half a 30 fps frame at the preview size (?styles) 
+    [speed-chromium] › e2e/qa-speed.spec.ts:221:1 › a 30 s 1080p clip with Cutout, Hide faces and Auto reframe exports within 1.8× its length, its masks at most 512 px 
+  1 skipped
+  9 passed (8.1m)
