@@ -1,0 +1,148 @@
+{
+  "iphone-webkit": {
+    "durationMs": 17195,
+    "states": [
+      {
+        "event": "before deploy",
+        "installing": null,
+        "waiting": null,
+        "active": "activated",
+        "controller": "activated"
+      },
+      {
+        "event": "updatefound",
+        "installing": "installing",
+        "waiting": null,
+        "active": "activated",
+        "controller": "activated"
+      },
+      {
+        "event": "statechange: installed",
+        "installing": null,
+        "waiting": "installed",
+        "active": "activated",
+        "controller": "activated"
+      },
+      {
+        "event": "statechange: activating",
+        "installing": null,
+        "waiting": null,
+        "active": "activating",
+        "controller": "activating"
+      },
+      {
+        "event": "controllerchange",
+        "installing": null,
+        "waiting": null,
+        "active": "activating",
+        "controller": "activating"
+      },
+      {
+        "event": "statechange: activated",
+        "installing": null,
+        "waiting": null,
+        "active": "activated",
+        "controller": "activated"
+      }
+    ],
+    "workerResponses": [
+      {
+        "path": "/sw.js",
+        "status": 200
+      },
+      {
+        "path": "/workbox-d708dc38.js",
+        "status": 200
+      },
+      {
+        "path": "/sw.js",
+        "status": 200
+      },
+      {
+        "path": "/workbox-d708dc38.js",
+        "status": 200
+      },
+      {
+        "path": "/sw.js",
+        "status": 200
+      },
+      {
+        "path": "/sw.js",
+        "status": 200
+      }
+    ]
+  },
+  "android-chromium": {
+    "durationMs": 15051,
+    "states": [
+      {
+        "event": "before deploy",
+        "installing": null,
+        "waiting": null,
+        "active": "activated",
+        "controller": "activated"
+      },
+      {
+        "event": "updatefound",
+        "installing": "installing",
+        "waiting": null,
+        "active": "activated",
+        "controller": "activated"
+      },
+      {
+        "event": "statechange: installed",
+        "installing": null,
+        "waiting": "installed",
+        "active": "activated",
+        "controller": "activated"
+      },
+      {
+        "event": "statechange: activating",
+        "installing": null,
+        "waiting": null,
+        "active": "activating",
+        "controller": "redundant"
+      },
+      {
+        "event": "controllerchange",
+        "installing": null,
+        "waiting": null,
+        "active": "activating",
+        "controller": "activating"
+      },
+      {
+        "event": "statechange: activated",
+        "installing": null,
+        "waiting": null,
+        "active": "activated",
+        "controller": "activated"
+      }
+    ],
+    "workerResponses": [
+      {
+        "path": "/sw.js",
+        "status": 200
+      },
+      {
+        "path": "/workbox-d708dc38.js",
+        "status": 200
+      },
+      {
+        "path": "/sw.js",
+        "status": 200
+      },
+      {
+        "path": "/sw.js",
+        "status": 200
+      },
+      {
+        "path": "/sw.js",
+        "status": 200
+      },
+      {
+        "path": "/sw.js",
+        "status": 200
+      }
+    ]
+  }
+}

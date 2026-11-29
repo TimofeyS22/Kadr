@@ -30,13 +30,14 @@ const TYPES: Record<string, string> = {
 };
 
 /** The site as GitHub Pages serves it: whatever is in `dir` right now, cacheable for 10 minutes. */
-function pages(dir: string): Promise<{ url: string; close(): void }> {
+function pages(dir: string, workerResponses?: { path: string; status: number }[]): Promise<{ url: string; close(): void }> {
   const server = http.createServer((req, res) => {
     const p = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
     let file = path.join(dir, p.endsWith('/') ? `${p}index.html` : p);
     if (!file.startsWith(dir)) { res.writeHead(403).end(); return; }
     if (!fs.existsSync(file) && !path.extname(file)) file = path.join(dir, 'index.html');
     fs.readFile(file, (err, body) => {
+      if (p === '/sw.js' || p.startsWith('/workbox-')) workerResponses?.push({ path: p, status: err ? 404 : 200 });
       if (err) { res.writeHead(404, { 'content-type': 'text/html' }).end('<h1>404</h1>'); return; }
       // The length on HEAD too, as Pages sends it: scripts/smoke-live.mjs checks the model parts' sizes that way.
       res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'content-length': String(body.length), 'cache-control': 'max-age=600' }).end(body);
@@ -85,7 +86,13 @@ function deploy(site: string, build: string) {
 
 /** Russian interface, no tips; every toast the page shows is recorded as 'error: …' or 'info: …'. */
 async function watchToasts(page: Page, toasts: string[]) {
-  await page.addInitScript(() => { localStorage.setItem('kadr.locale', 'ru'); localStorage.setItem('kadr.tips', '99'); localStorage.setItem('kadr.iosFormatCard.v1', '1'); localStorage.setItem('kadr.hint.move', '1'); });
+  await page.addInitScript(() => {
+    localStorage.setItem('kadr.locale', 'ru');
+    localStorage.setItem('kadr.tips', '99');
+    localStorage.setItem('kadr.iosFormatCard.v1', '1');
+    localStorage.setItem('kadr.hint.move', '1');
+    localStorage.setItem('kadr.undoMoved.v1', '1');
+  });
   await page.exposeFunction('__toast', (s: string) => { if (!toasts.includes(s)) toasts.push(s); });
   await page.addInitScript(() => new MutationObserver(() => document.querySelectorAll('.toast').forEach((el) => {
     void (window as unknown as { __toast(s: string): Promise<void> }).__toast(`${el.classList.contains('error') ? 'error' : 'info'}: ${el.textContent}`);
@@ -106,6 +113,39 @@ async function openEditorWithSpeech(page: Page, url: string, toasts: string[]) {
 
 /** The entry script the page runs: which version it is. Null while it navigates. */
 const scriptOf = (page: Page) => page.evaluate(() => document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src ?? '').catch(() => null);
+
+interface WorkerState {
+  event: string;
+  installing: ServiceWorkerState | null;
+  waiting: ServiceWorkerState | null;
+  active: ServiceWorkerState | null;
+  controller: ServiceWorkerState | null;
+}
+
+/** Capture transient states before the browser starts installing the next worker. */
+async function watchWorkerUpdate(page: Page, states: WorkerState[]) {
+  await page.exposeFunction('__deployWorkerState', (state: WorkerState) => { states.push(state); });
+  await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) throw new Error('The open editor has no service worker registration');
+    const record = (event: string) => (window as unknown as {
+      __deployWorkerState(state: WorkerState): Promise<void>;
+    }).__deployWorkerState({
+      event,
+      installing: registration.installing?.state ?? null,
+      waiting: registration.waiting?.state ?? null,
+      active: registration.active?.state ?? null,
+      controller: navigator.serviceWorker.controller?.state ?? null,
+    });
+    registration.addEventListener('updatefound', () => {
+      void record('updatefound');
+      const worker = registration.installing;
+      worker?.addEventListener('statechange', () => { void record(`statechange: ${worker.state}`); });
+    });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { void record('controllerchange'); });
+    await record('before deploy');
+  });
+}
 
 async function makeReel(page: Page) {
   if (await page.getByRole('button', { name: 'Закрыть инструменты' }).isVisible()) await page.getByRole('button', { name: 'Закрыть инструменты' }).click();
@@ -205,17 +245,21 @@ test('a lazy chunk that is gone (the home screen\'s example) reloads the page in
 test.describe('with the service worker', () => {
   test.use({ serviceWorkers: 'allow' });
 
-  test('a new version waits: the open editor is never reloaded, works on its own cached files, and the home screen takes the update', async ({ page }) => { // both engines: Playwright's WebKit runs the service worker (V-184)
+  test('a new version waits: the open editor is never reloaded, works on its own cached files, and the home screen takes the update', async ({ page }, testInfo) => { // both engines: Playwright's WebKit runs the service worker (V-184)
     test.setTimeout(400_000);
     const site = path.join(tmp, 'site');
     copyBuild(BUILD, site);
-    const server = await pages(site);
+    const states: WorkerState[] = [];
+    const workerResponses: { path: string; status: number }[] = [];
+    const server = await pages(site, workerResponses);
     try {
       const toasts: string[] = [];
       const entry = () => scriptOf(page);
       await page.goto(server.url);
       await page.evaluate(async () => { await navigator.serviceWorker.ready; });
       await openEditorWithSpeech(page, server.url, toasts); // now under the service worker, with its cached files
+      await watchWorkerUpdate(page, states);
+      await expect(page.getByText('«Отменить» и «Повторить» теперь под кадром ↓', { exact: true }), 'the editor fixture starts with tips dismissed').toBeHidden();
       const before = await entry();
       let loads = 0;
       page.on('load', () => loads++);
@@ -236,6 +280,10 @@ test.describe('with the service worker', () => {
       await expect.poll(async () => (await entry()) ?? before, { timeout: 60_000 }).not.toBe(before);
     } finally {
       server.close();
+      await testInfo.attach('service worker update', {
+        body: JSON.stringify({ states, workerResponses }, null, 2),
+        contentType: 'application/json',
+      });
     }
   });
 
