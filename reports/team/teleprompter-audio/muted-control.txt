@@ -1,0 +1,9 @@
+{"kind":"export","tone":440,"duration":4.009333,"streams":[{"codec_name":"h264","codec_type":"video","width":720,"height":1280,"nb_read_frames":"120"},{"codec_name":"aac","codec_type":"audio","nb_read_frames":"188"}],"windows":[{"start":0.4,"rms":0.20004567756759958,"toneRatio":0.9999865268048628},{"start":1.1,"rms":0.19988903560928512,"toneRatio":0.999989331417089},{"start":1.8,"rms":0.2000517817515164,"toneRatio":0.9999878014975376}]}
+{"kind":"export","tone":440,"duration":4.009,"streams":[{"codec_name":"h264","codec_type":"video","width":720,"height":1280,"nb_read_frames":"120"},{"codec_name":"aac","codec_type":"audio","nb_read_frames":"188"}],"windows":[{"start":0.4,"rms":0,"toneRatio":0},{"start":1.1,"rms":0,"toneRatio":0},{"start":1.8,"rms":0,"toneRatio":0}]}
+export RMS at 0.4s
+
+expect(received).toBeGreaterThan(expected)
+
+Expected: > 0.03
+Received:   0
+Control passed: checkTone rejected the muted file with both tracks and matching duration.

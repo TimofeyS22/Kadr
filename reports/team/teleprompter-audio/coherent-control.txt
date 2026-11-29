@@ -1,0 +1,89 @@
+e2e-slot: slot 1 after 1095s
+assets ready (build)
+ 1:45  up 12 days, 14:27, 2 users, load averages: 49.84 43.78 31.57
+
+Running 4 tests using 1 worker
+
+(node:48912) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"kind":"recording","tone":440,"duration":4.02,"streams":[{"codec_name":"aac","codec_type":"audio","nb_read_frames":"187"},{"codec_name":"h264","codec_type":"video","width":640,"height":360,"nb_read_frames":"102"}],"windows":[{"start":0.4,"rms":0.2000539312994504,"toneRatio":0.9999859829036833},{"start":1.1,"rms":0.19990601841520456,"toneRatio":0.9999885823701642},{"start":1.8,"rms":0.2000635207465106,"toneRatio":0.999986555285743}]}
+{"kind":"export","tone":440,"duration":4.009333,"streams":[{"codec_name":"h264","codec_type":"video","width":720,"height":1280,"nb_read_frames":"120"},{"codec_name":"aac","codec_type":"audio","nb_read_frames":"188"}],"windows":[{"start":0.4,"rms":0.20004567756759958,"toneRatio":0.9999857659369514},{"start":1.1,"rms":0.19988903560928512,"toneRatio":0.9999883606253581},{"start":1.8,"rms":0.2000517817515164,"toneRatio":0.9999862820624356}]}
+  ✓  1 [iphone-webkit] › e2e/qa-media-camera-audio.spec.ts:129:3 › teleprompter keeps the user camera microphone in the recording and export (20.6s)
+{"kind":"recording","tone":660,"duration":3.505,"streams":[{"codec_name":"aac","codec_type":"audio","nb_read_frames":"163"},{"codec_name":"h264","codec_type":"video","width":640,"height":360,"nb_read_frames":"95"}],"windows":[{"start":0.4,"rms":0.20005327748944798,"toneRatio":0.9999762688491268},{"start":1.1,"rms":0.20008582276652007,"toneRatio":0.9999754112175453},{"start":1.8,"rms":0.20007101990095663,"toneRatio":0.9999751878418204}]}
+{"kind":"export","tone":660,"duration":3.497354,"streams":[{"codec_name":"h264","codec_type":"video","width":720,"height":1280,"nb_read_frames":"104"},{"codec_name":"aac","codec_type":"audio","nb_read_frames":"164"}],"windows":[{"start":0.4,"rms":0.2000306081166349,"toneRatio":0.9999767600995281},{"start":1.1,"rms":0.20005743661685313,"toneRatio":0.9999756018247197},{"start":1.8,"rms":0.20004623025319243,"toneRatio":0.9999752547857288}]}
+  ✓  2 [iphone-webkit] › e2e/qa-media-camera-audio.spec.ts:129:3 › teleprompter keeps the environment camera microphone in the recording and export (18.4s)
+(node:49516) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"kind":"recording","tone":440,"duration":3.6427,"streams":[{"codec_name":"aac","codec_type":"audio","nb_read_frames":"170"},{"codec_name":"h264","codec_type":"video","width":640,"height":360,"nb_read_frames":"107"}],"windows":[{"start":0.4,"rms":0.1999039138089369,"toneRatio":0.9999474040880382},{"start":1.1,"rms":0.19999045404148755,"toneRatio":0.9999511530274193},{"start":1.8,"rms":0.19987144315616912,"toneRatio":0.9999475406049116}]}
+{"kind":"export","tone":440,"duration":3.668,"streams":[{"codec_name":"h264","codec_type":"video","width":720,"height":1280,"nb_read_frames":"109"},{"codec_name":"aac","codec_type":"audio","nb_read_frames":"172"}],"windows":[{"start":0.4,"rms":0.1999048534956263,"toneRatio":0.9999258363591038},{"start":1.1,"rms":0.19992509163301145,"toneRatio":0.9999347907457727},{"start":1.8,"rms":0.19988786183749052,"toneRatio":0.6100223746725986}]}
+  ✘  3 [android-chromium] › e2e/qa-media-camera-audio.spec.ts:129:3 › teleprompter keeps the user camera microphone in the recording and export (26.7s)
+(node:49978) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"kind":"recording","tone":660,"duration":3.686033,"streams":[{"codec_name":"aac","codec_type":"audio","nb_read_frames":"172"},{"codec_name":"h264","codec_type":"video","width":640,"height":360,"nb_read_frames":"111"}],"windows":[{"start":0.4,"rms":0.1998091446273813,"toneRatio":0.9999049212837992},{"start":1.1,"rms":0.19977039561578458,"toneRatio":0.9999111578160694},{"start":1.8,"rms":0.19976054367919016,"toneRatio":0.9999094383450279}]}
+{"kind":"export","tone":660,"duration":3.710688,"streams":[{"codec_name":"h264","codec_type":"video","width":720,"height":1280,"nb_read_frames":"111"},{"codec_name":"aac","codec_type":"audio","nb_read_frames":"174"}],"windows":[{"start":0.4,"rms":0.1998374498219289,"toneRatio":0.9998631657500098},{"start":1.1,"rms":0.19973009870896513,"toneRatio":0.9998722964171524},{"start":1.8,"rms":0.19996279215414042,"toneRatio":0.2897110720373975}]}
+  ✘  4 [android-chromium] › e2e/qa-media-camera-audio.spec.ts:129:3 › teleprompter keeps the environment camera microphone in the recording and export (23.5s)
+
+
+  1) [android-chromium] › e2e/qa-media-camera-audio.spec.ts:129:3 › teleprompter keeps the user camera microphone in the recording and export
+
+    Error: export energy at 440 Hz at 1.8s
+
+    expect(received).toBeGreaterThan(expected)
+
+    Expected: > 0.8
+    Received:   0.6100223746725986
+
+      121 |   for (const { start, rms, toneRatio } of windows) {
+      122 |     expect(rms, `${kind} RMS at ${start}s`).toBeGreaterThan(0.03);
+    > 123 |     expect(toneRatio, `${kind} energy at ${tone} Hz at ${start}s`).toBeGreaterThan(0.8);
+          |                                                                    ^
+      124 |   }
+      125 |   return duration;
+      126 | }
+        at checkTone (/Users/timofejsemikin/Developer/kadr-teleprompter/e2e/qa-media-camera-audio.spec.ts:123:68)
+        at /Users/timofejsemikin/Developer/kadr-teleprompter/e2e/qa-media-camera-audio.spec.ts:170:21
+
+    Error Context: test-results/teleprompter-baseline/pw/qa-media-camera-audio-tele-645c0-in-the-recording-and-export-android-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/teleprompter-baseline/pw/qa-media-camera-audio-tele-645c0-in-the-recording-and-export-android-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/teleprompter-baseline/pw/qa-media-camera-audio-tele-645c0-in-the-recording-and-export-android-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [android-chromium] › e2e/qa-media-camera-audio.spec.ts:129:3 › teleprompter keeps the environment camera microphone in the recording and export
+
+    Error: export energy at 660 Hz at 1.8s
+
+    expect(received).toBeGreaterThan(expected)
+
+    Expected: > 0.8
+    Received:   0.2897110720373975
+
+      121 |   for (const { start, rms, toneRatio } of windows) {
+      122 |     expect(rms, `${kind} RMS at ${start}s`).toBeGreaterThan(0.03);
+    > 123 |     expect(toneRatio, `${kind} energy at ${tone} Hz at ${start}s`).toBeGreaterThan(0.8);
+          |                                                                    ^
+      124 |   }
+      125 |   return duration;
+      126 | }
+        at checkTone (/Users/timofejsemikin/Developer/kadr-teleprompter/e2e/qa-media-camera-audio.spec.ts:123:68)
+        at /Users/timofejsemikin/Developer/kadr-teleprompter/e2e/qa-media-camera-audio.spec.ts:170:21
+
+    Error Context: test-results/teleprompter-baseline/pw/qa-media-camera-audio-tele-1ba52-in-the-recording-and-export-android-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/teleprompter-baseline/pw/qa-media-camera-audio-tele-1ba52-in-the-recording-and-export-android-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/teleprompter-baseline/pw/qa-media-camera-audio-tele-1ba52-in-the-recording-and-export-android-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [android-chromium] › e2e/qa-media-camera-audio.spec.ts:129:3 › teleprompter keeps the user camera microphone in the recording and export
+    [android-chromium] › e2e/qa-media-camera-audio.spec.ts:129:3 › teleprompter keeps the environment camera microphone in the recording and export
+  2 passed (1.6m)
+ 1:46  up 12 days, 14:29, 2 users, load averages: 32.42 39.32 31.18
