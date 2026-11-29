@@ -1,0 +1,14 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - JSON import "../public/music/music.json" without import attributes (seo/legal.ts:5:19). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.2 /Users/timofejsemikin/Developer/kadr-export-audio
+
+
+ Test Files  2 passed (2)
+      Tests  8 passed (8)
+   Start at  02:05:18
+   Duration  1.38s (tests 78%, transform 11%, import 10%, worker 1%)
+
+    Isolate  2 workers spawned · ~278ms startup each (spawn + environment, per file)
+             at least ~278ms faster with isolate: false — reuses workers across files instead of one per file

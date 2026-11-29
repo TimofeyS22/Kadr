@@ -1,0 +1,11 @@
+ 2:11  up 12 days, 14:54, 2 users, load averages: 14.09 22.87 26.36
+
+Running 1 test using 1 worker
+
+(node:66658) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"engine":"android-chromium","seam":2,"inputStep":0.033205765917506735,"outputStep":0.0669488107335301}
+  ✓  1 [android-chromium] › e2e/qa-export-audio-continuity.spec.ts:47:1 › jittered AAC keeps a continuous sample clock across video export windows (V-153) (13.7s)
+
+  1 passed (15.2s)
+ 2:12  up 12 days, 14:54, 2 users, load averages: 14.00 22.41 26.13

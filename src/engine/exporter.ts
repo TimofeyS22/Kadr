@@ -16,10 +16,9 @@ import { WholeFrames, encoderPieces } from './wholeFrames';
 import { buildFrame } from '../core/frame';
 import { withoutGuides } from '../core/music';
 import { avcBaseline } from '../core/avc';
-import { soundEntries } from './audio';
+import { AudioWindowMix, soundEntries } from './audio';
 import { clipEnd, projectDuration } from '../core/timeline';
 import type { Project } from '../core/types';
-import { renderAudioWindow } from './audio';
 import { Compositor, GPU_LOST, slotOf } from './compositor';
 import { MediaError, MediaPool } from './media';
 import { resolveDrawables } from './render';
@@ -55,6 +54,7 @@ export interface ExportResult {
 
 const SAMPLE_RATE = 48000;
 const AUDIO_WINDOW_S = 2;
+const LOUDNESS_WINDOW_S = 10;
 /** More than either encoder makes: AAC 47 packets a second, Opus 50. */
 const AUDIO_PACKETS_PER_S = 60;
 
@@ -137,9 +137,19 @@ class MixStream {
   private done = 0;
   private limiter: Limiter | null = null;
   private readonly frames = new WholeFrames(2);
+  private readonly windows: AudioWindowMix;
+  private analysis?: AudioWindowMix;
+  private disposed = false;
   /** `skip`: samples to drop at the start, where the encoder puts its priming (see engine/encoderDelay). */
-  constructor(private readonly p: Project, private readonly pool: MediaPool, duration: number, private skip = 0) {
+  constructor(private readonly p: Project, private readonly pool: MediaPool, duration: number, private readonly signal: AbortSignal, private skip = 0) {
     this.total = Math.round(duration * SAMPLE_RATE);
+    this.windows = new AudioWindowMix(p, pool, SAMPLE_RATE, signal, AUDIO_WINDOW_S);
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.windows.dispose();
+    this.analysis?.dispose();
   }
 
   /** The buffer without the samples still owed to the encoder's priming. */
@@ -161,17 +171,23 @@ class MixStream {
    * limiter (SW-D-5). A mix the limiter leaves alone is rendered once; one it would hold down is rendered again, up to
    * three times more, through the limiter.
    */
-  async normalize(signal: AbortSignal, onProgress: (f: number) => void): Promise<void> {
+  async normalize(onProgress: (f: number) => void): Promise<void> {
     let passes = 0;
     const pass = async (each: (chans: Float32Array[]) => void) => {
+      if (this.disposed) throw new DOMException('Export cancelled', 'AbortError');
       passes++;
-      for (let i = 0; i < this.total; i += 10 * SAMPLE_RATE) {
-        if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
-        const j = Math.min(this.total, i + 10 * SAMPLE_RATE);
-        const b = await renderAudioWindow(this.p, this.pool, i / SAMPLE_RATE, j / SAMPLE_RATE, SAMPLE_RATE);
-        each([b.getChannelData(0), b.getChannelData(1)]);
-        onProgress(Math.min(1, (passes - 1 + j / this.total) / passes));
-        await yieldToUi();
+      const analysis = this.analysis = new AudioWindowMix(this.p, this.pool, SAMPLE_RATE, this.signal, LOUDNESS_WINDOW_S);
+      try {
+        for (let i = 0; i < this.total; i += LOUDNESS_WINDOW_S * SAMPLE_RATE) {
+          const j = Math.min(this.total, i + LOUDNESS_WINDOW_S * SAMPLE_RATE);
+          const b = await analysis.render(i / SAMPLE_RATE, j / SAMPLE_RATE);
+          each([b.getChannelData(0), b.getChannelData(1)]);
+          onProgress(Math.min(1, (passes - 1 + j / this.total) / passes));
+          await yieldToUi();
+        }
+      } finally {
+        analysis.dispose();
+        this.analysis = undefined;
       }
     };
     const gain = await limitedGain(pass, 2, SAMPLE_RATE, PLATFORM_LUFS, 12, PLATFORM_CEILING_DBTP, undefined, true);
@@ -197,7 +213,7 @@ class MixStream {
   /** The next window of the mix, levelled and without the priming; null for a window the limiter holds back. */
   private async mixed(): Promise<AudioBuffer | null> {
     const next = Math.min(this.total, this.done + AUDIO_WINDOW_S * SAMPLE_RATE);
-    const buf = await renderAudioWindow(this.p, this.pool, this.done / SAMPLE_RATE, next / SAMPLE_RATE, SAMPLE_RATE);
+    const buf = await this.windows.render(this.done / SAMPLE_RATE, next / SAMPLE_RATE);
     this.done = next;
     if (!this.limiter) return this.trim(buf);
     let out = this.limiter.process([buf.getChannelData(0), buf.getChannelData(1)]);
@@ -453,7 +469,7 @@ async function exportOnce(
   const audio = audioCodec ? new AudioBufferSource({ codec: audioCodec, quality: await soundQuality(audioCodec, 2, SAMPLE_RATE) }) : null;
   if (audio) output.addAudioTrack(audio, { maximumPacketCount: Math.ceil(duration * AUDIO_PACKETS_PER_S) + 64 });
   // The encoder's priming is taken off the start so the sound meets the picture.
-  const mix = new MixStream(p, frames.pool, duration, audioCodec ? await encoderDelay(audioCodec, 2, SAMPLE_RATE) : 0);
+  const mix = new MixStream(p, frames.pool, duration, signal, audioCodec ? await encoderDelay(audioCodec, 2, SAMPLE_RATE) : 0);
   // Loudness pre-pass takes the first 5% of the progress bar (audio renders far faster than video).
   const pre = audio && opts.loudness !== false ? 0.05 : 0;
 
@@ -463,7 +479,7 @@ async function exportOnce(
   const encoding = async (work: Promise<void>) => { encoder.awaited = true; await guard.race(work); encoder.awaited = false; };
   try {
     await guard.race(output.start());
-    if (pre) await guard.race(mix.normalize(signal, (f) => { guard.tick(); onProgress(f * pre); }));
+    if (pre) await guard.race(mix.normalize((f) => { guard.tick(); onProgress(f * pre); }));
     const count = Math.max(1, Math.round(duration * opts.fps));
     const shown = film ? filmFrames(count, film.frames) : null;
     const pumpAudio = async (untilS: number) => {
@@ -495,6 +511,7 @@ async function exportOnce(
     const { blob, disk } = await guard.race(result());
     return { blob, disk, fileName: `${fileBase(p)}.${mp4 ? 'mp4' : 'webm'}`, seconds: (performance.now() - started) / 1000, noSound: !audio && soundEntries(p).length > 0 };
   } catch (e) {
+    mix.dispose();
     if (output.state === 'finalized') {
       // The muxer and the encoders have already closed. Only the file read can still be pending.
       drop?.();
@@ -518,6 +535,7 @@ async function exportOnce(
     throw e;
   } finally {
     guard.stop();
+    mix.dispose();
     frames.dispose();
   }
 }
@@ -535,11 +553,11 @@ export async function exportAudio(whole: Project, loudness: boolean, onProgress:
   const audio = new AudioBufferSource({ codec, quality: await soundQuality(codec, 2, SAMPLE_RATE) });
   output.addAudioTrack(audio);
   const pool = new MediaPool(16);
-  const mix = new MixStream(p, pool, duration, await encoderDelay(codec, 2, SAMPLE_RATE));
+  const mix = new MixStream(p, pool, duration, signal, await encoderDelay(codec, 2, SAMPLE_RATE));
   const pre = loudness ? 0.4 : 0;
   try {
     await output.start();
-    if (loudness) await mix.normalize(signal, (f) => onProgress(f * pre));
+    if (loudness) await mix.normalize((f) => onProgress(f * pre));
     while (!mix.finished) {
       if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
       for (const b of await mix.read()) await audio.add(b);
@@ -551,9 +569,11 @@ export async function exportAudio(whole: Project, loudness: boolean, onProgress:
     const blob = output.target.blob(m4a ? 'audio/mp4' : 'audio/webm');
     return { blob, fileName: `${fileBase(p)}.${m4a ? 'm4a' : 'webm'}`, seconds: (performance.now() - started) / 1000 };
   } catch (e) {
+    mix.dispose();
     await abandon(output, signal, [audio]);
     throw e;
   } finally {
+    mix.dispose();
     pool.dispose();
   }
 }

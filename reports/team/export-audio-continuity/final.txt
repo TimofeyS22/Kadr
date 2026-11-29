@@ -1,0 +1,30 @@
+assets ready (build)
+ 2:10  up 12 days, 14:53, 2 users, load averages: 17.79 26.03 27.73
+
+Running 8 tests using 1 worker
+
+(node:65330) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"engine":"iphone-webkit","seam":2,"inputStep":-0.005674245768484404,"outputStep":-0.005247509054408701}
+{"engine":"iphone-webkit","seam":4,"inputStep":0.005397116723269134,"outputStep":0.004450724946754757}
+  ✓  1 [iphone-webkit] › e2e/qa-export-audio-continuity.spec.ts:47:1 › jittered AAC keeps a continuous sample clock across video export windows (V-153) (6.7s)
+
+  ✓  2 [iphone-webkit] › e2e/qa-export-audio-continuity.spec.ts:69:51 › Video export can restart while an aborted audio window still waits (V-153) (5.9s)
+
+  ✓  3 [iphone-webkit] › e2e/qa-export-audio-continuity.spec.ts:69:51 › Audio export can restart while an aborted audio window still waits (V-153) (4.2s)
+
+  ✓  4 [iphone-webkit] › e2e/qa-export-loudness.spec.ts:117:1 › a 44.1 kHz tone keeps its pitch in the 48 kHz file, and a mono recording is heard in both ears (Q-31) (7.4s)
+(node:65884) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"engine":"android-chromium","seam":2,"inputStep":-0.005674245768484404,"outputStep":-0.02806765004511978}
+{"engine":"android-chromium","seam":4,"inputStep":0.005397116723269134,"outputStep":0.007730682095554222}
+  ✓  5 [android-chromium] › e2e/qa-export-audio-continuity.spec.ts:47:1 › jittered AAC keeps a continuous sample clock across video export windows (V-153) (18.6s)
+
+  ✓  6 [android-chromium] › e2e/qa-export-audio-continuity.spec.ts:69:51 › Video export can restart while an aborted audio window still waits (V-153) (19.0s)
+
+  ✓  7 [android-chromium] › e2e/qa-export-audio-continuity.spec.ts:69:51 › Audio export can restart while an aborted audio window still waits (V-153) (3.9s)
+
+  ✓  8 [android-chromium] › e2e/qa-export-loudness.spec.ts:117:1 › a 44.1 kHz tone keeps its pitch in the 48 kHz file, and a mono recording is heard in both ears (Q-31) (9.4s)
+
+  8 passed (1.3m)
+ 2:11  up 12 days, 14:54, 2 users, load averages: 14.09 22.87 26.36

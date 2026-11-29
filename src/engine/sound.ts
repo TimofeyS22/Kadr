@@ -7,7 +7,47 @@ import type { EncodedPacket, EncodedPacketSink, InputAudioTrack, Input, WrappedA
 import { loadMediabunny } from './mediabunny';
 
 export interface SoundSink {
-  buffers(start?: number, end?: number): AsyncGenerator<WrappedAudioBuffer, void, unknown>;
+  buffers(start?: number, end?: number, nativeWindowSeconds?: number): AsyncGenerator<WrappedAudioBuffer, void, unknown>;
+}
+
+/** One forward decoder for a clip's adjacent mix windows. A fresh AAC seek can re-anchor PCM to jittered PTS (V-153). */
+export class ContinuousSoundSink implements SoundSink {
+  private source?: ReturnType<SoundSink['buffers']>;
+  private held?: WrappedAudioBuffer;
+  private closed = false;
+
+  constructor(private readonly sink: SoundSink, private readonly end: number, private readonly nativeWindowSeconds?: number) {}
+
+  async *buffers(start = 0, end = this.end): AsyncGenerator<WrappedAudioBuffer, void, unknown> {
+    if (this.closed) return;
+    const source = (this.source ??= this.sink.buffers(start, this.end, this.nativeWindowSeconds));
+    try {
+      while (!this.closed) {
+        if (!this.held) {
+          const next = await source.next();
+          if (this.closed || next.done) return;
+          this.held = next.value;
+        }
+        const part = this.held;
+        if (part.timestamp >= end) return;
+        const tail = part.timestamp + part.buffer.duration;
+        if (tail <= end) this.held = undefined;
+        yield part;
+        if (tail >= end) return;
+      }
+    } finally {
+      if (end >= this.end) this.close();
+    }
+  }
+
+  close(): void {
+    this.closed = true;
+    this.held = undefined;
+    const source = this.source;
+    this.source = undefined;
+    // A decoder's pending next() can hold return(). Export cancellation must be able to dispose its media pool.
+    void source?.return().catch(() => undefined);
+  }
 }
 
 /** Stopped from outside, not refused by the browser. A disposed input (the person left the project) would fail natively too. */
@@ -33,10 +73,10 @@ export class NativeSink implements SoundSink {
 
   constructor(private track: InputAudioTrack) {}
 
-  async *buffers(start = 0, end = Infinity): AsyncGenerator<WrappedAudioBuffer, void, unknown> {
+  async *buffers(start = 0, end = Infinity, windowSeconds = WINDOW_S): AsyncGenerator<WrappedAudioBuffer, void, unknown> {
     end = Math.min(end, await this.track.computeDuration());
-    for (let w0 = start; w0 < end; w0 += WINDOW_S) {
-      const w1 = Math.min(end, w0 + WINDOW_S);
+    for (let w0 = start; w0 < end; w0 += windowSeconds) {
+      const w1 = Math.min(end, w0 + windowSeconds);
       const got = await this.decode(w0 - PREROLL_S, w1);
       if (!got) continue;
       const { buffer: whole, timestamp } = got;
@@ -91,7 +131,7 @@ export class NativeSink implements SoundSink {
 export class ResilientSink implements SoundSink {
   constructor(private track: InputAudioTrack) {}
 
-  async *buffers(start = 0, end = Infinity): AsyncGenerator<WrappedAudioBuffer, void, unknown> {
+  async *buffers(start = 0, end = Infinity, nativeWindowSeconds?: number): AsyncGenerator<WrappedAudioBuffer, void, unknown> {
     let from = start;
     if (!refused.has(this.track)) {
       try {
@@ -107,11 +147,11 @@ export class ResilientSink implements SoundSink {
         console.warn('The browser refused to decode this sound with WebCodecs; decoding it natively', e);
       }
     }
-    yield* new NativeSink(this.track).buffers(from, end);
+    yield* new NativeSink(this.track).buffers(from, end, nativeWindowSeconds);
   }
 }
 
-async function decodesFirst(sink: SoundSink, how: string, onFail?: (reason: string) => void): Promise<boolean | 'closed'> {
+async function decodesFirst(sink: { buffers(): ReturnType<SoundSink['buffers']> }, how: string, onFail?: (reason: string) => void): Promise<boolean | 'closed'> {
   try {
     for await (const b of sink.buffers()) { void b; return true; }
   } catch (e) {

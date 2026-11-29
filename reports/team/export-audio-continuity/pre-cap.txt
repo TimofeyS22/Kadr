@@ -1,0 +1,50 @@
+assets ready (build)
+ 2:02  up 12 days, 14:45, 2 users, load averages: 30.47 34.37 29.98
+
+Running 12 tests using 1 worker
+
+(node:59990) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+window joins (iphone-webkit):
+2 s: level -0.24..0.08 dB, step ×0.99
+4 s: level -0.26..0.07 dB, step ×0.97
+6 s: level -0.08..0.15 dB, step ×0.99
+8 s: level -0.18..0.08 dB, step ×0.99
+10 s: level -0.01..0.01 dB, step ×0.97
+  ✓   1 [iphone-webkit] › e2e/editor.spec.ts:4541:1 › export sound: no click or dip where the 2 s mixing windows meet (audit V-153) (11.5s)
+whole-file sync (iphone-webkit): offsets 0 0 0 0 0 0 0 0 ms; picture ends 30.000 s, sound 30.015 s
+
+  ✓   2 [iphone-webkit] › e2e/qa-av-sync.spec.ts:98:1 › sound stays on the picture to the last second of a 30 s file; the check sees drift and short sound (44.1s)
+{"engine":"iphone-webkit","seam":2,"inputStep":-0.005674245768484404,"outputStep":-0.005247509054408701}
+{"engine":"iphone-webkit","seam":4,"inputStep":0.005397116723269134,"outputStep":0.004450724946754757}
+  ✓   3 [iphone-webkit] › e2e/qa-export-audio-continuity.spec.ts:47:1 › jittered AAC keeps a continuous sample clock across video export windows (V-153) (7.3s)
+
+  ✓   4 [iphone-webkit] › e2e/qa-export-audio-continuity.spec.ts:69:51 › Video export can restart while an aborted audio window still waits (V-153) (8.0s)
+
+  ✓   5 [iphone-webkit] › e2e/qa-export-audio-continuity.spec.ts:69:51 › Audio export can restart while an aborted audio window still waits (V-153) (3.8s)
+
+  ✓   6 [iphone-webkit] › e2e/qa-export-loudness.spec.ts:117:1 › a 44.1 kHz tone keeps its pitch in the 48 kHz file, and a mono recording is heard in both ears (Q-31) (7.8s)
+(node:61415) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+window joins (android-chromium):
+2 s: level -0.24..0.13 dB, step ×0.99
+4 s: level -0.28..0.06 dB, step ×0.97
+6 s: level -0.08..0.15 dB, step ×0.99
+8 s: level -0.18..0.08 dB, step ×0.98
+10 s: level -0.01..0.01 dB, step ×0.97
+  ✓   7 [android-chromium] › e2e/editor.spec.ts:4541:1 › export sound: no click or dip where the 2 s mixing windows meet (audit V-153) (48.4s)
+whole-file sync (android-chromium): offsets -1 0 -1 0 -1 0 -1 0 ms; picture ends 30.000 s, sound 30.036 s
+
+  ✓   8 [android-chromium] › e2e/qa-av-sync.spec.ts:98:1 › sound stays on the picture to the last second of a 30 s file; the check sees drift and short sound (1.5m)
+{"engine":"android-chromium","seam":2,"inputStep":-0.005674245768484404,"outputStep":-0.02806765004511978}
+{"engine":"android-chromium","seam":4,"inputStep":0.005397116723269134,"outputStep":0.007730682095554222}
+  ✓   9 [android-chromium] › e2e/qa-export-audio-continuity.spec.ts:47:1 › jittered AAC keeps a continuous sample clock across video export windows (V-153) (16.3s)
+
+  ✓  10 [android-chromium] › e2e/qa-export-audio-continuity.spec.ts:69:51 › Video export can restart while an aborted audio window still waits (V-153) (25.4s)
+
+  ✓  11 [android-chromium] › e2e/qa-export-audio-continuity.spec.ts:69:51 › Audio export can restart while an aborted audio window still waits (V-153) (4.0s)
+
+  ✓  12 [android-chromium] › e2e/qa-export-loudness.spec.ts:117:1 › a 44.1 kHz tone keeps its pitch in the 48 kHz file, and a mono recording is heard in both ears (Q-31) (10.8s)
+
+  12 passed (4.7m)
+ 2:07  up 12 days, 14:50, 2 users, load averages: 16.70 27.18 28.19

@@ -7,7 +7,7 @@ import { clipEnd, fitFades, soundAssetId, sourceSpan, sourceTime, timelineTimeOf
 import type { Project, SoundClip } from '../core/types';
 import type { WrappedAudioBuffer } from 'mediabunny';
 import { MediaError, PEAKS_PER_SEC, waveform, type MediaPool } from './media';
-import type { SoundSink } from './sound';
+import { ContinuousSoundSink, type SoundSink } from './sound';
 import { isStorageError } from '../storage/reader';
 
 export interface SoundEntry { clip: SoundClip; fadeIn: number; fadeOut: number; duck: number }
@@ -303,7 +303,75 @@ export class AudioEngine {
  * Renders the mix for [from, to) seconds (use sample-aligned bounds for gapless concatenation). With `skip`, a sound
  * that cannot be decoded is left out and its asset id added to the set (captions); without it, that is an error.
  */
-export async function renderAudioWindow(p: Project, pool: MediaPool, from: number, to: number, sampleRate: number, skip?: Set<string>): Promise<AudioBuffer> {
+export function renderAudioWindow(p: Project, pool: MediaPool, from: number, to: number, sampleRate: number, skip?: Set<string>): Promise<AudioBuffer> {
+  return mixWindow(p, from, to, sampleRate, (clip) => pool.audioSink(soundAssetId(clip)), skip);
+}
+
+/** Owns the forward-only clip decoders for one export mix pass. Offline contexts still render bounded windows. */
+export class AudioWindowMix {
+  private readonly active = new Map<string, { sink: ContinuousSoundSink; end: number }>();
+  private stopRender?: () => void;
+  private closed = false;
+
+  constructor(
+    private readonly p: Project, private readonly pool: MediaPool, private readonly sampleRate: number,
+    private readonly signal: AbortSignal, private readonly nativeWindowSeconds: number,
+  ) {}
+
+  private checkOpen(): void {
+    this.signal.throwIfAborted();
+    if (this.closed) throw new DOMException('Export cancelled', 'AbortError');
+  }
+
+  private async sinkFor(clip: SoundClip): Promise<SoundSink | null> {
+    this.checkOpen();
+    const existing = this.active.get(clip.id);
+    if (existing) return existing.sink;
+    const sink = await this.pool.audioSink(soundAssetId(clip));
+    this.checkOpen();
+    if (!sink) return null;
+    const end = clipEnd(clip);
+    const cursor = new ContinuousSoundSink(sink, sourceTime(clip, end), this.nativeWindowSeconds);
+    this.active.set(clip.id, { sink: cursor, end });
+    return cursor;
+  }
+
+  async render(from: number, to: number): Promise<AudioBuffer> {
+    this.checkOpen();
+    const stopped = new Promise<never>((_, reject) => {
+      this.stopRender = () => reject(new DOMException('Export cancelled', 'AbortError'));
+    });
+    const abort = () => this.dispose();
+    this.signal.addEventListener('abort', abort, { once: true });
+    try {
+      const buffer = await Promise.race([
+        mixWindow(this.p, from, to, this.sampleRate, (clip) => this.sinkFor(clip), undefined, this.signal),
+        stopped,
+      ]);
+      this.checkOpen();
+      return buffer;
+    } finally {
+      this.stopRender = undefined;
+      this.signal.removeEventListener('abort', abort);
+      for (const [id, { sink, end }] of this.active) {
+        if (end > to) continue;
+        sink.close();
+        this.active.delete(id);
+      }
+    }
+  }
+
+  dispose(): void {
+    this.closed = true;
+    this.stopRender?.();
+    for (const { sink } of this.active.values()) sink.close();
+    this.active.clear();
+  }
+}
+
+async function mixWindow(
+  p: Project, from: number, to: number, sampleRate: number, sinkFor: (clip: SoundClip) => Promise<SoundSink | null>, skip?: Set<string>, signal?: AbortSignal,
+): Promise<AudioBuffer> {
   const length = Math.max(1, Math.round((to - from) * sampleRate));
   const ctx = new OfflineAudioContext(2, length, sampleRate);
   for (const entry of soundEntries(p)) {
@@ -312,10 +380,10 @@ export async function renderAudioWindow(p: Project, pool: MediaPool, from: numbe
     if (skip?.has(id)) continue;
     const ducks = entry.duck > 0 ? await duckRanges(p) : undefined;
     try {
-      const sink = await pool.audioSink(id);
+      const sink = await sinkFor(entry.clip);
       // The file had sound when it was added: no track that decodes now is a decoding failure, not silence.
       if (!sink && p.assets[id]?.hasAudio) throw new Error('No audio track decodes');
-      if (sink) await scheduleClip({ ctx, out: ctx.destination, sink, entry, from, to, at: (tl) => tl - from, keep: () => undefined, ducks });
+      if (sink) await scheduleClip({ ctx, out: ctx.destination, sink, entry, from, to, at: (tl) => tl - from, keep: () => undefined, ducks, signal });
     } catch (e) {
       if ((e as Error).name === 'AbortError' || e instanceof MediaError) throw e;
       if (skip) { console.warn('sound left out', p.assets[id]?.name, e); skip.add(id); continue; }
@@ -327,5 +395,6 @@ export async function renderAudioWindow(p: Project, pool: MediaPool, from: numbe
       throw new MediaError('The sound of “{name}” cannot be decoded in this browser', { name: p.assets[id]?.name ?? '?', error: (e as Error).message ?? String(e) });
     }
   }
+  signal?.throwIfAborted();
   return ctx.startRendering();
 }

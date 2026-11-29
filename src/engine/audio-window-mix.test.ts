@@ -1,0 +1,112 @@
+import { beforeAll, expect, it, vi } from 'vitest';
+import type { InputAudioTrack, WrappedAudioBuffer } from 'mediabunny';
+import type { Project } from '../core/types';
+import type { AudioWindowMix as Mix } from './audio';
+import type { MediaPool } from './media';
+import { ContinuousSoundSink, NativeSink, ResilientSink, type SoundSink } from './sound';
+
+let AudioWindowMix: typeof Mix;
+beforeAll(async () => {
+  vi.stubGlobal('OffscreenCanvas', class { getContext() { return null; } });
+  vi.stubGlobal('self', globalThis);
+  vi.stubGlobal('OfflineAudioContext', class {
+    readonly currentTime = 0;
+    createGain() { return { connect() {}, gain: { setValueAtTime() {}, linearRampToValueAtTime() {} } }; }
+    createBufferSource() { return { playbackRate: { value: 1 }, connect() {}, start() {}, stop() {} }; }
+    startRendering() { return Promise.resolve(null); }
+  });
+  ({ AudioWindowMix } = await import('./audio'));
+});
+
+const part = (timestamp: number): WrappedAudioBuffer => ({ timestamp, duration: 1, buffer: { duration: 1 } as AudioBuffer });
+
+it('reuses a trimmed 2× clip decoder across mix windows, then releases it before opening a repeat of the asset', async () => {
+  const clip = { kind: 'audio', id: 'first', assetId: 'tone', start: 0, duration: 2.5, in: 0.5, speed: 2, volume: 1, muted: false, fadeIn: 0, fadeOut: 0 };
+  const p = { assets: { tone: { hasAudio: true } }, tracks: [{ kind: 'audio', clips: [clip, { ...clip, id: 'repeat', start: 2.5, duration: 1.5, in: 0, speed: 1 }] }] } as unknown as Project;
+  const opens: [number, number, number | undefined][] = [];
+  const finishes: number[] = [];
+  const decoded: number[][] = [];
+  const pool = {
+    audioSink: vi.fn(async (): Promise<SoundSink> => ({
+      async *buffers(start = 0, end = Infinity, nativeWindowSeconds?: number) {
+        const n = opens.push([start, end, nativeWindowSeconds]);
+        if (n === 2) expect(finishes).toEqual([1]);
+        const times: number[] = [];
+        decoded.push(times);
+        try {
+          for (let t = 0; t < end; t++) {
+            times.push(t);
+            yield part(t);
+          }
+        } finally {
+          finishes.push(n);
+        }
+      },
+    })),
+  };
+  const mix = new AudioWindowMix(p, pool as unknown as MediaPool, 48_000, new AbortController().signal, 2);
+  await mix.render(0, 2);
+  expect(opens).toEqual([[0.3, 5.5, 2]]);
+  expect(decoded).toEqual([[0, 1, 2, 3, 4]]);
+  expect(finishes).toEqual([]);
+  await mix.render(2, 4);
+  expect(opens).toEqual([[0.3, 5.5, 2], [0, 1.5, 2]]);
+  expect(decoded).toEqual([[0, 1, 2, 3, 4, 5], [0, 1]]);
+  expect(finishes).toEqual([1, 2]);
+  mix.dispose();
+  await expect(mix.render(4, 6)).rejects.toHaveProperty('name', 'AbortError');
+});
+
+it('requests decoder return without waiting and discards a buffer that arrives after close', async () => {
+  let resolve!: (result: IteratorResult<WrappedAudioBuffer, void>) => void;
+  const next = new Promise<IteratorResult<WrappedAudioBuffer, void>>((r) => { resolve = r; });
+  const end = vi.fn(() => new Promise(() => undefined));
+  const sink = { buffers: () => ({ next: () => next, return: end }) } as unknown as SoundSink;
+  const cursor = new ContinuousSoundSink(sink, 4);
+  const pending = cursor.buffers(0, 2).next();
+  cursor.close();
+  expect(end).toHaveBeenCalledOnce();
+  resolve({ done: false, value: part(0) });
+  await expect(pending).resolves.toEqual({ done: true, value: undefined });
+  await expect(cursor.buffers(2, 4).next()).resolves.toEqual({ done: true, value: undefined });
+});
+
+it('limits native fallback to the export window plus preroll throughout a long clip', async () => {
+  class TestAudioBuffer {
+    readonly length: number;
+    readonly numberOfChannels = 1;
+    readonly sampleRate = 10;
+    constructor({ length }: { length: number }) { this.length = length; }
+    get duration() { return this.length / this.sampleRate; }
+    getChannelData() { return new Float32Array(this.length); }
+    copyToChannel() {}
+  }
+  const originalAudioBuffer = globalThis.AudioBuffer;
+  vi.stubGlobal('AudioBuffer', TestAudioBuffer);
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const decoder = vi.spyOn(NativeSink.prototype as unknown as {
+    decode(from: number, to: number): Promise<{ buffer: AudioBuffer; timestamp: number }>;
+  }, 'decode').mockImplementation(async (from, to) => ({
+    buffer: new TestAudioBuffer({ length: Math.round((to - from) * 10) }) as unknown as AudioBuffer, timestamp: from,
+  }));
+
+  try {
+    const end = 24.5;
+    // The fake track cannot open a Mediabunny AudioBufferSink, so ResilientSink takes its real native fallback branch.
+    const track = { computeDuration: async () => end } as unknown as InputAudioTrack;
+    const cursor = new ContinuousSoundSink(new ResilientSink(track), end, 2);
+    const output: [number, number][] = [];
+    for (let from = 0; from < end; from += 2) {
+      const to = Math.min(end, from + 2);
+      for await (const { timestamp, duration } of cursor.buffers(Math.max(0, from - 0.2), to)) output.push([timestamp, duration]);
+    }
+    expect(warning).toHaveBeenCalledOnce();
+    expect(decoder.mock.calls).toHaveLength(13);
+    expect(decoder.mock.calls.every(([from, to]) => to - from <= 2.1 + 1e-8)).toBe(true);
+    expect(output).toEqual([...Array.from({ length: 12 }, (_, i) => [i * 2, 2]), [24, 0.5]]);
+  } finally {
+    decoder.mockRestore();
+    warning.mockRestore();
+    vi.stubGlobal('AudioBuffer', originalAudioBuffer);
+  }
+});

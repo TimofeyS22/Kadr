@@ -1,0 +1,58 @@
+ 2:07  up 12 days, 14:50, 2 users, load averages: 19.97 27.10 28.13
+
+Running 1 test using 1 worker
+
+(node:63676) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"engine":"android-chromium","seam":2,"inputStep":-0.005674245768484404,"outputStep":-24.01902533960185}
+{"engine":"android-chromium","seam":4,"inputStep":0.005397116723269134,"outputStep":48.00118811807067}
+  ✘  1 [android-chromium] › e2e/qa-export-audio-continuity.spec.ts:47:1 › jittered AAC keeps a continuous sample clock across video export windows (V-153) (22.9s)
+
+
+  1) [android-chromium] › e2e/qa-export-audio-continuity.spec.ts:47:1 › jittered AAC keeps a continuous sample clock across video export windows (V-153)
+
+    Error: export phase step at 2s, samples
+
+    expect(received).toBeLessThan(expected)
+
+    Expected: < 5
+    Received:   24.01902533960185
+
+      63 |     console.log(JSON.stringify({ engine: info.project.name, seam, inputStep, outputStep }));
+      64 |     expect(Math.abs(inputStep), `input phase step at ${seam}s, samples`).toBeLessThan(MAX_STEP_SAMPLES);
+    > 65 |     expect.soft(Math.abs(outputStep), `export phase step at ${seam}s, samples`).toBeLessThan(MAX_STEP_SAMPLES);
+         |                                                                                 ^
+      66 |   }
+      67 | });
+      68 |
+        at /Users/timofejsemikin/Developer/kadr-export-audio/e2e/qa-export-audio-continuity.spec.ts:65:81
+
+    Error: export phase step at 4s, samples
+
+    expect(received).toBeLessThan(expected)
+
+    Expected: < 5
+    Received:   48.00118811807067
+
+      63 |     console.log(JSON.stringify({ engine: info.project.name, seam, inputStep, outputStep }));
+      64 |     expect(Math.abs(inputStep), `input phase step at ${seam}s, samples`).toBeLessThan(MAX_STEP_SAMPLES);
+    > 65 |     expect.soft(Math.abs(outputStep), `export phase step at ${seam}s, samples`).toBeLessThan(MAX_STEP_SAMPLES);
+         |                                                                                 ^
+      66 |   }
+      67 | });
+      68 |
+        at /Users/timofejsemikin/Developer/kadr-export-audio/e2e/qa-export-audio-continuity.spec.ts:65:81
+
+    Error Context: test-results/v153-control/pw/qa-export-audio-continuity-82111-video-export-windows-V-153--android-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/v153-control/pw/qa-export-audio-continuity-82111-video-export-windows-V-153--android-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/v153-control/pw/qa-export-audio-continuity-82111-video-export-windows-V-153--android-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [android-chromium] › e2e/qa-export-audio-continuity.spec.ts:47:1 › jittered AAC keeps a continuous sample clock across video export windows (V-153)
+ 2:08  up 12 days, 14:50, 2 users, load averages: 22.18 26.92 28.03
