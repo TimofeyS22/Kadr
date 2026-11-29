@@ -536,7 +536,12 @@ const SCENARIOS = {
     for (let k = 0; k < Number(process.env.S1_TAKES ?? 4); k++) {
       const before = await count('.tl-row.main .clip-video');
       await tap('Camera');
-      await waitFor('the camera (Allow on the phone, the first time)', () => js(`${FIND.replace('return [', 'const el = [')} return !!el;`, ['Start recording']), 90_000);
+      const capture = await waitFor('the camera (Allow on the phone, the first time)', () => js(`${FIND.replace('return [', 'const el = [')}
+        const video = document.querySelector('video.camera-video');
+        const track = video?.srcObject?.getVideoTracks?.().find((t) => t.readyState === 'live');
+        return el && !el.disabled && track ? { label: track.label } : null;`, ['Start recording']), 90_000);
+      const label = capture.label?.trim();
+      if (!label || /\bmock\b/i.test(label)) throw new Error(`Blocked: non-hardware camera capture (video track label: ${label || 'empty'})`);
       await sleep(1000);
       await tap('Start recording');
       const t0 = Date.now();
