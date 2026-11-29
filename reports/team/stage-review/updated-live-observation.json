@@ -1,0 +1,65 @@
+{
+  "webkit": {
+    "liveEntry": "/Kadr/assets/index-nnDimJFe.js",
+    "response": {
+      "status": 200,
+      "fromServiceWorker": false
+    },
+    "observed": {
+      "url": "http://127.0.0.1:4651/Kadr/next/",
+      "marker": " · next · a0b233b",
+      "noindex": "noindex",
+      "entry": "/Kadr/next/assets/index-DptsLzap.js",
+      "controller": "http://127.0.0.1:4651/Kadr/sw.js",
+      "scopes": [
+        "http://127.0.0.1:4651/Kadr/",
+        "http://127.0.0.1:4651/Kadr/next/"
+      ],
+      "projects": [],
+      "cachesWithStageFiles": [
+        {
+          "cacheName": "workbox-precache-v2-http://127.0.0.1:4651/Kadr/",
+          "stageCount": 0,
+          "sample": []
+        }
+      ]
+    },
+    "error": "TimeoutError: page.waitForFunction: Timeout 30000ms exceeded."
+  },
+  "chromium": {
+    "liveEntry": "/Kadr/assets/index-nnDimJFe.js",
+    "response": {
+      "status": 200,
+      "fromServiceWorker": false
+    },
+    "observed": {
+      "url": "http://127.0.0.1:4651/Kadr/next/",
+      "marker": " · next · a0b233b",
+      "noindex": "noindex",
+      "entry": "/Kadr/next/assets/index-DptsLzap.js",
+      "controller": "http://127.0.0.1:4651/Kadr/sw.js",
+      "scopes": [
+        "http://127.0.0.1:4651/Kadr/",
+        "http://127.0.0.1:4651/Kadr/next/"
+      ],
+      "projects": [],
+      "cachesWithStageFiles": [
+        {
+          "cacheName": "workbox-precache-v2-http://127.0.0.1:4651/Kadr/",
+          "stageCount": 0,
+          "sample": []
+        },
+        {
+          "cacheName": "workbox-precache-v2-http://127.0.0.1:4651/Kadr/next/",
+          "stageCount": 4,
+          "sample": [
+            "/Kadr/next/share-target.js",
+            "/Kadr/next/index.html",
+            "/Kadr/next/icon.svg"
+          ]
+        }
+      ]
+    },
+    "error": "TimeoutError: page.waitForFunction: Timeout 30000ms exceeded."
+  }
+}

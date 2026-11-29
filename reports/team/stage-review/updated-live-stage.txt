@@ -1,0 +1,18 @@
+ 2:34  up 12 days, 15:17, 2 users, load averages: 6.90 22.14 21.39
+
+Running 6 tests using 1 worker
+
+(node:74223) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 [stage-webkit] › e2e/qa-platform-stage.spec.ts:51:1 › the live site's worker leaves the candidate alone: a page under /next/ is the candidate's build, and none of its files goes into the live caches (V-234) (1.8s)
+  ✓  2 [stage-webkit] › e2e/qa-platform-stage.spec.ts:69:1 › a project made on the candidate is not on the live site, nor the other way; nor a setting (V-234) (4.6s)
+  ✓  3 [stage-webkit] › e2e/qa-platform-stage.spec.ts:89:1 › the candidate's mark and noindex are on the candidate only, on its task pages too (V-234) (427ms)
+(node:74238) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  4 [stage-chromium] › e2e/qa-platform-stage.spec.ts:51:1 › the live site's worker leaves the candidate alone: a page under /next/ is the candidate's build, and none of its files goes into the live caches (V-234) (876ms)
+  ✓  5 [stage-chromium] › e2e/qa-platform-stage.spec.ts:69:1 › a project made on the candidate is not on the live site, nor the other way; nor a setting (V-234) (4.9s)
+  ✓  6 [stage-chromium] › e2e/qa-platform-stage.spec.ts:89:1 › the candidate's mark and noindex are on the candidate only, on its task pages too (V-234) (360ms)
+
+  6 passed (15.0s)
+
+Stage exit status: 0

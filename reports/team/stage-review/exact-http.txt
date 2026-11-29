@@ -1,0 +1,5 @@
+Live URL http://127.0.0.1:4651/Kadr/
+    <script type="module" crossorigin src="/Kadr/assets/index-8a0ohR0r.js"></script>
+Next URL http://127.0.0.1:4651/Kadr/next/
+    <meta name="robots" content="noindex" />
+    <script type="module" crossorigin src="/Kadr/next/assets/index-DptsLzap.js"></script>

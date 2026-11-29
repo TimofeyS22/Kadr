@@ -1,0 +1,15 @@
+
+Running 2 tests using 1 worker
+
+(node:74673) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+  ✓  1 [iphone-webkit] › e2e/qa-stage-backup-observer.spec.ts:221:1 › every project goes from Safari to the Home Screen app in one file: saved from the note, restored as all of them (SW-A-22) (9.1s)
+(node:74724) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  -  2 [android-chromium] › e2e/qa-stage-backup-observer.spec.ts:221:1 › every project goes from Safari to the Home Screen app in one file: saved from the note, restored as all of them (SW-A-22)
+
+  1 skipped
+  1 passed (9.9s)
+
+Backup exit status: 0

@@ -1,0 +1,7 @@
+3e08c48 live
+NavigationRoute(l.createHandlerBoundToURL("index.html"),{denylist:[/\/(ru|en)\//]}))
+a0b233b next
+NavigationRoute(l.createHandlerBoundToURL("index.html"),{denylist:[/\/(ru|en)\//]}))
+a0b233b next ASR mirror URL compiled as /Kadr/models/
+a0b233b updated live control
+NavigationRoute(l.createHandlerBoundToURL("index.html"),{denylist:[/\/(ru|en)\//,/^\/Kadr\/next\//]}))

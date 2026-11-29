@@ -1,0 +1,183 @@
+{
+  "precache": {
+    "total": 255,
+    "failures": []
+  },
+  "browsers": {
+    "webkit": {
+      "events": [],
+      "liveActivation": [
+        null,
+        {
+          "scope": "http://127.0.0.1:4651/Kadr/",
+          "installing": "installing",
+          "waiting": null,
+          "active": null
+        },
+        {
+          "scope": "http://127.0.0.1:4651/Kadr/",
+          "installing": null,
+          "waiting": null,
+          "active": "activated"
+        }
+      ],
+      "oldController": "http://127.0.0.1:4651/Kadr/sw.js",
+      "beforeReload": {
+        "url": "http://localhost:4651/Kadr/next/",
+        "marker": " · next · a0b233b",
+        "noindex": "noindex",
+        "projects": 0,
+        "controller": null,
+        "registrations": [
+          {
+            "scope": "http://localhost:4651/Kadr/next/",
+            "installing": "installing",
+            "waiting": null,
+            "active": null
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "fromServiceWorker": false
+      },
+      "nextActivation": [
+        {
+          "scope": "http://localhost:4651/Kadr/next/",
+          "installing": "installing",
+          "waiting": null,
+          "active": null
+        },
+        {
+          "scope": "http://localhost:4651/Kadr/next/",
+          "installing": null,
+          "waiting": null,
+          "active": "activated"
+        }
+      ],
+      "afterWait": {
+        "url": "http://localhost:4651/Kadr/next/",
+        "marker": " · next · a0b233b",
+        "noindex": "noindex",
+        "projects": 0,
+        "controller": null,
+        "registrations": [
+          {
+            "scope": "http://localhost:4651/Kadr/next/",
+            "installing": null,
+            "waiting": null,
+            "active": "activated"
+          }
+        ]
+      },
+      "afterReload": {
+        "url": "http://localhost:4651/Kadr/next/",
+        "marker": " · next · a0b233b",
+        "noindex": "noindex",
+        "projects": 0,
+        "controller": "http://localhost:4651/Kadr/next/sw.js",
+        "registrations": [
+          {
+            "scope": "http://localhost:4651/Kadr/next/",
+            "installing": null,
+            "waiting": null,
+            "active": "activated"
+          }
+        ]
+      }
+    },
+    "chromium": {
+      "events": [],
+      "liveActivation": [
+        {
+          "scope": "http://127.0.0.1:4651/Kadr/",
+          "installing": null,
+          "waiting": null,
+          "active": null
+        },
+        {
+          "scope": "http://127.0.0.1:4651/Kadr/",
+          "installing": "installing",
+          "waiting": null,
+          "active": null
+        },
+        {
+          "scope": "http://127.0.0.1:4651/Kadr/",
+          "installing": null,
+          "waiting": null,
+          "active": "activating"
+        },
+        {
+          "scope": "http://127.0.0.1:4651/Kadr/",
+          "installing": null,
+          "waiting": null,
+          "active": "activated"
+        }
+      ],
+      "oldController": "http://127.0.0.1:4651/Kadr/sw.js",
+      "beforeReload": {
+        "url": "http://localhost:4651/Kadr/next/",
+        "marker": " · next · a0b233b",
+        "noindex": "noindex",
+        "projects": 0,
+        "controller": null,
+        "registrations": [
+          {
+            "scope": "http://localhost:4651/Kadr/next/",
+            "installing": "installing",
+            "waiting": null,
+            "active": null
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "fromServiceWorker": false
+      },
+      "nextActivation": [
+        {
+          "scope": "http://localhost:4651/Kadr/next/",
+          "installing": "installing",
+          "waiting": null,
+          "active": null
+        },
+        {
+          "scope": "http://localhost:4651/Kadr/next/",
+          "installing": null,
+          "waiting": null,
+          "active": "activated"
+        }
+      ],
+      "afterWait": {
+        "url": "http://localhost:4651/Kadr/next/",
+        "marker": " · next · a0b233b",
+        "noindex": "noindex",
+        "projects": 0,
+        "controller": null,
+        "registrations": [
+          {
+            "scope": "http://localhost:4651/Kadr/next/",
+            "installing": null,
+            "waiting": null,
+            "active": "activated"
+          }
+        ]
+      },
+      "afterReload": {
+        "url": "http://localhost:4651/Kadr/next/",
+        "marker": " · next · a0b233b",
+        "noindex": "noindex",
+        "projects": 0,
+        "controller": "http://localhost:4651/Kadr/next/sw.js",
+        "registrations": [
+          {
+            "scope": "http://localhost:4651/Kadr/next/",
+            "installing": null,
+            "waiting": null,
+            "active": "activated"
+          }
+        ]
+      }
+    }
+  }
+}

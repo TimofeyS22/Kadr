@@ -1,0 +1,58 @@
+{
+  "webkit": {
+    "liveEntry": "/Kadr/assets/index-8a0ohR0r.js",
+    "response": {
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    "observed": {
+      "url": "http://127.0.0.1:4651/Kadr/next/",
+      "marker": null,
+      "noindex": null,
+      "entry": "/Kadr/assets/index-8a0ohR0r.js",
+      "controller": "http://127.0.0.1:4651/Kadr/sw.js",
+      "scopes": [
+        "http://127.0.0.1:4651/Kadr/"
+      ],
+      "projects": [
+        "Open Live project before next"
+      ],
+      "cachesWithStageFiles": [
+        {
+          "cacheName": "workbox-precache-v2-http://127.0.0.1:4651/Kadr/",
+          "stageCount": 0,
+          "sample": []
+        }
+      ]
+    },
+    "error": "TimeoutError: page.waitForFunction: Timeout 30000ms exceeded."
+  },
+  "chromium": {
+    "liveEntry": "/Kadr/assets/index-8a0ohR0r.js",
+    "response": {
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    "observed": {
+      "url": "http://127.0.0.1:4651/Kadr/next/",
+      "marker": null,
+      "noindex": null,
+      "entry": "/Kadr/assets/index-8a0ohR0r.js",
+      "controller": "http://127.0.0.1:4651/Kadr/sw.js",
+      "scopes": [
+        "http://127.0.0.1:4651/Kadr/"
+      ],
+      "projects": [
+        "Open Live project before next"
+      ],
+      "cachesWithStageFiles": [
+        {
+          "cacheName": "workbox-precache-v2-http://127.0.0.1:4651/Kadr/",
+          "stageCount": 0,
+          "sample": []
+        }
+      ]
+    },
+    "error": "TimeoutError: page.waitForFunction: Timeout 30000ms exceeded."
+  }
+}

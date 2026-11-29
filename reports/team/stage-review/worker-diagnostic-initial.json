@@ -1,0 +1,16 @@
+{
+  "precache": {
+    "total": 255,
+    "failures": []
+  },
+  "browsers": {
+    "webkit": {
+      "events": [],
+      "error": "TimeoutError: page.waitForFunction: Timeout 15000ms exceeded."
+    },
+    "chromium": {
+      "events": [],
+      "error": "TimeoutError: page.waitForFunction: Timeout 15000ms exceeded."
+    }
+  }
+}

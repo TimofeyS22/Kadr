@@ -1,0 +1,136 @@
+ 2:29  up 12 days, 15:12, 2 users, load averages: 45.81 24.81 20.06
+
+Running 6 tests using 1 worker
+
+(node:72688) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [stage-webkit] › e2e/qa-platform-stage.spec.ts:51:1 › the live site's worker leaves the candidate alone: a page under /next/ is the candidate's build, and none of its files goes into the live caches (V-234) (25.7s)
+(node:72867) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  2 [stage-webkit] › e2e/qa-platform-stage.spec.ts:69:1 › a project made on the candidate is not on the live site, nor the other way; nor a setting (V-234) (10.6s)
+  ✓  3 [stage-webkit] › e2e/qa-platform-stage.spec.ts:89:1 › the candidate's mark and noindex are on the candidate only, on its task pages too (V-234) (2.3s)
+(node:73069) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  4 [stage-chromium] › e2e/qa-platform-stage.spec.ts:51:1 › the live site's worker leaves the candidate alone: a page under /next/ is the candidate's build, and none of its files goes into the live caches (V-234) (24.8s)
+(node:73317) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  5 [stage-chromium] › e2e/qa-platform-stage.spec.ts:69:1 › a project made on the candidate is not on the live site, nor the other way; nor a setting (V-234) (34.9s)
+(node:73506) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  6 [stage-chromium] › e2e/qa-platform-stage.spec.ts:89:1 › the candidate's mark and noindex are on the candidate only, on its task pages too (V-234) (4.0s)
+
+
+  1) [stage-webkit] › e2e/qa-platform-stage.spec.ts:51:1 › the live site's worker leaves the candidate alone: a page under /next/ is the candidate's build, and none of its files goes into the live caches (V-234)
+
+    Error: the candidate's Home, not the live shell the worker keeps
+
+    expect(locator).toBeVisible() failed
+
+    Locator: locator('.home-foot .ck-home-stage')
+    Expected: visible
+    Timeout: 20000ms
+    Error: element(s) not found
+
+    Call log:
+      - the candidate's Home, not the live shell the worker keeps locator('.home-foot .ck-home-stage') with timeout 20000ms
+      - waiting for locator('.home-foot .ck-home-stage')
+
+
+      53 |   await liveUnderItsWorker(page);
+      54 |   await page.goto(next());
+    > 55 |   await expect(mark(page), 'the candidate\'s Home, not the live shell the worker keeps').toBeVisible();
+         |                                                                                          ^
+      56 |   await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map((r) => new URL(r.scope).pathname).sort()))
+      57 |     .toEqual(['/Kadr/', '/Kadr/next/']);
+      58 |   const inLive = await page.evaluate(async () => {
+        at /Users/timofejsemikin/Developer/kadr-stage-review/e2e/qa-platform-stage.spec.ts:55:90
+
+    Error Context: test-results/stage-review/exact/stage/qa-platform-stage-the-live-55407-into-the-live-caches-V-234--stage-webkit/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/stage-review/exact/stage/qa-platform-stage-the-live-55407-into-the-live-caches-V-234--stage-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/stage-review/exact/stage/qa-platform-stage-the-live-55407-into-the-live-caches-V-234--stage-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [stage-chromium] › e2e/qa-platform-stage.spec.ts:51:1 › the live site's worker leaves the candidate alone: a page under /next/ is the candidate's build, and none of its files goes into the live caches (V-234)
+
+    Error: the candidate's Home, not the live shell the worker keeps
+
+    expect(locator).toBeVisible() failed
+
+    Locator: locator('.home-foot .ck-home-stage')
+    Expected: visible
+    Timeout: 20000ms
+    Error: element(s) not found
+
+    Call log:
+      - the candidate's Home, not the live shell the worker keeps locator('.home-foot .ck-home-stage') with timeout 20000ms
+      - waiting for locator('.home-foot .ck-home-stage')
+
+
+      53 |   await liveUnderItsWorker(page);
+      54 |   await page.goto(next());
+    > 55 |   await expect(mark(page), 'the candidate\'s Home, not the live shell the worker keeps').toBeVisible();
+         |                                                                                          ^
+      56 |   await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map((r) => new URL(r.scope).pathname).sort()))
+      57 |     .toEqual(['/Kadr/', '/Kadr/next/']);
+      58 |   const inLive = await page.evaluate(async () => {
+        at /Users/timofejsemikin/Developer/kadr-stage-review/e2e/qa-platform-stage.spec.ts:55:90
+
+    Error Context: test-results/stage-review/exact/stage/qa-platform-stage-the-live-55407-into-the-live-caches-V-234--stage-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/stage-review/exact/stage/qa-platform-stage-the-live-55407-into-the-live-caches-V-234--stage-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/stage-review/exact/stage/qa-platform-stage-the-live-55407-into-the-live-caches-V-234--stage-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [stage-chromium] › e2e/qa-platform-stage.spec.ts:69:1 › a project made on the candidate is not on the live site, nor the other way; nor a setting (V-234)
+
+    Error: the live site's project is not on the candidate
+
+    expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('.project-card')
+    Expected: 0
+    Received: 1
+    Timeout:  20000ms
+
+    Call log:
+      - the live site's project is not on the candidate locator('.project-card') with timeout 20000ms
+      - waiting for locator('.project-card')
+        42 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      73 |   await expect(page.getByRole('button', { name: 'New project' })).toBeVisible();
+      74 |   await page.waitForTimeout(1000);
+    > 75 |   await expect(page.locator('.project-card'), 'the live site\'s project is not on the candidate').toHaveCount(0);
+         |                                                                                                   ^
+      76 |   await projectAt(page, next(), 1);
+      77 |   await page.goto(live());
+      78 |   await expect(page.locator('.project-card'), 'the candidate\'s is not on the live site').toHaveCount(1);
+        at /Users/timofejsemikin/Developer/kadr-stage-review/e2e/qa-platform-stage.spec.ts:75:99
+
+    Error Context: test-results/stage-review/exact/stage/qa-platform-stage-a-projec-76e8a-er-way-nor-a-setting-V-234--stage-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/stage-review/exact/stage/qa-platform-stage-a-projec-76e8a-er-way-nor-a-setting-V-234--stage-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/stage-review/exact/stage/qa-platform-stage-a-projec-76e8a-er-way-nor-a-setting-V-234--stage-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3 failed
+    [stage-webkit] › e2e/qa-platform-stage.spec.ts:51:1 › the live site's worker leaves the candidate alone: a page under /next/ is the candidate's build, and none of its files goes into the live caches (V-234)
+    [stage-chromium] › e2e/qa-platform-stage.spec.ts:51:1 › the live site's worker leaves the candidate alone: a page under /next/ is the candidate's build, and none of its files goes into the live caches (V-234)
+    [stage-chromium] › e2e/qa-platform-stage.spec.ts:69:1 › a project made on the candidate is not on the live site, nor the other way; nor a setting (V-234)
+  3 passed (2.0m)
+
+Stage exit status: 1
