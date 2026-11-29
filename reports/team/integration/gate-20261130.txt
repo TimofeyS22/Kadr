@@ -1,0 +1,345 @@
+
+> kadr@1.9.16 gate
+> sh scripts/gate.sh
+
+
+> kadr@1.9.16 lint
+> oxlint src e2e --deny-warnings && knip
+
+Configuration hints (1)
+reports/**    knip.json  Remove from ignore
+
+> kadr@1.9.16 check
+> tsc -b && vitest run
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - JSON import "../public/music/music.json" without import attributes (seo/legal.ts:5:19). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.0.2 /Users/timofejsemikin/Developer/kadr-intake
+
+(node:30881) MaxListenersExceededWarning: Possible EventTarget memory leak detected. 11 pagehide listeners added to EventTarget. MaxListeners is 10. Use events.setMaxListeners() to increase limit
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+ Test Files  122 passed (122)
+      Tests  815 passed | 2 skipped (817)
+   Start at  01:24:14
+   Duration  34.88s (tests 74%, transform 14%, import 10%, worker 2%)
+
+    Isolate  122 workers spawned · ~448ms startup each (spawn + environment, per file)
+             at least ~7.37s faster with isolate: false — reuses workers across files instead of one per file
+
+assets ready (build)
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - JSON import "../public/music/music.json" without import attributes (seo/legal.ts:5:19). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+
+Running 56 tests using 1 worker
+
+(node:31406) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/56] [iphone-webkit] › e2e/qa-av-sync.spec.ts:98:1 › sound stays on the picture to the last second of a 30 s file; the check sees drift and short sound
+[iphone-webkit] › e2e/qa-av-sync.spec.ts:98:1 › sound stays on the picture to the last second of a 30 s file; the check sees drift and short sound
+whole-file sync (iphone-webkit): offsets 0 0 0 0 0 0 0 0 ms; picture ends 30.000 s, sound 30.015 s
+
+
+
+
+
+[2/56] [iphone-webkit] › e2e/qa-budgets.spec.ts:11:1 › start, a new project, an import, a tool sheet and a 6 s export each fit their budget
+[iphone-webkit] › e2e/qa-budgets.spec.ts:11:1 › start, a new project, an import, a tool sheet and a 6 s export each fit their budget
+budgets, ms (iphone-webkit): {"start":593,"editor":813,"import":563,"sheet":97,"export":1509}
+
+[3/56] [iphone-webkit] › e2e/qa-budgets.spec.ts:66:3 › the first visit › downloads at most 250 KB of JS (gzip) before the editor is shown
+[iphone-webkit] › e2e/qa-budgets.spec.ts:66:3 › the first visit › downloads at most 250 KB of JS (gzip) before the editor is shown
+first visit, JS gzip KB (iphone-webkit): before the editor 222.9 [index-CTLn5OuE.js 91.2, db-BqSQ8y8K.js 35.3, Editor-AO-DMmvR.js 25.4, timeline-D4g4ZDyc.js 13.9, controls-ibOE5F3C.js 12.8, render-BPn2Z2B-.js 8.5, media-CZJZUt1C.js 7.7, focus-BMfcHU5n.js 4.4, segment-jL9EMB8q.js 3.9, immer-DpXVenRZ.js 3.6, frame-DUxH5P-J.js 3.6, audio-C0Kk2rg1.js 3.5, workbox-window.prod.es5-Bd17z0YL.js 2.1, player-smGbrVmV.js 2, importer-DsfIVjT6.js 1.6, boot.js 1.5, lut-ClXdj-jT.js 0.9, rolldown-runtime-XKyaHtl9.js 0.4, save-CpmaOmdq.js 0.4]; after it 166.3
+
+[4/56] [iphone-webkit] › e2e/qa-budgets.spec.ts:109:1 › hiding faces and cutting out the person run in a worker, not on the page
+[5/56] [iphone-webkit] › e2e/qa-faces-video.spec.ts:85:1 › on every sampled frame of a moving person the face is hidden from eyes to chin, and only the head changes
+[iphone-webkit] › e2e/qa-faces-video.spec.ts:85:1 › on every sampled frame of a moving person the face is hidden from eyes to chin, and only the head changes
+
+
+
+
+face detail left over 150 frames (iphone-webkit): worst 5%
+
+[6/56] [iphone-webkit] › e2e/qa-faces-video.spec.ts:118:1 › a picture with no face in it stays as it is with Hide faces on
+[iphone-webkit] › e2e/qa-faces-video.spec.ts:118:1 › a picture with no face in it stays as it is with Hide faces on
+
+
+
+
+no-face picture, mean change with Hide faces (iphone-webkit): 0.00 of 255
+
+[7/56] [iphone-webkit] › e2e/qa-frames-60fps.spec.ts:58:1 › a 60 fps file exported at 30 fps: the skipped frames are released, nothing grows from one export to the next
+[iphone-webkit] › e2e/qa-frames-60fps.spec.ts:58:1 › a 60 fps file exported at 30 fps: the skipped frames are released, nothing grows from one export to the next
+60 fps VideoFrames (iphone-webkit): after export 1 made 1235, open 8; after export 2 made 2136, decoded 360 in it, open 8
+
+[8/56] [iphone-webkit] › e2e/qa-look-tiles.spec.ts:96:1 › filter tiles show the clip's own frame through each filter, and a tile picks it
+[iphone-webkit] › e2e/qa-look-tiles.spec.ts:96:1 › filter tiles show the clip's own frame through each filter, and a tile picks it
+
+
+
+
+[9/56] [iphone-webkit] › e2e/qa-look-tiles.spec.ts:115:1 › a tile matches what the export gives for that filter
+[iphone-webkit] › e2e/qa-look-tiles.spec.ts:115:1 › a tile matches what the export gives for that filter
+
+
+tile vs export (iphone-webkit): tile 125,129,128, file 124,129,126
+
+[10/56] [iphone-webkit] › e2e/qa-look-tiles.spec.ts:136:1 › one tap gives the look to every piece, one undo takes it back, and the file shows it on all of them
+[iphone-webkit] › e2e/qa-look-tiles.spec.ts:136:1 › one tap gives the look to every piece, one undo takes it back, and the file shows it on all of them
+
+
+
+
+colour with the look on all (iphone-webkit): first piece 67, second 11
+
+
+
+
+
+[11/56] [iphone-webkit] › e2e/qa-look-tiles.spec.ts:156:1 › Effects and Adjust give their own part to all pieces; a single piece offers no such button
+[12/56] [iphone-webkit] › e2e/qa-look-tiles.spec.ts:190:1 › holding Before / after shows the clip without its look; letting go brings it back
+[iphone-webkit] › e2e/qa-look-tiles.spec.ts:190:1 › holding Before / after shows the clip without its look; letting go brings it back
+
+
+
+
+
+
+
+
+[13/56] [iphone-webkit] › e2e/qa-look-tiles.spec.ts:208:1 › nothing in the sheet rides over anything else, however it is scrolled, on a small phone
+[14/56] [iphone-webkit] › e2e/qa-look-tiles.spec.ts:242:1 › in Russian, the longest button stays inside its half of a 375 px sheet
+[15/56] [iphone-webkit] › e2e/qa-look-tiles.spec.ts:269:1 › a long press does not select the words on a button (seen on a real iPhone)
+[16/56] [iphone-webkit] › e2e/qa-look-tiles.spec.ts:276:1 › at 375 px: nothing scrolls sideways, every control is big enough, the picture stays in view, and the tiles' GPU context goes with the sheet
+[17/56] [iphone-webkit] › e2e/qa-privacy-canary.spec.ts:38:1 › names and text stay on the device: no request carries them, and the check sees one that does
+[iphone-webkit] › e2e/qa-privacy-canary.spec.ts:38:1 › names and text stay on the device: no request carries them, and the check sees one that does
+privacy marks (iphone-webkit): 127 requests clean, kadrfilemark7q.mp4 and three texts absent; 3 planted leaks seen
+
+[18/56] [iphone-webkit] › e2e/qa-safari-storage.spec.ts:57:1 › Safari's own storage path: the video is kept as a file, survives a reload and a browser restart, and still exports
+[iphone-webkit] › e2e/qa-safari-storage.spec.ts:57:1 › Safari's own storage path: the video is kept as a file, survives a reload and a browser restart, and still exports
+
+
+[19/56] [iphone-webkit] › e2e/qa-safari-storage.spec.ts:104:1 › the control: a private-like context takes the chunk path, so the check above tells the two apart
+[20/56] [iphone-webkit] › e2e/qa-share-save.spec.ts:71:1 › the share sheet is handed one whole, playable video from the tap itself, and the sheet then closes without a warning
+[iphone-webkit] › e2e/qa-share-save.spec.ts:71:1 › the share sheet is handed one whole, playable video from the tap itself, and the sheet then closes without a warning
+
+
+[21/56] [iphone-webkit] › e2e/qa-share-save.spec.ts:93:1 › the person closes the share sheet: the file is kept, nothing pretends it was saved, and the next tap offers it again
+[22/56] [iphone-webkit] › e2e/qa-share-save.spec.ts:109:1 › the browser refuses the share sheet (the tap has expired): it is said, the file stays unsaved, and the next tap hands over the whole file (V-138)
+[iphone-webkit] › e2e/qa-share-save.spec.ts:109:1 › the browser refuses the share sheet (the tap has expired): it is said, the file stays unsaved, and the next tap hands over the whole file (V-138)
+
+
+[23/56] [iphone-webkit] › e2e/qa-smoke.spec.ts:8:1 › smoke: Home shows this version, the sample opens, a split undoes, the video exports, the pages are there
+(node:36210) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[24/56] [iphone-webkit] › e2e/qa-overlay-speed.spec.ts:73:1 › a 4K overlay is in the file, and on WebKit its video frames reach WebGL without a 2D canvas
+[iphone-webkit] › e2e/qa-overlay-speed.spec.ts:73:1 › a 4K overlay is in the file, and on WebKit its video frames reach WebGL without a 2D canvas
+
+
+
+
+overlay export (iphone-webkit): 11.2 s plain, 26.9 s with a 4K overlay (2.39×); frames into WebGL 3.5 and 9.5 ms per frame, 0 and 0 through a canvas
+
+
+
+
+
+[25/56] [iphone-webkit] › e2e/qa-overlay-speed.spec.ts:109:1 › a video stored turned by 0°, 90°, 180° or 270° comes out upright: the white mark at the top left
+[iphone-webkit] › e2e/qa-overlay-speed.spec.ts:109:1 › a video stored turned by 0°, 90°, 180° or 270° comes out upright: the white mark at the top left
+
+
+
+
+
+
+
+
+
+
+turns (iphone-webkit):
+0°: top left 253, top right 126, bottom left 126, bottom right 126, black rows 0
+90°: top left 253, top right 126, bottom left 126, bottom right 126, black rows 0
+180°: top left 253, top right 126, bottom left 126, bottom right 126, black rows 0
+270°: top left 253, top right 126, bottom left 126, bottom right 126, black rows 0
+
+[26/56] [iphone-webkit] › e2e/qa-overlay-speed.spec.ts:140:1 › WebGL refuses decoder frames mid-export: the export starts again through canvases and the file is whole
+[iphone-webkit] › e2e/qa-overlay-speed.spec.ts:140:1 › WebGL refuses decoder frames mid-export: the export starts again through canvases and the file is whole
+
+
+
+
+
+
+
+
+[27/56] [iphone-webkit] › e2e/qa-overlay-speed.spec.ts:178:1 › a GPU reset on the first decoder frame is not a refusal: the export starts again, still without canvases
+[iphone-webkit] › e2e/qa-overlay-speed.spec.ts:178:1 › a GPU reset on the first decoder frame is not a refusal: the export starts again, still without canvases
+
+
+
+
+
+
+
+
+[28/56] [iphone-webkit] › e2e/qa-overlay-speed.spec.ts:218:1 › a scrub on WebKit hands each keyframe to WebGL as the decoder frame, not through a 2D canvas
+[iphone-webkit] › e2e/qa-overlay-speed.spec.ts:218:1 › a scrub on WebKit hands each keyframe to WebGL as the decoder frame, not through a 2D canvas
+scrub steps (iphone-webkit): p50 73 ms, p95 120 ms, max 120 ms; frames through a 2D canvas 0
+
+(node:37527) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[29/56] [android-chromium] › e2e/qa-av-sync.spec.ts:98:1 › sound stays on the picture to the last second of a 30 s file; the check sees drift and short sound
+[android-chromium] › e2e/qa-av-sync.spec.ts:98:1 › sound stays on the picture to the last second of a 30 s file; the check sees drift and short sound
+whole-file sync (android-chromium): offsets -1 0 -1 0 -1 0 -1 0 ms; picture ends 30.000 s, sound 30.036 s
+
+
+
+
+
+[30/56] [android-chromium] › e2e/qa-budgets.spec.ts:11:1 › start, a new project, an import, a tool sheet and a 6 s export each fit their budget
+[android-chromium] › e2e/qa-budgets.spec.ts:11:1 › start, a new project, an import, a tool sheet and a 6 s export each fit their budget
+budgets, ms (android-chromium): {"start":784,"editor":1043,"import":797,"sheet":185,"export":22658}
+
+[31/56] [android-chromium] › e2e/qa-budgets.spec.ts:66:3 › the first visit › downloads at most 250 KB of JS (gzip) before the editor is shown
+[android-chromium] › e2e/qa-budgets.spec.ts:66:3 › the first visit › downloads at most 250 KB of JS (gzip) before the editor is shown
+first visit, JS gzip KB (android-chromium): before the editor 222.9 [index-CTLn5OuE.js 91.2, db-BqSQ8y8K.js 35.3, Editor-AO-DMmvR.js 25.4, timeline-D4g4ZDyc.js 13.9, controls-ibOE5F3C.js 12.8, render-BPn2Z2B-.js 8.5, media-CZJZUt1C.js 7.7, focus-BMfcHU5n.js 4.4, segment-jL9EMB8q.js 3.9, immer-DpXVenRZ.js 3.6, frame-DUxH5P-J.js 3.6, audio-C0Kk2rg1.js 3.5, workbox-window.prod.es5-Bd17z0YL.js 2.1, player-smGbrVmV.js 2, importer-DsfIVjT6.js 1.6, boot.js 1.5, lut-ClXdj-jT.js 0.9, rolldown-runtime-XKyaHtl9.js 0.4, save-CpmaOmdq.js 0.4]; after it 0.3
+
+[32/56] [android-chromium] › e2e/qa-budgets.spec.ts:109:1 › hiding faces and cutting out the person run in a worker, not on the page
+[33/56] [android-chromium] › e2e/qa-faces-video.spec.ts:85:1 › on every sampled frame of a moving person the face is hidden from eyes to chin, and only the head changes
+[android-chromium] › e2e/qa-faces-video.spec.ts:85:1 › on every sampled frame of a moving person the face is hidden from eyes to chin, and only the head changes
+
+
+
+
+face detail left over 150 frames (android-chromium): worst 5%
+
+[34/56] [android-chromium] › e2e/qa-faces-video.spec.ts:118:1 › a picture with no face in it stays as it is with Hide faces on
+[android-chromium] › e2e/qa-faces-video.spec.ts:118:1 › a picture with no face in it stays as it is with Hide faces on
+
+
+
+
+no-face picture, mean change with Hide faces (android-chromium): 0.00 of 255
+
+[35/56] [android-chromium] › e2e/qa-frames-60fps.spec.ts:58:1 › a 60 fps file exported at 30 fps: the skipped frames are released, nothing grows from one export to the next
+[android-chromium] › e2e/qa-frames-60fps.spec.ts:58:1 › a 60 fps file exported at 30 fps: the skipped frames are released, nothing grows from one export to the next
+60 fps VideoFrames (android-chromium): after export 1 made 1244, open 7; after export 2 made 2324, decoded 360 in it, open 7
+
+[36/56] [android-chromium] › e2e/qa-look-tiles.spec.ts:96:1 › filter tiles show the clip's own frame through each filter, and a tile picks it
+[android-chromium] › e2e/qa-look-tiles.spec.ts:96:1 › filter tiles show the clip's own frame through each filter, and a tile picks it
+
+
+
+
+[37/56] [android-chromium] › e2e/qa-look-tiles.spec.ts:115:1 › a tile matches what the export gives for that filter
+[android-chromium] › e2e/qa-look-tiles.spec.ts:115:1 › a tile matches what the export gives for that filter
+
+
+tile vs export (android-chromium): tile 125,128,128, file 124,130,127
+
+[38/56] [android-chromium] › e2e/qa-look-tiles.spec.ts:136:1 › one tap gives the look to every piece, one undo takes it back, and the file shows it on all of them
+[android-chromium] › e2e/qa-look-tiles.spec.ts:136:1 › one tap gives the look to every piece, one undo takes it back, and the file shows it on all of them
+
+
+
+
+colour with the look on all (android-chromium): first piece 66, second 11
+
+
+
+
+
+[39/56] [android-chromium] › e2e/qa-look-tiles.spec.ts:156:1 › Effects and Adjust give their own part to all pieces; a single piece offers no such button
+[40/56] [android-chromium] › e2e/qa-look-tiles.spec.ts:190:1 › holding Before / after shows the clip without its look; letting go brings it back
+[android-chromium] › e2e/qa-look-tiles.spec.ts:190:1 › holding Before / after shows the clip without its look; letting go brings it back
+
+
+
+
+
+
+
+
+[41/56] [android-chromium] › e2e/qa-look-tiles.spec.ts:208:1 › nothing in the sheet rides over anything else, however it is scrolled, on a small phone
+[42/56] [android-chromium] › e2e/qa-look-tiles.spec.ts:242:1 › in Russian, the longest button stays inside its half of a 375 px sheet
+[43/56] [android-chromium] › e2e/qa-look-tiles.spec.ts:269:1 › a long press does not select the words on a button (seen on a real iPhone)
+[44/56] [android-chromium] › e2e/qa-look-tiles.spec.ts:276:1 › at 375 px: nothing scrolls sideways, every control is big enough, the picture stays in view, and the tiles' GPU context goes with the sheet
+[45/56] [android-chromium] › e2e/qa-privacy-canary.spec.ts:38:1 › names and text stay on the device: no request carries them, and the check sees one that does
+[android-chromium] › e2e/qa-privacy-canary.spec.ts:38:1 › names and text stay on the device: no request carries them, and the check sees one that does
+privacy marks (android-chromium): 384 requests clean, kadrfilemark7q.mp4 and three texts absent; 3 planted leaks seen
+
+[46/56] [android-chromium] › e2e/qa-safari-storage.spec.ts:57:1 › Safari's own storage path: the video is kept as a file, survives a reload and a browser restart, and still exports
+[android-chromium] › e2e/qa-safari-storage.spec.ts:57:1 › Safari's own storage path: the video is kept as a file, survives a reload and a browser restart, and still exports
+
+
+[47/56] [android-chromium] › e2e/qa-safari-storage.spec.ts:104:1 › the control: a private-like context takes the chunk path, so the check above tells the two apart
+[48/56] [android-chromium] › e2e/qa-share-save.spec.ts:71:1 › the share sheet is handed one whole, playable video from the tap itself, and the sheet then closes without a warning
+[android-chromium] › e2e/qa-share-save.spec.ts:71:1 › the share sheet is handed one whole, playable video from the tap itself, and the sheet then closes without a warning
+
+
+[49/56] [android-chromium] › e2e/qa-share-save.spec.ts:93:1 › the person closes the share sheet: the file is kept, nothing pretends it was saved, and the next tap offers it again
+[50/56] [android-chromium] › e2e/qa-share-save.spec.ts:109:1 › the browser refuses the share sheet (the tap has expired): it is said, the file stays unsaved, and the next tap hands over the whole file (V-138)
+[android-chromium] › e2e/qa-share-save.spec.ts:109:1 › the browser refuses the share sheet (the tap has expired): it is said, the file stays unsaved, and the next tap hands over the whole file (V-138)
+
+
+[51/56] [android-chromium] › e2e/qa-smoke.spec.ts:8:1 › smoke: Home shows this version, the sample opens, a split undoes, the video exports, the pages are there
+(node:47763) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[52/56] [android-chromium] › e2e/qa-overlay-speed.spec.ts:73:1 › a 4K overlay is in the file, and on WebKit its video frames reach WebGL without a 2D canvas
+[android-chromium] › e2e/qa-overlay-speed.spec.ts:73:1 › a 4K overlay is in the file, and on WebKit its video frames reach WebGL without a 2D canvas
+
+
+
+
+overlay export (android-chromium): 19.2 s plain, 28.3 s with a 4K overlay (1.47×); frames into WebGL 0.0 and 0.1 ms per frame, 900 and 1800 through a canvas
+
+
+
+
+
+[53/56] [android-chromium] › e2e/qa-overlay-speed.spec.ts:109:1 › a video stored turned by 0°, 90°, 180° or 270° comes out upright: the white mark at the top left
+[android-chromium] › e2e/qa-overlay-speed.spec.ts:109:1 › a video stored turned by 0°, 90°, 180° or 270° comes out upright: the white mark at the top left
+
+
+
+
+
+
+
+
+
+
+turns (android-chromium):
+0°: top left 253, top right 126, bottom left 126, bottom right 126, black rows 0
+90°: top left 253, top right 126, bottom left 126, bottom right 126, black rows 0
+180°: top left 253, top right 126, bottom left 126, bottom right 126, black rows 0
+270°: top left 253, top right 126, bottom left 126, bottom right 126, black rows 0
+
+[54/56] [android-chromium] › e2e/qa-overlay-speed.spec.ts:140:1 › WebGL refuses decoder frames mid-export: the export starts again through canvases and the file is whole
+[55/56] [android-chromium] › e2e/qa-overlay-speed.spec.ts:178:1 › a GPU reset on the first decoder frame is not a refusal: the export starts again, still without canvases
+[56/56] [android-chromium] › e2e/qa-overlay-speed.spec.ts:218:1 › a scrub on WebKit hands each keyframe to WebGL as the decoder frame, not through a 2D canvas
+[android-chromium] › e2e/qa-overlay-speed.spec.ts:218:1 › a scrub on WebKit hands each keyframe to WebGL as the decoder frame, not through a 2D canvas
+scrub steps (android-chromium): p50 23 ms, p95 70 ms, max 70 ms; frames through a 2D canvas 23
+
+  3 skipped
+  53 passed (19.4m)
+Terminated: 15
+al checks passed; speed phase not measured: load 70.72 >= required4. Stopped waiting phase to release slot for camera audio. Full gate NOT green.
+
+Final disposition: 53 functional passed, 3 skipped. Speed NOT measured due to host load70.72; speed-wait process deliberately terminated (exit143). This is NOT a full green gate.
