@@ -1,0 +1,7 @@
+{
+  "baseline": "/Users/timofejsemikin/Developer/kadr-teleprompter/test-results/teleprompter-baseline/site",
+  "candidate": "/Users/timofejsemikin/Developer/kadr-dependencies/dist",
+  "baselineFiles": 95,
+  "candidateFiles": 95,
+  "differences": {}
+}
