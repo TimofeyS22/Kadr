@@ -7,7 +7,9 @@
    `recorder`, `meter` (and its `clip`) and `clip-warn` stay in the markup as hooks for the tests. */
 
 /* ---- the camera: the whole screen, black round the picture ---- */
-.ck-cam { position: fixed; inset: 0; z-index: var(--z-over-old); display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--surface-field); color: var(--text-primary); }
+.ck-cam { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--surface-field); color: var(--text-primary); }
+.ck-cam[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.ck-cam:focus { outline: none; }
 .ck-cam-video { grid-row: 1 / -1; grid-column: 1; width: 100%; height: 100%; object-fit: cover; }
 .ck-cam-video[data-mirror] { transform: scaleX(-1); }
 

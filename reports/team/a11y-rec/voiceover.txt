@@ -1,0 +1,15 @@
+e2e-slot: slot 1 after 85s
+ 1:55  up 12 days, 14:38, 2 users, load averages: 13.78 19.00 24.84
+
+Running 2 tests using 1 worker
+
+(node:55911) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 [iphone-webkit] › e2e/qa-a11y-record.spec.ts:91:1 › voice-over announces recording and closes after saving (4.2s)
+(node:55937) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  2 [android-chromium] › e2e/qa-a11y-record.spec.ts:91:1 › voice-over announces recording and closes after saving (5.4s)
+
+  2 passed (11.8s)
+
+Exit status: 0

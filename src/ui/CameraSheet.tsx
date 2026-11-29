@@ -13,6 +13,7 @@ import { uid } from '../core/defaults';
 import { Slider, Values } from './controls';
 import { Button, IconButton } from './ck/controls';
 import { Field } from './ck/Field';
+import { giveBack, opener } from './ck/focus';
 import './capture.css';
 import { formatTime } from './format';
 import { useHoldUpdates } from '../lib/update';
@@ -111,6 +112,7 @@ async function keepTake(r: Take, close: () => void): Promise<'done' | 'empty'> {
 }
 
 export function CameraSheet() {
+  const dialog = useRef<HTMLDialogElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const prompter = useRef<HTMLDivElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -126,6 +128,24 @@ export function CameraSheet() {
   const [size, setSize] = useState(() => Number(load(`${SCRIPT_KEY}.size`)) || 26);
   const [editing, setEditing] = useState(false);
   const [previewing, setPreviewing] = useState(false);
+
+  useEffect(() => {
+    const layer = dialog.current;
+    if (!layer) return;
+    const host = layer.closest('.ck-editor');
+    const name = t('Camera');
+    const cameraTool = () => [...(host?.querySelectorAll<HTMLButtonElement>('.toolbar button') ?? [])]
+      .find((button) => button.textContent === name);
+    const trigger = opener();
+    // Safari can leave focus on another tool after a pointer opens the camera.
+    const back = trigger?.textContent === name ? trigger : cameraTool() ?? null;
+    layer.showModal();
+    layer.focus({ preventScroll: true });
+    return () => {
+      layer.close();
+      giveBack(back, () => cameraTool() ?? host?.querySelector<HTMLElement>('.toolbar button:not(:disabled)'));
+    };
+  }, []);
 
   // Leaving the screen mid-take keeps the take, as Stop does (SW-A-11). Declared before the camera's effect: on the way
   // out the recorder is stopped first, then the camera's tracks.
@@ -278,13 +298,16 @@ export function CameraSheet() {
   return (
     // Chetko (Ч4 release 9): black round the picture, white buttons on solid rounds, the record button white — red is for
     // deleting only (DESIGN.md §2.3). The old class names stay as hooks for the tests and the L5 scripts.
-    <section className="camera ck-cam" role="dialog" aria-label={t('Camera')}>
-      <video ref={video} className="camera-video ck-cam-video" data-mirror={facing === 'user' ? true : undefined} muted playsInline autoPlay />
+    // The editor handles Escape and unmounts the camera through the path that saves an active take.
+    <dialog ref={dialog} className="camera ck-cam" aria-modal="true" aria-label={t('Camera')} tabIndex={-1}
+      onCancel={(e) => e.preventDefault()}>
+      <video ref={video} className="camera-video ck-cam-video" data-mirror={facing === 'user' ? true : undefined} muted playsInline autoPlay aria-hidden="true" />
+      <p className="ck-sr" role="status">{recording ? t('Recording') : ''}</p>
       {script && (
         // The plate is as tall as four lines of the script, not a third of the screen over the face; the words scroll
         // inside it and fade at its edges (the art director, release 9).
         <div className="prompter ck-prompter">
-          <div ref={prompter} className="ck-prompter-text" style={{ fontSize: size }} aria-label={t('Teleprompter')}>
+          <div ref={prompter} className="ck-prompter-text" style={{ fontSize: size }} role="region" aria-label={t('Teleprompter')}>
             <p>{script}</p>
           </div>
         </div>
@@ -328,6 +351,6 @@ export function CameraSheet() {
           <IconButton label={t('Switch camera')} onClick={() => setFacing((f) => (f === 'user' ? 'environment' : 'user'))} disabled={recording || state === 'countdown'}><SwitchCamera aria-hidden /></IconButton>
         </div>
       </div>
-    </section>
+    </dialog>
   );
 }

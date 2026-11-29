@@ -1,0 +1,2 @@
+tsc --ignoreConfig --noEmit --target ES2022 --module ESNext --moduleResolution bundler --lib ES2023,DOM,DOM.Iterable --types node,vite/client --skipLibCheck --strict e2e/qa-a11y-record.spec.ts
+Exit status: 0

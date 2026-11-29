@@ -199,6 +199,7 @@ export function VoiceoverBody() {
           ? <p className="clip-warn ck-loud"><CircleAlert aria-hidden />{t('Too loud: hold the phone a little further away')}</p>
           : <p className="ck-hint">{t('Recording starts at the playhead. The video plays without sound so you can talk over it.')}</p>}
       </div>
+      <p className="ck-sr" role="status">{state === 'asking' ? t('Allow microphone access…') : state === 'recording' ? t('Recording') : state === 'saving' ? t('Saving the recording…') : ''}</p>
       <div className={`meter ck-meter ${meter.clip ? 'clip' : ''}`} data-clip={meter.clip ? true : undefined} aria-hidden>
         <div style={{ width: `${Math.round(level * 100)}%` }} />
         {meter.hold > 0 && <i className="hold" style={{ left: `${Math.round(Math.min(1, meter.hold * 1.5) * 100)}%` }} />}

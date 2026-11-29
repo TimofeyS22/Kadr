@@ -1,0 +1,100 @@
+e2e-slot: slot 1 after 30s
+assets ready (build)
+ 1:50  up 12 days, 14:33, 2 users, load averages: 11.57 30.32 29.96
+
+Running 12 tests using 1 worker
+
+(node:53741) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [iphone-webkit] › e2e/qa-a11y-record.spec.ts:39:1 › camera is modal and restores focus to the Camera button (4.1s)
+  ✓   2 [iphone-webkit] › e2e/qa-a11y-record.spec.ts:63:1 › camera exposes a named script and announces an active take (7.9s)
+  ✘   3 [iphone-webkit] › e2e/qa-a11y-record.spec.ts:91:1 › voice-over announces recording and clears the announcement after saving (24.8s)
+(node:54460) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   4 [iphone-webkit] › e2e/qa-a11y-record.spec.ts:110:1 › Escape during a camera take saves it and releases both tracks (6.4s)
+  ✓   5 [iphone-webkit] › e2e/qa-media-camera.spec.ts:152:1 › a camera refused, missing or busy is said in Kadr's words; Close works and nothing is recorded (QA matrix Q-27, §3.8) (2.9s)
+camera at 375 px (iphone-webkit): ready {"sideways":0,"nameless":[],"small":[],"outside":0}; script open {"sideways":0,"nameless":[],"small":[],"outside":0}
+  ✓   6 [iphone-webkit] › e2e/qa-media-camera.spec.ts:170:1 › the camera at 375 px: no sideways scroll, every control named and at least 44 px, with the script editor open too (QA matrix Q-27, §3.9–3.10) (3.0s)
+(node:54519) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   7 [android-chromium] › e2e/qa-a11y-record.spec.ts:39:1 › camera is modal and restores focus to the Camera button (1.8s)
+  ✓   8 [android-chromium] › e2e/qa-a11y-record.spec.ts:63:1 › camera exposes a named script and announces an active take (7.4s)
+  ✘   9 [android-chromium] › e2e/qa-a11y-record.spec.ts:91:1 › voice-over announces recording and clears the announcement after saving (25.0s)
+(node:54679) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  10 [android-chromium] › e2e/qa-a11y-record.spec.ts:110:1 › Escape during a camera take saves it and releases both tracks (6.0s)
+  ✓  11 [android-chromium] › e2e/qa-media-camera.spec.ts:152:1 › a camera refused, missing or busy is said in Kadr's words; Close works and nothing is recorded (QA matrix Q-27, §3.8) (1.7s)
+camera at 375 px (android-chromium): ready {"sideways":0,"nameless":[],"small":[],"outside":0}; script open {"sideways":0,"nameless":[],"small":[],"outside":0}
+  ✓  12 [android-chromium] › e2e/qa-media-camera.spec.ts:170:1 › the camera at 375 px: no sideways scroll, every control named and at least 44 px, with the script editor open too (QA matrix Q-27, §3.9–3.10) (1.6s)
+
+
+  1) [iphone-webkit] › e2e/qa-a11y-record.spec.ts:91:1 › voice-over announces recording and clears the announcement after saving
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: locator('.ck-voice').locator('.ck-sr[role="status"]')
+    Expected: ""
+    Timeout: 20000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveText" locator('.ck-voice').locator('.ck-sr[role="status"]') with timeout 20000ms
+      - waiting for locator('.ck-voice').locator('.ck-sr[role="status"]')
+
+
+      104 |   await voice.getByRole('button', { name: 'Stop recording' }).click();
+      105 |   await expect(page.locator('.tl-row.audio .clip')).toHaveCount(1, { timeout: 30_000 });
+    > 106 |   await expect(voice.locator('.ck-sr[role="status"]')).toHaveText('');
+          |                                                        ^
+      107 |   checkRequests();
+      108 | });
+      109 |
+        at /Users/timofejsemikin/Developer/kadr-a11y-review/e2e/qa-a11y-record.spec.ts:106:56
+
+    Error Context: test-results/a11y-rec/candidate/pw/qa-a11y-record-voice-over--28012-e-announcement-after-saving-iphone-webkit/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/a11y-rec/candidate/pw/qa-a11y-record-voice-over--28012-e-announcement-after-saving-iphone-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/a11y-rec/candidate/pw/qa-a11y-record-voice-over--28012-e-announcement-after-saving-iphone-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [android-chromium] › e2e/qa-a11y-record.spec.ts:91:1 › voice-over announces recording and clears the announcement after saving
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: locator('.ck-voice').locator('.ck-sr[role="status"]')
+    Expected: ""
+    Timeout: 20000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveText" locator('.ck-voice').locator('.ck-sr[role="status"]') with timeout 20000ms
+      - waiting for locator('.ck-voice').locator('.ck-sr[role="status"]')
+
+
+      104 |   await voice.getByRole('button', { name: 'Stop recording' }).click();
+      105 |   await expect(page.locator('.tl-row.audio .clip')).toHaveCount(1, { timeout: 30_000 });
+    > 106 |   await expect(voice.locator('.ck-sr[role="status"]')).toHaveText('');
+          |                                                        ^
+      107 |   checkRequests();
+      108 | });
+      109 |
+        at /Users/timofejsemikin/Developer/kadr-a11y-review/e2e/qa-a11y-record.spec.ts:106:56
+
+    Error Context: test-results/a11y-rec/candidate/pw/qa-a11y-record-voice-over--28012-e-announcement-after-saving-android-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/a11y-rec/candidate/pw/qa-a11y-record-voice-over--28012-e-announcement-after-saving-android-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/a11y-rec/candidate/pw/qa-a11y-record-voice-over--28012-e-announcement-after-saving-android-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [iphone-webkit] › e2e/qa-a11y-record.spec.ts:91:1 › voice-over announces recording and clears the announcement after saving
+    [android-chromium] › e2e/qa-a11y-record.spec.ts:91:1 › voice-over announces recording and clears the announcement after saving
+  10 passed (1.6m)

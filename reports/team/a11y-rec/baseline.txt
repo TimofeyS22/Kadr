@@ -1,0 +1,125 @@
+e2e-slot: slot 1 after 1120s
+ 1:49  up 12 days, 14:32, 2 users, load averages: 29.58 38.20 32.39
+
+Running 4 tests using 1 worker
+
+(node:52937) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [android-chromium] › e2e/qa-a11y-record.spec.ts:39:1 › camera is modal and restores focus to the Camera button (23.2s)
+(node:53272) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  2 [android-chromium] › e2e/qa-a11y-record.spec.ts:63:1 › camera exposes a named script and announces an active take (21.9s)
+(node:53535) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  3 [android-chromium] › e2e/qa-a11y-record.spec.ts:91:1 › voice-over announces recording and clears the announcement after saving (22.1s)
+(node:53624) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  4 [android-chromium] › e2e/qa-a11y-record.spec.ts:110:1 › Escape during a camera take saves it and releases both tracks (6.2s)
+
+
+  1) [android-chromium] › e2e/qa-a11y-record.spec.ts:39:1 › camera is modal and restores focus to the Camera button
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('dialog', { name: 'Camera', exact: true })
+    Expected: focused
+    Received: inactive
+    Timeout:  20000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('dialog', { name: 'Camera', exact: true }) with timeout 20000ms
+      - waiting for getByRole('dialog', { name: 'Camera', exact: true })
+        44 × locator resolved to <section role="dialog" aria-label="Camera" class="camera ck-cam">…</section>
+           - unexpected value "inactive"
+
+
+      44 |   await opener.press('Enter');
+      45 |   const dialog = camera(page);
+    > 46 |   await expect(dialog).toBeFocused();
+         |                        ^
+      47 |   await expect(dialog).toHaveAttribute('aria-modal', 'true');
+      48 |   await expect(dialog.locator('video')).toHaveAttribute('aria-hidden', 'true');
+      49 |   await page.locator('.toolbar button').filter({ hasText: /^Media$/ }).focus();
+        at /Users/timofejsemikin/Developer/kadr-a11y-review/e2e/qa-a11y-record.spec.ts:46:24
+
+    Error Context: test-results/a11y-rec/base/pw/qa-a11y-record-camera-is-m-c7ef2--focus-to-the-Camera-button-android-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/a11y-rec/base/pw/qa-a11y-record-camera-is-m-c7ef2--focus-to-the-Camera-button-android-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/a11y-rec/base/pw/qa-a11y-record-camera-is-m-c7ef2--focus-to-the-Camera-button-android-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [android-chromium] › e2e/qa-a11y-record.spec.ts:63:1 › camera exposes a named script and announces an active take
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: locator('.ck-sr[role="status"]')
+    Expected: ""
+    Timeout: 20000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveText" locator('.ck-sr[role="status"]') with timeout 20000ms
+      - waiting for locator('.ck-sr[role="status"]')
+
+
+      67 |   await tool(page, 'Camera').click();
+      68 |   const dialog = camera(page);
+    > 69 |   await expect(recordingStatus(page)).toHaveText('');
+         |                                       ^
+      70 |   await dialog.getByRole('button', { name: 'Edit script' }).click();
+      71 |   const script = dialog.getByRole('textbox', { name: 'Script to read' });
+      72 |   await script.pressSequentially('Hello there.');
+        at /Users/timofejsemikin/Developer/kadr-a11y-review/e2e/qa-a11y-record.spec.ts:69:39
+
+    Error Context: test-results/a11y-rec/base/pw/qa-a11y-record-camera-expo-73df8-nd-announces-an-active-take-android-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/a11y-rec/base/pw/qa-a11y-record-camera-expo-73df8-nd-announces-an-active-take-android-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/a11y-rec/base/pw/qa-a11y-record-camera-expo-73df8-nd-announces-an-active-take-android-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [android-chromium] › e2e/qa-a11y-record.spec.ts:91:1 › voice-over announces recording and clears the announcement after saving
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: locator('.ck-voice').locator('.ck-sr[role="status"]')
+    Expected: ""
+    Timeout: 20000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveText" locator('.ck-voice').locator('.ck-sr[role="status"]') with timeout 20000ms
+      - waiting for locator('.ck-voice').locator('.ck-sr[role="status"]')
+
+
+       97 |   await tool(page, 'Record').click();
+       98 |   const voice = page.locator('.ck-voice');
+    >  99 |   await expect(voice.locator('.ck-sr[role="status"]')).toHaveText('');
+          |                                                        ^
+      100 |   await voice.getByRole('button', { name: 'Start recording' }).click();
+      101 |   await expect(voice.getByRole('button', { name: 'Stop recording' })).toBeVisible({ timeout: 10_000 });
+      102 |   await expect(voice.locator('.ck-sr[role="status"]')).toHaveText('Recording');
+        at /Users/timofejsemikin/Developer/kadr-a11y-review/e2e/qa-a11y-record.spec.ts:99:56
+
+    Error Context: test-results/a11y-rec/base/pw/qa-a11y-record-voice-over--28012-e-announcement-after-saving-android-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/a11y-rec/base/pw/qa-a11y-record-voice-over--28012-e-announcement-after-saving-android-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/a11y-rec/base/pw/qa-a11y-record-voice-over--28012-e-announcement-after-saving-android-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3 failed
+    [android-chromium] › e2e/qa-a11y-record.spec.ts:39:1 › camera is modal and restores focus to the Camera button
+    [android-chromium] › e2e/qa-a11y-record.spec.ts:63:1 › camera exposes a named script and announces an active take
+    [android-chromium] › e2e/qa-a11y-record.spec.ts:91:1 › voice-over announces recording and clears the announcement after saving
+  1 passed (1.3m)
