@@ -1,0 +1,32 @@
+Revision: 486f7fbbc6d8c18ef25e250b2d22d2160b1593e1
+ProductName:		macOS
+ProductVersion:		26.1
+BuildVersion:		25B78
+arm64
+v22.18.0
+ 2:56  up 12 days, 15:39, 2 users, load averages: 2.61 8.36 16.52
+ %CPU COMM
+ 38.7 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+ 22.3 /System/Library/PrivateFrameworks/iCloudDriveCore.framework/Versions/A/Support/bird
+  6.9 /Applications/ChatGPT.app/Contents/Frameworks/Codex Framework.framework/Versions/158.0.8127.89/Helpers/Codex (Aperitif).app/Contents/MacOS/Codex (Aperitif)
+  6.5 /Applications/ChatGPT.app/Contents/Frameworks/Codex Framework.framework/Versions/158.0.8127.89/Helpers/Codex (Aperitif Renderer).app/Contents/MacOS/Codex (Aperitif Renderer)
+  5.0 /usr/libexec/dasd
+  3.9 /usr/libexec/UserEventAgent
+  2.5 /sbin/launchd
+  1.8 /Applications/Happ.app/Contents/MacOS/Happ
+  1.1 node
+  0.9 /System/Library/PrivateFrameworks/PassKitCore.framework/passd
+  0.8 /Applications/ChatGPT.app/Contents/MacOS/ChatGPT
+ 2:57  up 12 days, 15:39, 2 users, load averages: 3.04 7.67 15.84
+ %CPU COMM
+ 39.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+ 27.9 /System/Library/PrivateFrameworks/iCloudDriveCore.framework/Versions/A/Support/bird
+  4.0 /usr/libexec/dasd
+  3.2 /usr/libexec/UserEventAgent
+  1.7 /sbin/launchd
+  1.1 /Applications/Happ.app/Contents/MacOS/Happ
+  0.9 /Applications/ChatGPT.app/Contents/Frameworks/Codex Framework.framework/Versions/158.0.8127.89/Helpers/Codex (Aperitif).app/Contents/MacOS/Codex (Aperitif)
+  0.8 /System/Library/ExtensionKit/Extensions/DateAndTime Extension.appex/Contents/MacOS/DateAndTime Extension
+  0.6 /Applications/Telegram.app/Contents/MacOS/Telegram
+  0.6 /Applications/ChatGPT.app/Contents/Frameworks/Codex Framework.framework/Versions/158.0.8127.89/Helpers/Codex (Aperitif Renderer).app/Contents/MacOS/Codex (Aperitif Renderer)
+  0.5 /System/Library/CoreServices/launchservicesd

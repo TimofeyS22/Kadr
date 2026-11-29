@@ -1,0 +1,3076 @@
+{
+  "done": true,
+  "rows": [
+    {
+      "kind": "caption",
+      "id": "pop",
+      "lang": "ru",
+      "edge": {
+        "white": 14.54,
+        "black": 14.54,
+        "grey": 14.54,
+        "busy": 14.54
+      },
+      "ms": 0.98,
+      "msPreview": 0.85
+    },
+    {
+      "kind": "caption",
+      "id": "clean",
+      "lang": "ru",
+      "edge": {
+        "white": 20.75,
+        "black": 20.75,
+        "grey": 20.75,
+        "busy": 20.75
+      },
+      "ms": 0.9,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "caption",
+      "id": "box",
+      "lang": "ru",
+      "edge": {
+        "white": 5.69,
+        "black": 20.65,
+        "grey": 12.53,
+        "busy": 6.99
+      },
+      "ms": 0.85,
+      "msPreview": 0.7
+    },
+    {
+      "kind": "caption",
+      "id": "karaoke",
+      "lang": "ru",
+      "edge": {
+        "white": 10.54,
+        "black": 10.54,
+        "grey": 10.54,
+        "busy": 10.54
+      },
+      "ms": 0.9,
+      "msPreview": 0.88
+    },
+    {
+      "kind": "caption",
+      "id": "minimal",
+      "lang": "ru",
+      "edge": {
+        "white": 17.22,
+        "black": 20.65,
+        "grey": 19.3,
+        "busy": 20.05
+      },
+      "ms": 0.77,
+      "msPreview": 0.85
+    },
+    {
+      "kind": "caption",
+      "id": "bold",
+      "lang": "ru",
+      "edge": {
+        "white": 14.54,
+        "black": 14.54,
+        "grey": 14.54,
+        "busy": 14.54
+      },
+      "ms": 1.05,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "caption",
+      "id": "green",
+      "lang": "ru",
+      "edge": {
+        "white": 10.54,
+        "black": 10.54,
+        "grey": 10.54,
+        "busy": 10.54
+      },
+      "ms": 0.9,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "caption",
+      "id": "neon",
+      "lang": "ru",
+      "edge": {
+        "white": 14.11,
+        "black": 14.11,
+        "grey": 14.11,
+        "busy": 14.11
+      },
+      "ms": 1.3,
+      "msPreview": 0.77
+    },
+    {
+      "kind": "caption",
+      "id": "bubble",
+      "lang": "ru",
+      "edge": {
+        "white": 4.35,
+        "black": 4.35,
+        "grey": 4.35,
+        "busy": 4.35
+      },
+      "ms": 1.02,
+      "msPreview": 0.65
+    },
+    {
+      "kind": "caption",
+      "id": "hype",
+      "lang": "ru",
+      "edge": {
+        "white": 10.54,
+        "black": 10.54,
+        "grey": 10.54,
+        "busy": 10.54
+      },
+      "ms": 1.82,
+      "msPreview": 1.77
+    },
+    {
+      "kind": "caption",
+      "id": "marker",
+      "lang": "ru",
+      "edge": {
+        "white": 5.84,
+        "black": 5.84,
+        "grey": 5.84,
+        "busy": 5.84
+      },
+      "ms": 1.08,
+      "msPreview": 1.05
+    },
+    {
+      "kind": "caption",
+      "id": "feed",
+      "lang": "ru",
+      "edge": {
+        "white": 15.13,
+        "black": 15.13,
+        "grey": 15.13,
+        "busy": 15.13
+      },
+      "ms": 1,
+      "msPreview": 1
+    },
+    {
+      "kind": "caption",
+      "id": "vlog",
+      "lang": "ru",
+      "edge": {
+        "white": 6.9,
+        "black": 6.9,
+        "grey": 6.9,
+        "busy": 6.9
+      },
+      "ms": 1.03,
+      "msPreview": 1.08
+    },
+    {
+      "kind": "caption",
+      "id": "podcast",
+      "lang": "ru",
+      "edge": {
+        "white": 20.65,
+        "black": 20.65,
+        "grey": 20.65,
+        "busy": 20.65
+      },
+      "ms": 0.9,
+      "msPreview": 0.88
+    },
+    {
+      "kind": "caption",
+      "id": "cinema",
+      "lang": "ru",
+      "edge": {
+        "white": 9.21,
+        "black": 20.82,
+        "grey": 15.39,
+        "busy": 10.72
+      },
+      "ms": 0.85,
+      "msPreview": 0.73
+    },
+    {
+      "kind": "caption",
+      "id": "soft",
+      "lang": "ru",
+      "edge": {
+        "white": 3.25,
+        "black": 4.79,
+        "grey": 4.45,
+        "busy": 3.52
+      },
+      "ms": 1.32,
+      "msPreview": 1.2
+    },
+    {
+      "kind": "caption",
+      "id": "serif",
+      "lang": "ru",
+      "edge": {
+        "white": 20.29,
+        "black": 20.65,
+        "grey": 20.29,
+        "busy": 20.29
+      },
+      "ms": 1.23,
+      "msPreview": 0.85
+    },
+    {
+      "kind": "caption",
+      "id": "sunset",
+      "lang": "ru",
+      "edge": {
+        "white": 6.2,
+        "black": 6.2,
+        "grey": 6.2,
+        "busy": 6.2
+      },
+      "ms": 1.02,
+      "msPreview": 1.13
+    },
+    {
+      "kind": "caption",
+      "id": "candy",
+      "lang": "ru",
+      "edge": {
+        "white": 4.16,
+        "black": 4.16,
+        "grey": 4.16,
+        "busy": 4.16
+      },
+      "ms": 0.82,
+      "msPreview": 0.78
+    },
+    {
+      "kind": "caption",
+      "id": "comic",
+      "lang": "ru",
+      "edge": {
+        "white": 5.92,
+        "black": 5.92,
+        "grey": 5.92,
+        "busy": 5.92
+      },
+      "ms": 2.18,
+      "msPreview": 2.1
+    },
+    {
+      "kind": "caption",
+      "id": "pastel",
+      "lang": "ru",
+      "edge": {
+        "white": 4.23,
+        "black": 4.23,
+        "grey": 4.23,
+        "busy": 4.23
+      },
+      "ms": 1.02,
+      "msPreview": 0.78
+    },
+    {
+      "kind": "caption",
+      "id": "street",
+      "lang": "ru",
+      "edge": {
+        "white": 13.65,
+        "black": 13.65,
+        "grey": 13.65,
+        "busy": 13.65
+      },
+      "ms": 1.95,
+      "msPreview": 1.13
+    },
+    {
+      "kind": "caption",
+      "id": "block3d",
+      "lang": "ru",
+      "edge": {
+        "white": 14.54,
+        "black": 14.54,
+        "grey": 14.54,
+        "busy": 14.54
+      },
+      "ms": 1.52,
+      "msPreview": 1.1
+    },
+    {
+      "kind": "caption",
+      "id": "fill",
+      "lang": "ru",
+      "edge": {
+        "white": 14.54,
+        "black": 14.54,
+        "grey": 14.54,
+        "busy": 14.54
+      },
+      "ms": 0.67,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "caption",
+      "id": "lyrics",
+      "lang": "ru",
+      "edge": {
+        "white": 13.41,
+        "black": 13.41,
+        "grey": 13.41,
+        "busy": 13.41
+      },
+      "ms": 0.77,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "caption",
+      "id": "karaokeBox",
+      "lang": "ru",
+      "edge": {
+        "white": 3.85,
+        "black": 6.9,
+        "grey": 5.6,
+        "busy": 4.5
+      },
+      "ms": 0.85,
+      "msPreview": 0.78
+    },
+    {
+      "kind": "caption",
+      "id": "gold",
+      "lang": "ru",
+      "edge": {
+        "white": 11.1,
+        "black": 11.1,
+        "grey": 11.1,
+        "busy": 11.1
+      },
+      "ms": 1.02,
+      "msPreview": 0.73
+    },
+    {
+      "kind": "caption",
+      "id": "spotlight",
+      "lang": "ru",
+      "edge": {
+        "white": 3.97,
+        "black": 5.24,
+        "grey": 5.64,
+        "busy": 4.34
+      },
+      "ms": 1.23,
+      "msPreview": 0.98
+    },
+    {
+      "kind": "caption",
+      "id": "pixel",
+      "lang": "ru",
+      "edge": {
+        "white": 5.92,
+        "black": 5.92,
+        "grey": 5.92,
+        "busy": 5.92
+      },
+      "ms": 0.85,
+      "msPreview": 0.78
+    },
+    {
+      "kind": "caption",
+      "id": "arcade",
+      "lang": "ru",
+      "edge": {
+        "white": 7.59,
+        "black": 10.54,
+        "grey": 9.32,
+        "busy": 8.22
+      },
+      "ms": 0.85,
+      "msPreview": 0.63
+    },
+    {
+      "kind": "caption",
+      "id": "glitch",
+      "lang": "ru",
+      "edge": {
+        "white": 14.54,
+        "black": 14.54,
+        "grey": 14.54,
+        "busy": 14.54
+      },
+      "ms": 1.65,
+      "msPreview": 1.67
+    },
+    {
+      "kind": "caption",
+      "id": "esports",
+      "lang": "ru",
+      "edge": {
+        "white": 3.34,
+        "black": 3.34,
+        "grey": 3.34,
+        "busy": 3.34
+      },
+      "ms": 1.18,
+      "msPreview": 1.07
+    },
+    {
+      "kind": "caption",
+      "id": "levelup",
+      "lang": "ru",
+      "edge": {
+        "white": 9.47,
+        "black": 9.47,
+        "grey": 9.47,
+        "busy": 9.47
+      },
+      "ms": 1.08,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "caption",
+      "id": "stream",
+      "lang": "ru",
+      "edge": {
+        "white": 13.65,
+        "black": 13.65,
+        "grey": 13.65,
+        "busy": 13.65
+      },
+      "ms": 1.23,
+      "msPreview": 1.2
+    },
+    {
+      "kind": "caption",
+      "id": "corporate",
+      "lang": "ru",
+      "edge": {
+        "white": 11.34,
+        "black": 14.9,
+        "grey": 13.08,
+        "busy": 11.92
+      },
+      "ms": 0.83,
+      "msPreview": 0.88
+    },
+    {
+      "kind": "caption",
+      "id": "news",
+      "lang": "ru",
+      "edge": {
+        "white": 4.9,
+        "black": 4.9,
+        "grey": 4.9,
+        "busy": 4.9
+      },
+      "ms": 0.75,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "caption",
+      "id": "slides",
+      "lang": "ru",
+      "edge": {
+        "white": 6.52,
+        "black": 6.52,
+        "grey": 6.52,
+        "busy": 6.52
+      },
+      "ms": 0.67,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "caption",
+      "id": "elegant",
+      "lang": "ru",
+      "edge": {
+        "white": 20.29,
+        "black": 20.29,
+        "grey": 20.29,
+        "busy": 20.29
+      },
+      "ms": 1.3,
+      "msPreview": 0.82
+    },
+    {
+      "kind": "caption",
+      "id": "tech",
+      "lang": "ru",
+      "edge": {
+        "white": 7.45,
+        "black": 10.34,
+        "grey": 9.15,
+        "busy": 8.09
+      },
+      "ms": 1.13,
+      "msPreview": 1.2
+    },
+    {
+      "kind": "caption",
+      "id": "interview",
+      "lang": "ru",
+      "edge": {
+        "white": 20.65,
+        "black": 20.65,
+        "grey": 20.65,
+        "busy": 20.65
+      },
+      "ms": 0.73,
+      "msPreview": 0.83
+    },
+    {
+      "kind": "caption",
+      "id": "popup",
+      "lang": "ru",
+      "edge": {
+        "white": 14.54,
+        "black": 14.54,
+        "grey": 14.54,
+        "busy": 14.54
+      },
+      "ms": 1.1,
+      "msPreview": 1.15
+    },
+    {
+      "kind": "caption",
+      "id": "fadeIn",
+      "lang": "ru",
+      "edge": {
+        "white": 15.27,
+        "black": 15.27,
+        "grey": 15.27,
+        "busy": 15.27
+      },
+      "ms": 1.05,
+      "msPreview": 1.08
+    },
+    {
+      "kind": "caption",
+      "id": "rise",
+      "lang": "ru",
+      "edge": {
+        "white": 10.54,
+        "black": 10.54,
+        "grey": 10.54,
+        "busy": 10.54
+      },
+      "ms": 1.08,
+      "msPreview": 1.13
+    },
+    {
+      "kind": "caption",
+      "id": "oneWord",
+      "lang": "ru",
+      "edge": {
+        "white": 20.47,
+        "black": 20.47,
+        "grey": 20.47,
+        "busy": 20.47
+      },
+      "ms": 0.93,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "caption",
+      "id": "slide",
+      "lang": "ru",
+      "edge": {
+        "white": 6.77,
+        "black": 6.77,
+        "grey": 6.77,
+        "busy": 6.77
+      },
+      "ms": 0.83,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "caption",
+      "id": "zoom",
+      "lang": "ru",
+      "edge": {
+        "white": 20.65,
+        "black": 20.65,
+        "grey": 20.65,
+        "busy": 20.65
+      },
+      "ms": 0.8,
+      "msPreview": 0.85
+    },
+    {
+      "kind": "text",
+      "id": "classic",
+      "lang": "ru",
+      "edge": {
+        "white": 1.27,
+        "black": 20.65,
+        "grey": 4.81,
+        "busy": 2.21
+      },
+      "ms": 0.8,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "text",
+      "id": "outline",
+      "lang": "ru",
+      "edge": {
+        "white": 20.65,
+        "black": 20.65,
+        "grey": 20.65,
+        "busy": 20.65
+      },
+      "ms": 0.8,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "text",
+      "id": "box",
+      "lang": "ru",
+      "edge": {
+        "white": 6.95,
+        "black": 20.65,
+        "grey": 13.66,
+        "busy": 8.57
+      },
+      "ms": 0.77,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "yellow",
+      "lang": "ru",
+      "edge": {
+        "white": 14.27,
+        "black": 14.27,
+        "grey": 14.27,
+        "busy": 14.27
+      },
+      "ms": 0.88,
+      "msPreview": 0.7
+    },
+    {
+      "kind": "text",
+      "id": "neon",
+      "lang": "ru",
+      "edge": {
+        "white": 1.68,
+        "black": 2.9,
+        "grey": 1.23,
+        "busy": 1.08
+      },
+      "ms": 0.85,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "script",
+      "lang": "ru",
+      "edge": {
+        "white": 1.21,
+        "black": 20.65,
+        "grey": 4.61,
+        "busy": 2.37
+      },
+      "ms": 0.85,
+      "msPreview": 0.67
+    },
+    {
+      "kind": "text",
+      "id": "serif",
+      "lang": "ru",
+      "edge": {
+        "white": 1.19,
+        "black": 20.29,
+        "grey": 4.54,
+        "busy": 2.08
+      },
+      "ms": 0.9,
+      "msPreview": 0.73
+    },
+    {
+      "kind": "text",
+      "id": "headline",
+      "lang": "ru",
+      "edge": {
+        "white": 1.24,
+        "black": 20.65,
+        "grey": 4.67,
+        "busy": 2.21
+      },
+      "ms": 0.7,
+      "msPreview": 0.77
+    },
+    {
+      "kind": "text",
+      "id": "wide",
+      "lang": "ru",
+      "edge": {
+        "white": 1.41,
+        "black": 10.39,
+        "grey": 4.15,
+        "busy": 2.08
+      },
+      "ms": 0.72,
+      "msPreview": 0.7
+    },
+    {
+      "kind": "text",
+      "id": "condensed",
+      "lang": "ru",
+      "edge": {
+        "white": 14.27,
+        "black": 14.27,
+        "grey": 14.27,
+        "busy": 14.27
+      },
+      "ms": 0.82,
+      "msPreview": 0.82
+    },
+    {
+      "kind": "text",
+      "id": "chunky",
+      "lang": "ru",
+      "edge": {
+        "white": 3.02,
+        "black": 3.02,
+        "grey": 3.02,
+        "busy": 3.02
+      },
+      "ms": 0.77,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "pixel",
+      "lang": "ru",
+      "edge": {
+        "white": 6.35,
+        "black": 15.78,
+        "grey": 11.23,
+        "busy": 7.45
+      },
+      "ms": 0.67,
+      "msPreview": 0.77
+    },
+    {
+      "kind": "text",
+      "id": "hand",
+      "lang": "ru",
+      "edge": {
+        "white": 1.21,
+        "black": 20.65,
+        "grey": 4.61,
+        "busy": 2.03
+      },
+      "ms": 0.75,
+      "msPreview": 0.98
+    },
+    {
+      "kind": "text",
+      "id": "vintage",
+      "lang": "ru",
+      "edge": {
+        "white": 1.19,
+        "black": 13.46,
+        "grey": 3.89,
+        "busy": 1.8
+      },
+      "ms": 2.02,
+      "msPreview": 0.73
+    },
+    {
+      "kind": "text",
+      "id": "elegant",
+      "lang": "ru",
+      "edge": {
+        "white": 1.2,
+        "black": 20.65,
+        "grey": 4.61,
+        "busy": 1.96
+      },
+      "ms": 0.8,
+      "msPreview": 0.78
+    },
+    {
+      "kind": "text",
+      "id": "highlighter",
+      "lang": "ru",
+      "edge": {
+        "white": 11.71,
+        "black": 11.71,
+        "grey": 11.71,
+        "busy": 11.71
+      },
+      "ms": 0.85,
+      "msPreview": 0.88
+    },
+    {
+      "kind": "text",
+      "id": "news",
+      "lang": "ru",
+      "edge": {
+        "white": 4.27,
+        "black": 4.27,
+        "grey": 4.27,
+        "busy": 4.27
+      },
+      "ms": 0.77,
+      "msPreview": 0.83
+    },
+    {
+      "kind": "text",
+      "id": "comic",
+      "lang": "ru",
+      "edge": {
+        "white": 14.27,
+        "black": 14.27,
+        "grey": 14.27,
+        "busy": 14.27
+      },
+      "ms": 0.73,
+      "msPreview": 0.88
+    },
+    {
+      "kind": "text",
+      "id": "glow",
+      "lang": "ru",
+      "edge": {
+        "white": 1.16,
+        "black": 5.58,
+        "grey": 2.49,
+        "busy": 1.5
+      },
+      "ms": 0.82,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "text",
+      "id": "retro80",
+      "lang": "ru",
+      "edge": {
+        "white": 2.25,
+        "black": 1.41,
+        "grey": 1.02,
+        "busy": 1.09
+      },
+      "ms": 1.63,
+      "msPreview": 0.85
+    },
+    {
+      "kind": "text",
+      "id": "luxury",
+      "lang": "ru",
+      "edge": {
+        "white": 1.03,
+        "black": 12.32,
+        "grey": 3.19,
+        "busy": 1.45
+      },
+      "ms": 0.88,
+      "msPreview": 0.68
+    },
+    {
+      "kind": "text",
+      "id": "love",
+      "lang": "ru",
+      "edge": {
+        "white": 1.47,
+        "black": 4.38,
+        "grey": 1.57,
+        "busy": 1.08
+      },
+      "ms": 3.63,
+      "msPreview": 0.9
+    },
+    {
+      "kind": "text",
+      "id": "notebook",
+      "lang": "ru",
+      "edge": {
+        "white": 8.7,
+        "black": 7.88,
+        "grey": 8.26,
+        "busy": 8.47
+      },
+      "ms": 0.72,
+      "msPreview": 0.83
+    },
+    {
+      "kind": "text",
+      "id": "kids",
+      "lang": "ru",
+      "edge": {
+        "white": 4.25,
+        "black": 4.25,
+        "grey": 4.25,
+        "busy": 4.25
+      },
+      "ms": 0.85,
+      "msPreview": 0.82
+    },
+    {
+      "kind": "text",
+      "id": "minimal",
+      "lang": "ru",
+      "edge": {
+        "white": 1,
+        "black": 20.65,
+        "grey": 3.92,
+        "busy": 1.39
+      },
+      "ms": 0.73,
+      "msPreview": 0.85
+    },
+    {
+      "kind": "text",
+      "id": "cinema",
+      "lang": "ru",
+      "edge": {
+        "white": 1.19,
+        "black": 20.65,
+        "grey": 4.54,
+        "busy": 2.01
+      },
+      "ms": 0.88,
+      "msPreview": 0.7
+    },
+    {
+      "kind": "text",
+      "id": "quote",
+      "lang": "ru",
+      "edge": {
+        "white": 1.26,
+        "black": 20.38,
+        "grey": 4.74,
+        "busy": 2.3
+      },
+      "ms": 0.7,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "text",
+      "id": "sport",
+      "lang": "ru",
+      "edge": {
+        "white": 5.12,
+        "black": 5.12,
+        "grey": 5.12,
+        "busy": 5.12
+      },
+      "ms": 0.83,
+      "msPreview": 0.83
+    },
+    {
+      "kind": "text",
+      "id": "gaming",
+      "lang": "ru",
+      "edge": {
+        "white": 14.54,
+        "black": 14.54,
+        "grey": 14.54,
+        "busy": 14.54
+      },
+      "ms": 0.83,
+      "msPreview": 0.7
+    },
+    {
+      "kind": "text",
+      "id": "sticker",
+      "lang": "ru",
+      "edge": {
+        "white": 15.13,
+        "black": 15.13,
+        "grey": 15.13,
+        "busy": 15.13
+      },
+      "ms": 0.8,
+      "msPreview": 0.7
+    },
+    {
+      "kind": "text",
+      "id": "neonBlue",
+      "lang": "ru",
+      "edge": {
+        "white": 1.01,
+        "black": 7.64,
+        "grey": 2.69,
+        "busy": 1.3
+      },
+      "ms": 0.75,
+      "msPreview": 0.93
+    },
+    {
+      "kind": "text",
+      "id": "vlog",
+      "lang": "ru",
+      "edge": {
+        "white": 1.24,
+        "black": 20.29,
+        "grey": 4.67,
+        "busy": 2.21
+      },
+      "ms": 0.73,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "book",
+      "lang": "ru",
+      "edge": {
+        "white": 1.23,
+        "black": 20.65,
+        "grey": 4.67,
+        "busy": 2.31
+      },
+      "ms": 0.73,
+      "msPreview": 0.97
+    },
+    {
+      "kind": "text",
+      "id": "marker",
+      "lang": "ru",
+      "edge": {
+        "white": 1.19,
+        "black": 20.29,
+        "grey": 4.54,
+        "busy": 1.85
+      },
+      "ms": 0.82,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "tall",
+      "lang": "ru",
+      "edge": {
+        "white": 1.23,
+        "black": 20.65,
+        "grey": 4.67,
+        "busy": 1.87
+      },
+      "ms": 0.75,
+      "msPreview": 0.83
+    },
+    {
+      "kind": "text",
+      "id": "warning",
+      "lang": "ru",
+      "edge": {
+        "white": 11.94,
+        "black": 11.94,
+        "grey": 11.94,
+        "busy": 11.94
+      },
+      "ms": 0.8,
+      "msPreview": 0.88
+    },
+    {
+      "kind": "text",
+      "id": "ice",
+      "lang": "ru",
+      "edge": {
+        "white": 3.74,
+        "black": 3.74,
+        "grey": 3.74,
+        "busy": 3.74
+      },
+      "ms": 0.77,
+      "msPreview": 0.77
+    },
+    {
+      "kind": "text",
+      "id": "space",
+      "lang": "ru",
+      "edge": {
+        "white": 1.03,
+        "black": 5.41,
+        "grey": 2.32,
+        "busy": 1.16
+      },
+      "ms": 0.73,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "pastel",
+      "lang": "ru",
+      "edge": {
+        "white": 3.19,
+        "black": 3.19,
+        "grey": 3.19,
+        "busy": 3.19
+      },
+      "ms": 0.88,
+      "msPreview": 0.77
+    },
+    {
+      "kind": "text",
+      "id": "terminal",
+      "lang": "ru",
+      "edge": {
+        "white": 7.44,
+        "black": 10.23,
+        "grey": 9.12,
+        "busy": 8.02
+      },
+      "ms": 0.75,
+      "msPreview": 0.77
+    },
+    {
+      "kind": "text",
+      "id": "rounded",
+      "lang": "ru",
+      "edge": {
+        "white": 20.29,
+        "black": 20.29,
+        "grey": 20.29,
+        "busy": 20.29
+      },
+      "ms": 0.9,
+      "msPreview": 0.98
+    },
+    {
+      "kind": "text",
+      "id": "social",
+      "lang": "ru",
+      "edge": {
+        "white": 15.13,
+        "black": 15.13,
+        "grey": 15.13,
+        "busy": 15.13
+      },
+      "ms": 0.88,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "subtitle",
+      "lang": "ru",
+      "edge": {
+        "white": 9.21,
+        "black": 20.65,
+        "grey": 15.39,
+        "busy": 10.71
+      },
+      "ms": 0.85,
+      "msPreview": 0.82
+    },
+    {
+      "kind": "text",
+      "id": "tag",
+      "lang": "ru",
+      "edge": {
+        "white": 4.94,
+        "black": 4.94,
+        "grey": 4.94,
+        "busy": 4.94
+      },
+      "ms": 0.75,
+      "msPreview": 0.77
+    },
+    {
+      "kind": "text",
+      "id": "cutout",
+      "lang": "ru",
+      "edge": {
+        "white": 11,
+        "black": 11,
+        "grey": 11,
+        "busy": 11
+      },
+      "ms": 0.75,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "sunsetTitle",
+      "lang": "ru",
+      "edge": {
+        "white": 6.18,
+        "black": 6.18,
+        "grey": 6.18,
+        "busy": 6.18
+      },
+      "ms": 1.05,
+      "msPreview": 1.13
+    },
+    {
+      "kind": "text",
+      "id": "block3d",
+      "lang": "ru",
+      "edge": {
+        "white": 20.65,
+        "black": 20.65,
+        "grey": 20.65,
+        "busy": 20.65
+      },
+      "ms": 1.75,
+      "msPreview": 1
+    },
+    {
+      "kind": "text",
+      "id": "hero",
+      "lang": "ru",
+      "edge": {
+        "white": 14.45,
+        "black": 14.45,
+        "grey": 14.45,
+        "busy": 14.45
+      },
+      "ms": 1.77,
+      "msPreview": 1.33
+    },
+    {
+      "kind": "text",
+      "id": "double",
+      "lang": "ru",
+      "edge": {
+        "white": 14.27,
+        "black": 14.27,
+        "grey": 14.27,
+        "busy": 14.27
+      },
+      "ms": 0.88,
+      "msPreview": 0.88
+    },
+    {
+      "kind": "text",
+      "id": "fire",
+      "lang": "ru",
+      "edge": {
+        "white": 5.98,
+        "black": 5.98,
+        "grey": 5.98,
+        "busy": 5.98
+      },
+      "ms": 2.45,
+      "msPreview": 1.05
+    },
+    {
+      "kind": "text",
+      "id": "neonPink",
+      "lang": "ru",
+      "edge": {
+        "white": 3.13,
+        "black": 11.63,
+        "grey": 6.13,
+        "busy": 6.71
+      },
+      "ms": 0.88,
+      "msPreview": 0.85
+    },
+    {
+      "kind": "text",
+      "id": "retroShadow",
+      "lang": "ru",
+      "edge": {
+        "white": 10.23,
+        "black": 10.23,
+        "grey": 10.23,
+        "busy": 10.23
+      },
+      "ms": 1.45,
+      "msPreview": 1.17
+    },
+    {
+      "kind": "text",
+      "id": "vhs",
+      "lang": "ru",
+      "edge": {
+        "white": 7.59,
+        "black": 9.29,
+        "grey": 8.63,
+        "busy": 8.59
+      },
+      "ms": 1.48,
+      "msPreview": 1.55
+    },
+    {
+      "kind": "text",
+      "id": "glitchText",
+      "lang": "ru",
+      "edge": {
+        "white": 20.29,
+        "black": 20.29,
+        "grey": 20.29,
+        "busy": 20.29
+      },
+      "ms": 1.5,
+      "msPreview": 1.4
+    },
+    {
+      "kind": "text",
+      "id": "cyber",
+      "lang": "ru",
+      "edge": {
+        "white": 14.11,
+        "black": 14.11,
+        "grey": 14.11,
+        "busy": 14.11
+      },
+      "ms": 0.85,
+      "msPreview": 0.72
+    },
+    {
+      "kind": "text",
+      "id": "arcade",
+      "lang": "ru",
+      "edge": {
+        "white": 6.21,
+        "black": 6.21,
+        "grey": 6.21,
+        "busy": 6.21
+      },
+      "ms": 1.27,
+      "msPreview": 1.05
+    },
+    {
+      "kind": "text",
+      "id": "bubbleText",
+      "lang": "ru",
+      "edge": {
+        "white": 4.08,
+        "black": 4.08,
+        "grey": 4.08,
+        "busy": 4.08
+      },
+      "ms": 0.82,
+      "msPreview": 0.63
+    },
+    {
+      "kind": "text",
+      "id": "graffiti",
+      "lang": "ru",
+      "edge": {
+        "white": 20.29,
+        "black": 20.29,
+        "grey": 20.29,
+        "busy": 20.29
+      },
+      "ms": 1.1,
+      "msPreview": 1.15
+    },
+    {
+      "kind": "text",
+      "id": "comicHand",
+      "lang": "ru",
+      "edge": {
+        "white": 15.13,
+        "black": 15.13,
+        "grey": 15.13,
+        "busy": 15.13
+      },
+      "ms": 0.98,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "chalk",
+      "lang": "ru",
+      "edge": {
+        "white": 15.39,
+        "black": 15.39,
+        "grey": 15.39,
+        "busy": 15.39
+      },
+      "ms": 0.9,
+      "msPreview": 0.78
+    },
+    {
+      "kind": "text",
+      "id": "editorial",
+      "lang": "ru",
+      "edge": {
+        "white": 11.28,
+        "black": 20.38,
+        "grey": 16.67,
+        "busy": 17.98
+      },
+      "ms": 0.98,
+      "msPreview": 0.88
+    },
+    {
+      "kind": "text",
+      "id": "gold",
+      "lang": "ru",
+      "edge": {
+        "white": 6.4,
+        "black": 6.45,
+        "grey": 6.45,
+        "busy": 6.42
+      },
+      "ms": 1.17,
+      "msPreview": 1.15
+    },
+    {
+      "kind": "caption",
+      "id": "pop",
+      "lang": "en",
+      "edge": {
+        "white": 14.54,
+        "black": 14.54,
+        "grey": 14.54,
+        "busy": 14.54
+      },
+      "ms": 0.85,
+      "msPreview": 0.85
+    },
+    {
+      "kind": "caption",
+      "id": "clean",
+      "lang": "en",
+      "edge": {
+        "white": 20.75,
+        "black": 20.75,
+        "grey": 20.75,
+        "busy": 20.75
+      },
+      "ms": 0.73,
+      "msPreview": 0.82
+    },
+    {
+      "kind": "caption",
+      "id": "box",
+      "lang": "en",
+      "edge": {
+        "white": 5.69,
+        "black": 20.65,
+        "grey": 12.53,
+        "busy": 6.99
+      },
+      "ms": 0.8,
+      "msPreview": 0.72
+    },
+    {
+      "kind": "caption",
+      "id": "karaoke",
+      "lang": "en",
+      "edge": {
+        "white": 10.54,
+        "black": 10.54,
+        "grey": 10.54,
+        "busy": 10.54
+      },
+      "ms": 0.85,
+      "msPreview": 0.92
+    },
+    {
+      "kind": "caption",
+      "id": "minimal",
+      "lang": "en",
+      "edge": {
+        "white": 16.29,
+        "black": 20.12,
+        "grey": 19.01,
+        "busy": 19.27
+      },
+      "ms": 0.75,
+      "msPreview": 0.83
+    },
+    {
+      "kind": "caption",
+      "id": "bold",
+      "lang": "en",
+      "edge": {
+        "white": 14.54,
+        "black": 14.54,
+        "grey": 14.54,
+        "busy": 14.54
+      },
+      "ms": 1.1,
+      "msPreview": 0.9
+    },
+    {
+      "kind": "caption",
+      "id": "green",
+      "lang": "en",
+      "edge": {
+        "white": 10.54,
+        "black": 10.54,
+        "grey": 10.54,
+        "busy": 10.54
+      },
+      "ms": 0.92,
+      "msPreview": 0.93
+    },
+    {
+      "kind": "caption",
+      "id": "neon",
+      "lang": "en",
+      "edge": {
+        "white": 14.11,
+        "black": 14.11,
+        "grey": 14.11,
+        "busy": 14.11
+      },
+      "ms": 1.02,
+      "msPreview": 0.9
+    },
+    {
+      "kind": "caption",
+      "id": "bubble",
+      "lang": "en",
+      "edge": {
+        "white": 4.35,
+        "black": 4.35,
+        "grey": 4.35,
+        "busy": 4.35
+      },
+      "ms": 0.8,
+      "msPreview": 0.77
+    },
+    {
+      "kind": "caption",
+      "id": "hype",
+      "lang": "en",
+      "edge": {
+        "white": 10.54,
+        "black": 10.54,
+        "grey": 10.54,
+        "busy": 10.54
+      },
+      "ms": 2,
+      "msPreview": 1.88
+    },
+    {
+      "kind": "caption",
+      "id": "marker",
+      "lang": "en",
+      "edge": {
+        "white": 5.84,
+        "black": 5.84,
+        "grey": 5.84,
+        "busy": 5.84
+      },
+      "ms": 0.97,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "caption",
+      "id": "feed",
+      "lang": "en",
+      "edge": {
+        "white": 15.13,
+        "black": 15.13,
+        "grey": 15.13,
+        "busy": 15.13
+      },
+      "ms": 0.85,
+      "msPreview": 0.88
+    },
+    {
+      "kind": "caption",
+      "id": "vlog",
+      "lang": "en",
+      "edge": {
+        "white": 6.9,
+        "black": 6.9,
+        "grey": 6.9,
+        "busy": 6.9
+      },
+      "ms": 0.77,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "caption",
+      "id": "podcast",
+      "lang": "en",
+      "edge": {
+        "white": 20.65,
+        "black": 20.65,
+        "grey": 20.65,
+        "busy": 20.65
+      },
+      "ms": 0.9,
+      "msPreview": 0.73
+    },
+    {
+      "kind": "caption",
+      "id": "cinema",
+      "lang": "en",
+      "edge": {
+        "white": 9.21,
+        "black": 20.65,
+        "grey": 15.39,
+        "busy": 10.83
+      },
+      "ms": 0.8,
+      "msPreview": 0.9
+    },
+    {
+      "kind": "caption",
+      "id": "soft",
+      "lang": "en",
+      "edge": {
+        "white": 3.25,
+        "black": 4.79,
+        "grey": 4.45,
+        "busy": 3.47
+      },
+      "ms": 1.7,
+      "msPreview": 1.02
+    },
+    {
+      "kind": "caption",
+      "id": "serif",
+      "lang": "en",
+      "edge": {
+        "white": 20.29,
+        "black": 20.65,
+        "grey": 20.29,
+        "busy": 20.29
+      },
+      "ms": 0.88,
+      "msPreview": 0.9
+    },
+    {
+      "kind": "caption",
+      "id": "sunset",
+      "lang": "en",
+      "edge": {
+        "white": 6.2,
+        "black": 6.2,
+        "grey": 6.2,
+        "busy": 6.2
+      },
+      "ms": 1.52,
+      "msPreview": 1.13
+    },
+    {
+      "kind": "caption",
+      "id": "candy",
+      "lang": "en",
+      "edge": {
+        "white": 4.16,
+        "black": 4.16,
+        "grey": 4.16,
+        "busy": 4.16
+      },
+      "ms": 0.93,
+      "msPreview": 0.82
+    },
+    {
+      "kind": "caption",
+      "id": "comic",
+      "lang": "en",
+      "edge": {
+        "white": 5.38,
+        "black": 5.38,
+        "grey": 5.38,
+        "busy": 5.38
+      },
+      "ms": 1.75,
+      "msPreview": 1.88
+    },
+    {
+      "kind": "caption",
+      "id": "pastel",
+      "lang": "en",
+      "edge": {
+        "white": 4.23,
+        "black": 4.23,
+        "grey": 4.23,
+        "busy": 4.23
+      },
+      "ms": 0.82,
+      "msPreview": 0.73
+    },
+    {
+      "kind": "caption",
+      "id": "street",
+      "lang": "en",
+      "edge": {
+        "white": 13.65,
+        "black": 13.65,
+        "grey": 13.65,
+        "busy": 13.65
+      },
+      "ms": 1.2,
+      "msPreview": 1.13
+    },
+    {
+      "kind": "caption",
+      "id": "block3d",
+      "lang": "en",
+      "edge": {
+        "white": 14.54,
+        "black": 14.54,
+        "grey": 14.54,
+        "busy": 14.54
+      },
+      "ms": 1.3,
+      "msPreview": 1.15
+    },
+    {
+      "kind": "caption",
+      "id": "fill",
+      "lang": "en",
+      "edge": {
+        "white": 14.54,
+        "black": 14.54,
+        "grey": 14.54,
+        "busy": 14.54
+      },
+      "ms": 0.95,
+      "msPreview": 0.78
+    },
+    {
+      "kind": "caption",
+      "id": "lyrics",
+      "lang": "en",
+      "edge": {
+        "white": 13.65,
+        "black": 13.65,
+        "grey": 13.65,
+        "busy": 13.65
+      },
+      "ms": 0.77,
+      "msPreview": 0.83
+    },
+    {
+      "kind": "caption",
+      "id": "karaokeBox",
+      "lang": "en",
+      "edge": {
+        "white": 3.85,
+        "black": 6.9,
+        "grey": 5.6,
+        "busy": 4.64
+      },
+      "ms": 0.85,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "caption",
+      "id": "gold",
+      "lang": "en",
+      "edge": {
+        "white": 11.1,
+        "black": 11.1,
+        "grey": 11.1,
+        "busy": 11.1
+      },
+      "ms": 0.85,
+      "msPreview": 0.83
+    },
+    {
+      "kind": "caption",
+      "id": "spotlight",
+      "lang": "en",
+      "edge": {
+        "white": 3.97,
+        "black": 5.24,
+        "grey": 5.64,
+        "busy": 4.27
+      },
+      "ms": 1.42,
+      "msPreview": 1.13
+    },
+    {
+      "kind": "caption",
+      "id": "pixel",
+      "lang": "en",
+      "edge": {
+        "white": 5.92,
+        "black": 5.92,
+        "grey": 5.92,
+        "busy": 5.92
+      },
+      "ms": 0.75,
+      "msPreview": 0.85
+    },
+    {
+      "kind": "caption",
+      "id": "arcade",
+      "lang": "en",
+      "edge": {
+        "white": 7.59,
+        "black": 10.54,
+        "grey": 9.32,
+        "busy": 8.24
+      },
+      "ms": 0.73,
+      "msPreview": 0.73
+    },
+    {
+      "kind": "caption",
+      "id": "glitch",
+      "lang": "en",
+      "edge": {
+        "white": 14.54,
+        "black": 14.54,
+        "grey": 14.54,
+        "busy": 14.54
+      },
+      "ms": 1.35,
+      "msPreview": 1.6
+    },
+    {
+      "kind": "caption",
+      "id": "esports",
+      "lang": "en",
+      "edge": {
+        "white": 3.32,
+        "black": 3.32,
+        "grey": 3.32,
+        "busy": 3.32
+      },
+      "ms": 1.15,
+      "msPreview": 1.05
+    },
+    {
+      "kind": "caption",
+      "id": "levelup",
+      "lang": "en",
+      "edge": {
+        "white": 9.47,
+        "black": 9.47,
+        "grey": 9.47,
+        "busy": 9.47
+      },
+      "ms": 0.8,
+      "msPreview": 0.7
+    },
+    {
+      "kind": "caption",
+      "id": "stream",
+      "lang": "en",
+      "edge": {
+        "white": 13.65,
+        "black": 13.65,
+        "grey": 13.65,
+        "busy": 13.65
+      },
+      "ms": 1.25,
+      "msPreview": 1.2
+    },
+    {
+      "kind": "caption",
+      "id": "corporate",
+      "lang": "en",
+      "edge": {
+        "white": 11.34,
+        "black": 14.9,
+        "grey": 13.08,
+        "busy": 11.91
+      },
+      "ms": 0.8,
+      "msPreview": 0.77
+    },
+    {
+      "kind": "caption",
+      "id": "news",
+      "lang": "en",
+      "edge": {
+        "white": 4.93,
+        "black": 4.93,
+        "grey": 4.93,
+        "busy": 4.93
+      },
+      "ms": 0.85,
+      "msPreview": 0.72
+    },
+    {
+      "kind": "caption",
+      "id": "slides",
+      "lang": "en",
+      "edge": {
+        "white": 6.52,
+        "black": 6.52,
+        "grey": 6.52,
+        "busy": 6.52
+      },
+      "ms": 0.75,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "caption",
+      "id": "elegant",
+      "lang": "en",
+      "edge": {
+        "white": 20.29,
+        "black": 20.65,
+        "grey": 20.29,
+        "busy": 20.29
+      },
+      "ms": 1.02,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "caption",
+      "id": "tech",
+      "lang": "en",
+      "edge": {
+        "white": 7.45,
+        "black": 10.34,
+        "grey": 9.15,
+        "busy": 8.28
+      },
+      "ms": 0.88,
+      "msPreview": 1
+    },
+    {
+      "kind": "caption",
+      "id": "interview",
+      "lang": "en",
+      "edge": {
+        "white": 20.62,
+        "black": 20.65,
+        "grey": 20.62,
+        "busy": 20.62
+      },
+      "ms": 0.7,
+      "msPreview": 0.72
+    },
+    {
+      "kind": "caption",
+      "id": "popup",
+      "lang": "en",
+      "edge": {
+        "white": 14.54,
+        "black": 14.54,
+        "grey": 14.54,
+        "busy": 14.54
+      },
+      "ms": 1.05,
+      "msPreview": 1.15
+    },
+    {
+      "kind": "caption",
+      "id": "fadeIn",
+      "lang": "en",
+      "edge": {
+        "white": 15.27,
+        "black": 15.27,
+        "grey": 15.27,
+        "busy": 15.27
+      },
+      "ms": 1.17,
+      "msPreview": 1.15
+    },
+    {
+      "kind": "caption",
+      "id": "rise",
+      "lang": "en",
+      "edge": {
+        "white": 10.54,
+        "black": 10.54,
+        "grey": 10.54,
+        "busy": 10.54
+      },
+      "ms": 1.27,
+      "msPreview": 1.08
+    },
+    {
+      "kind": "caption",
+      "id": "oneWord",
+      "lang": "en",
+      "edge": {
+        "white": 20.47,
+        "black": 20.47,
+        "grey": 20.47,
+        "busy": 20.47
+      },
+      "ms": 0.75,
+      "msPreview": 0.82
+    },
+    {
+      "kind": "caption",
+      "id": "slide",
+      "lang": "en",
+      "edge": {
+        "white": 6.77,
+        "black": 6.77,
+        "grey": 6.77,
+        "busy": 6.77
+      },
+      "ms": 0.88,
+      "msPreview": 0.63
+    },
+    {
+      "kind": "caption",
+      "id": "zoom",
+      "lang": "en",
+      "edge": {
+        "white": 20.65,
+        "black": 20.65,
+        "grey": 20.65,
+        "busy": 20.65
+      },
+      "ms": 0.72,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "text",
+      "id": "classic",
+      "lang": "en",
+      "edge": {
+        "white": 1.25,
+        "black": 20.65,
+        "grey": 4.7,
+        "busy": 2.23
+      },
+      "ms": 0.85,
+      "msPreview": 0.63
+    },
+    {
+      "kind": "text",
+      "id": "outline",
+      "lang": "en",
+      "edge": {
+        "white": 20.82,
+        "black": 20.82,
+        "grey": 20.82,
+        "busy": 20.82
+      },
+      "ms": 0.7,
+      "msPreview": 0.9
+    },
+    {
+      "kind": "text",
+      "id": "box",
+      "lang": "en",
+      "edge": {
+        "white": 6.95,
+        "black": 20.65,
+        "grey": 13.66,
+        "busy": 8.82
+      },
+      "ms": 0.82,
+      "msPreview": 0.82
+    },
+    {
+      "kind": "text",
+      "id": "yellow",
+      "lang": "en",
+      "edge": {
+        "white": 14.36,
+        "black": 14.36,
+        "grey": 14.36,
+        "busy": 14.36
+      },
+      "ms": 0.83,
+      "msPreview": 0.65
+    },
+    {
+      "kind": "text",
+      "id": "neon",
+      "lang": "en",
+      "edge": {
+        "white": 1.67,
+        "black": 2.88,
+        "grey": 1.22,
+        "busy": 1.08
+      },
+      "ms": 0.8,
+      "msPreview": 0.85
+    },
+    {
+      "kind": "text",
+      "id": "script",
+      "lang": "en",
+      "edge": {
+        "white": 1.24,
+        "black": 20.65,
+        "grey": 4.67,
+        "busy": 2.3
+      },
+      "ms": 0.85,
+      "msPreview": 0.85
+    },
+    {
+      "kind": "text",
+      "id": "serif",
+      "lang": "en",
+      "edge": {
+        "white": 1.19,
+        "black": 20.65,
+        "grey": 4.54,
+        "busy": 2.14
+      },
+      "ms": 0.88,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "headline",
+      "lang": "en",
+      "edge": {
+        "white": 1.23,
+        "black": 20.65,
+        "grey": 4.63,
+        "busy": 2.3
+      },
+      "ms": 0.68,
+      "msPreview": 0.68
+    },
+    {
+      "kind": "text",
+      "id": "wide",
+      "lang": "en",
+      "edge": {
+        "white": 1.34,
+        "black": 10.36,
+        "grey": 4.14,
+        "busy": 1.91
+      },
+      "ms": 0.82,
+      "msPreview": 0.73
+    },
+    {
+      "kind": "text",
+      "id": "condensed",
+      "lang": "en",
+      "edge": {
+        "white": 14.27,
+        "black": 14.27,
+        "grey": 14.27,
+        "busy": 14.27
+      },
+      "ms": 0.8,
+      "msPreview": 0.82
+    },
+    {
+      "kind": "text",
+      "id": "chunky",
+      "lang": "en",
+      "edge": {
+        "white": 3.02,
+        "black": 3.02,
+        "grey": 3.02,
+        "busy": 3.02
+      },
+      "ms": 0.85,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "pixel",
+      "lang": "en",
+      "edge": {
+        "white": 6.28,
+        "black": 15.71,
+        "grey": 11.12,
+        "busy": 7.41
+      },
+      "ms": 0.9,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "text",
+      "id": "hand",
+      "lang": "en",
+      "edge": {
+        "white": 1.2,
+        "black": 20.38,
+        "grey": 4.56,
+        "busy": 2.08
+      },
+      "ms": 0.75,
+      "msPreview": 0.77
+    },
+    {
+      "kind": "text",
+      "id": "vintage",
+      "lang": "en",
+      "edge": {
+        "white": 1.14,
+        "black": 13.49,
+        "grey": 3.8,
+        "busy": 1.79
+      },
+      "ms": 1.75,
+      "msPreview": 0.68
+    },
+    {
+      "kind": "text",
+      "id": "elegant",
+      "lang": "en",
+      "edge": {
+        "white": 1.19,
+        "black": 20.65,
+        "grey": 4.54,
+        "busy": 2.04
+      },
+      "ms": 0.8,
+      "msPreview": 0.65
+    },
+    {
+      "kind": "text",
+      "id": "highlighter",
+      "lang": "en",
+      "edge": {
+        "white": 11.71,
+        "black": 11.71,
+        "grey": 11.71,
+        "busy": 11.71
+      },
+      "ms": 0.7,
+      "msPreview": 0.9
+    },
+    {
+      "kind": "text",
+      "id": "news",
+      "lang": "en",
+      "edge": {
+        "white": 4.32,
+        "black": 4.32,
+        "grey": 4.32,
+        "busy": 4.32
+      },
+      "ms": 0.85,
+      "msPreview": 0.7
+    },
+    {
+      "kind": "text",
+      "id": "comic",
+      "lang": "en",
+      "edge": {
+        "white": 14.27,
+        "black": 14.27,
+        "grey": 14.27,
+        "busy": 14.27
+      },
+      "ms": 0.73,
+      "msPreview": 0.65
+    },
+    {
+      "kind": "text",
+      "id": "glow",
+      "lang": "en",
+      "edge": {
+        "white": 1.14,
+        "black": 5.31,
+        "grey": 2.47,
+        "busy": 1.45
+      },
+      "ms": 1.08,
+      "msPreview": 0.67
+    },
+    {
+      "kind": "text",
+      "id": "retro80",
+      "lang": "en",
+      "edge": {
+        "white": 2.24,
+        "black": 1.4,
+        "grey": 1.01,
+        "busy": 1.08
+      },
+      "ms": 1.77,
+      "msPreview": 0.77
+    },
+    {
+      "kind": "text",
+      "id": "luxury",
+      "lang": "en",
+      "edge": {
+        "white": 1.03,
+        "black": 12.32,
+        "grey": 3.14,
+        "busy": 1.44
+      },
+      "ms": 1.15,
+      "msPreview": 0.73
+    },
+    {
+      "kind": "text",
+      "id": "love",
+      "lang": "en",
+      "edge": {
+        "white": 1.49,
+        "black": 4.45,
+        "grey": 1.57,
+        "busy": 1.09
+      },
+      "ms": 2.85,
+      "msPreview": 0.85
+    },
+    {
+      "kind": "text",
+      "id": "notebook",
+      "lang": "en",
+      "edge": {
+        "white": 9.26,
+        "black": 8.39,
+        "grey": 8.79,
+        "busy": 8.56
+      },
+      "ms": 0.77,
+      "msPreview": 0.85
+    },
+    {
+      "kind": "text",
+      "id": "kids",
+      "lang": "en",
+      "edge": {
+        "white": 4.31,
+        "black": 4.31,
+        "grey": 4.31,
+        "busy": 4.31
+      },
+      "ms": 0.75,
+      "msPreview": 0.85
+    },
+    {
+      "kind": "text",
+      "id": "minimal",
+      "lang": "en",
+      "edge": {
+        "white": 1,
+        "black": 20.65,
+        "grey": 3.92,
+        "busy": 1.39
+      },
+      "ms": 0.85,
+      "msPreview": 0.7
+    },
+    {
+      "kind": "text",
+      "id": "cinema",
+      "lang": "en",
+      "edge": {
+        "white": 1.19,
+        "black": 20.65,
+        "grey": 4.54,
+        "busy": 1.93
+      },
+      "ms": 0.7,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "quote",
+      "lang": "en",
+      "edge": {
+        "white": 1.24,
+        "black": 20.38,
+        "grey": 4.67,
+        "busy": 2.42
+      },
+      "ms": 0.73,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "sport",
+      "lang": "en",
+      "edge": {
+        "white": 5.04,
+        "black": 5.04,
+        "grey": 5.04,
+        "busy": 5.04
+      },
+      "ms": 0.8,
+      "msPreview": 0.72
+    },
+    {
+      "kind": "text",
+      "id": "gaming",
+      "lang": "en",
+      "edge": {
+        "white": 14.54,
+        "black": 14.54,
+        "grey": 14.54,
+        "busy": 14.54
+      },
+      "ms": 0.98,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "text",
+      "id": "sticker",
+      "lang": "en",
+      "edge": {
+        "white": 16.86,
+        "black": 16.86,
+        "grey": 16.86,
+        "busy": 16.86
+      },
+      "ms": 0.8,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "neonBlue",
+      "lang": "en",
+      "edge": {
+        "white": 1.02,
+        "black": 7.17,
+        "grey": 2.64,
+        "busy": 1.3
+      },
+      "ms": 0.7,
+      "msPreview": 0.92
+    },
+    {
+      "kind": "text",
+      "id": "vlog",
+      "lang": "en",
+      "edge": {
+        "white": 1.23,
+        "black": 20.38,
+        "grey": 4.66,
+        "busy": 2.25
+      },
+      "ms": 0.88,
+      "msPreview": 0.9
+    },
+    {
+      "kind": "text",
+      "id": "book",
+      "lang": "en",
+      "edge": {
+        "white": 1.21,
+        "black": 20.65,
+        "grey": 4.61,
+        "busy": 2.14
+      },
+      "ms": 0.7,
+      "msPreview": 0.6
+    },
+    {
+      "kind": "text",
+      "id": "marker",
+      "lang": "en",
+      "edge": {
+        "white": 1.19,
+        "black": 20.4,
+        "grey": 4.54,
+        "busy": 1.97
+      },
+      "ms": 0.85,
+      "msPreview": 0.9
+    },
+    {
+      "kind": "text",
+      "id": "tall",
+      "lang": "en",
+      "edge": {
+        "white": 1.2,
+        "black": 20.47,
+        "grey": 4.61,
+        "busy": 1.88
+      },
+      "ms": 0.7,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "text",
+      "id": "warning",
+      "lang": "en",
+      "edge": {
+        "white": 11.94,
+        "black": 11.94,
+        "grey": 11.94,
+        "busy": 11.94
+      },
+      "ms": 0.88,
+      "msPreview": 0.92
+    },
+    {
+      "kind": "text",
+      "id": "ice",
+      "lang": "en",
+      "edge": {
+        "white": 3.68,
+        "black": 3.68,
+        "grey": 3.68,
+        "busy": 3.68
+      },
+      "ms": 0.75,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "space",
+      "lang": "en",
+      "edge": {
+        "white": 1.03,
+        "black": 5.59,
+        "grey": 2.32,
+        "busy": 1.15
+      },
+      "ms": 1.25,
+      "msPreview": 0.68
+    },
+    {
+      "kind": "text",
+      "id": "pastel",
+      "lang": "en",
+      "edge": {
+        "white": 3.21,
+        "black": 3.21,
+        "grey": 3.21,
+        "busy": 3.21
+      },
+      "ms": 0.88,
+      "msPreview": 0.78
+    },
+    {
+      "kind": "text",
+      "id": "terminal",
+      "lang": "en",
+      "edge": {
+        "white": 7.45,
+        "black": 10.23,
+        "grey": 9.15,
+        "busy": 8.11
+      },
+      "ms": 0.77,
+      "msPreview": 0.75
+    },
+    {
+      "kind": "text",
+      "id": "rounded",
+      "lang": "en",
+      "edge": {
+        "white": 20.65,
+        "black": 20.65,
+        "grey": 20.65,
+        "busy": 20.65
+      },
+      "ms": 0.77,
+      "msPreview": 0.72
+    },
+    {
+      "kind": "text",
+      "id": "social",
+      "lang": "en",
+      "edge": {
+        "white": 15.13,
+        "black": 15.13,
+        "grey": 15.13,
+        "busy": 15.13
+      },
+      "ms": 0.75,
+      "msPreview": 0.77
+    },
+    {
+      "kind": "text",
+      "id": "subtitle",
+      "lang": "en",
+      "edge": {
+        "white": 9.21,
+        "black": 20.65,
+        "grey": 15.39,
+        "busy": 10.98
+      },
+      "ms": 0.8,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "tag",
+      "lang": "en",
+      "edge": {
+        "white": 4.87,
+        "black": 4.87,
+        "grey": 4.87,
+        "busy": 4.87
+      },
+      "ms": 0.83,
+      "msPreview": 0.77
+    },
+    {
+      "kind": "text",
+      "id": "cutout",
+      "lang": "en",
+      "edge": {
+        "white": 11.94,
+        "black": 11.94,
+        "grey": 11.94,
+        "busy": 11.94
+      },
+      "ms": 0.78,
+      "msPreview": 0.7
+    },
+    {
+      "kind": "text",
+      "id": "sunsetTitle",
+      "lang": "en",
+      "edge": {
+        "white": 6.2,
+        "black": 6.2,
+        "grey": 6.2,
+        "busy": 6.2
+      },
+      "ms": 1.22,
+      "msPreview": 1.13
+    },
+    {
+      "kind": "text",
+      "id": "block3d",
+      "lang": "en",
+      "edge": {
+        "white": 20.65,
+        "black": 20.65,
+        "grey": 20.65,
+        "busy": 20.65
+      },
+      "ms": 1.48,
+      "msPreview": 1.15
+    },
+    {
+      "kind": "text",
+      "id": "hero",
+      "lang": "en",
+      "edge": {
+        "white": 14.54,
+        "black": 14.54,
+        "grey": 14.54,
+        "busy": 14.54
+      },
+      "ms": 1.75,
+      "msPreview": 1.55
+    },
+    {
+      "kind": "text",
+      "id": "double",
+      "lang": "en",
+      "edge": {
+        "white": 14.27,
+        "black": 14.27,
+        "grey": 14.27,
+        "busy": 14.27
+      },
+      "ms": 0.8,
+      "msPreview": 0.88
+    },
+    {
+      "kind": "text",
+      "id": "fire",
+      "lang": "en",
+      "edge": {
+        "white": 5.98,
+        "black": 5.98,
+        "grey": 5.98,
+        "busy": 5.98
+      },
+      "ms": 1.63,
+      "msPreview": 1.15
+    },
+    {
+      "kind": "text",
+      "id": "neonPink",
+      "lang": "en",
+      "edge": {
+        "white": 3.96,
+        "black": 11.69,
+        "grey": 6.82,
+        "busy": 7.01
+      },
+      "ms": 1.27,
+      "msPreview": 0.93
+    },
+    {
+      "kind": "text",
+      "id": "retroShadow",
+      "lang": "en",
+      "edge": {
+        "white": 10.23,
+        "black": 10.23,
+        "grey": 10.23,
+        "busy": 10.23
+      },
+      "ms": 1.7,
+      "msPreview": 1.75
+    },
+    {
+      "kind": "text",
+      "id": "vhs",
+      "lang": "en",
+      "edge": {
+        "white": 7.61,
+        "black": 9.7,
+        "grey": 8.9,
+        "busy": 9.6
+      },
+      "ms": 1.77,
+      "msPreview": 1.63
+    },
+    {
+      "kind": "text",
+      "id": "glitchText",
+      "lang": "en",
+      "edge": {
+        "white": 20.12,
+        "black": 20.12,
+        "grey": 20.12,
+        "busy": 20.12
+      },
+      "ms": 1.58,
+      "msPreview": 1.42
+    },
+    {
+      "kind": "text",
+      "id": "cyber",
+      "lang": "en",
+      "edge": {
+        "white": 13.74,
+        "black": 13.74,
+        "grey": 13.74,
+        "busy": 13.74
+      },
+      "ms": 0.85,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "arcade",
+      "lang": "en",
+      "edge": {
+        "white": 6.21,
+        "black": 6.21,
+        "grey": 6.21,
+        "busy": 6.21
+      },
+      "ms": 1.02,
+      "msPreview": 1.08
+    },
+    {
+      "kind": "text",
+      "id": "bubbleText",
+      "lang": "en",
+      "edge": {
+        "white": 4.08,
+        "black": 4.08,
+        "grey": 4.08,
+        "busy": 4.08
+      },
+      "ms": 0.98,
+      "msPreview": 0.8
+    },
+    {
+      "kind": "text",
+      "id": "graffiti",
+      "lang": "en",
+      "edge": {
+        "white": 20.29,
+        "black": 20.29,
+        "grey": 20.29,
+        "busy": 20.29
+      },
+      "ms": 1.18,
+      "msPreview": 1
+    },
+    {
+      "kind": "text",
+      "id": "comicHand",
+      "lang": "en",
+      "edge": {
+        "white": 15.13,
+        "black": 15.13,
+        "grey": 15.13,
+        "busy": 15.13
+      },
+      "ms": 0.88,
+      "msPreview": 0.92
+    },
+    {
+      "kind": "text",
+      "id": "chalk",
+      "lang": "en",
+      "edge": {
+        "white": 15.39,
+        "black": 15.39,
+        "grey": 15.39,
+        "busy": 15.39
+      },
+      "ms": 0.8,
+      "msPreview": 0.83
+    },
+    {
+      "kind": "text",
+      "id": "editorial",
+      "lang": "en",
+      "edge": {
+        "white": 11.55,
+        "black": 20.62,
+        "grey": 16.86,
+        "busy": 17.66
+      },
+      "ms": 0.73,
+      "msPreview": 0.65
+    },
+    {
+      "kind": "text",
+      "id": "gold",
+      "lang": "en",
+      "edge": {
+        "white": 6.58,
+        "black": 6.58,
+        "grey": 6.58,
+        "busy": 6.58
+      },
+      "ms": 1.2,
+      "msPreview": 1.15
+    }
+  ],
+  "fonts": [
+    {
+      "id": "inter",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "montserrat",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "rubik",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "nunito",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "raleway",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "exo",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "comfortaa",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "unbounded",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "oswald",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "anton",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "bebas",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "russo",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "dela",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "days",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "tektur",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "rubikMono",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "glitch",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "bubbles",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "spray",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "pixel",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "playfair",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "lora",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "ptSerif",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "cormorant",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "yeseva",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "pacifico",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "lobster",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "caveat",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "pangolin",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "marck",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "amatic",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "mono",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "manrope",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "onest",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "golos",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "jost",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "fira",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "play",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "ruslan",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "neucha",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "badScript",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "greatVibes",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "notoSerif",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "oranienbaum",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "tenor",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "ysabeau",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "plexMono",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "forum",
+      "cyrillic": "",
+      "latin": ""
+    },
+    {
+      "id": "poiret",
+      "cyrillic": "",
+      "latin": ""
+    }
+  ],
+  "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.8010.12 Mobile Safari/537.36",
+  "loadBefore": [
+    3.36083984375,
+    7.65673828125,
+    15.791015625
+  ],
+  "loadAfter": [
+    2.81884765625,
+    6.9892578125,
+    15.1728515625
+  ],
+  "browserVersion": "153.0.8010.12",
+  "rendering": {
+    "webgl2": true,
+    "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)"
+  }
+}

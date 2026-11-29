@@ -1,0 +1,16 @@
+
+Running 1 test using 1 worker
+
+(node:81347) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/1] [speed-chromium] › e2e/qa-speed.spec.ts:200:1 › every caption and text template draws within half a 30 fps frame at the preview size (?styles)
+[speed-chromium] › e2e/qa-speed.spec.ts:200:1 › every caption and text template draws within half a 30 fps frame at the preview size (?styles)
+styles load before navigation: 3.36083984375/7.65673828125/15.791015625
+
+styles load: 3.36083984375/7.65673828125/15.791015625 → 2.81884765625/6.9892578125/15.1728515625, Chromium 153.0.8010.12
+
+?styles (speed-chromium, CPU 4× slower): 216 drawings. Preview size (540×960): before v1.5 median 0.8, max 0.98 ms, v1.5 median 0.88, max 2.1 ms. Export size (1080×1920): before median 0.82, max 3.63, v1.5 median 0.98, max 2.45 ms. Slowest: caption comic 2.1/2.18, caption hype 1.88/2, caption comic 1.88/1.75, caption hype 1.77/1.82, text retroShadow 1.75/1.7. Budget 16 ms
+
+  1 passed (41.6s)
