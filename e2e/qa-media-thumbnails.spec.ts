@@ -36,40 +36,66 @@ test('a thumbnail worker denied at startup draws the first film strip without an
   audit();
 });
 
-test('a thumbnail job that fails after posting a bitmap closes that bitmap', async ({ page }) => {
-  const audit = await watch(page);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await page.addInitScript(() => {
+async function stageBitmap(page: Page, failJob: boolean) {
+  await page.addInitScript((failJob) => {
     const NativeWorker = Worker;
     window.Worker = class extends NativeWorker {
       constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options);
         if (!/thumbs\.worker/.test(String(url))) return;
         this.addEventListener('message', async (event) => {
-          if (!event.isTrusted || !('read' in event.data) || window.failedThumbBitmap) return;
+          if (!event.isTrusted || !('read' in event.data) || window.thumbBitmapProbe) return;
           event.stopImmediatePropagation();
+          const receive = this.onmessage!;
           const canvas = document.createElement('canvas');
           canvas.width = canvas.height = 2;
           canvas.getContext('2d')!.fillRect(0, 0, 2, 2);
           const bmp = await createImageBitmap(canvas);
-          window.failedThumbBitmap = bmp;
-          this.dispatchEvent(new MessageEvent('message', { data: { id: event.data.id, t: 0, bmp } }));
-          this.dispatchEvent(new MessageEvent('message', { data: { id: event.data.id, done: true, error: 'Controlled thumbnail decode failure' } }));
+          const send = () => receive.call(this, new MessageEvent('message', { data: { id: event.data.id, t: 0, bmp } }));
+          window.thumbBitmapProbe = { send, width: () => bmp.width };
+          if (failJob) {
+            send();
+            receive.call(this, new MessageEvent('message', { data: { id: event.data.id, done: true, error: 'Controlled thumbnail decode failure' } }));
+          }
         });
       }
     };
-  });
+  }, failJob);
   await newProject(page);
   await importFiles(page, 'Media', ['landscape.mp4']);
   await expect(clip(page)).toHaveCount(1);
-  await expect.poll(() => page.evaluate(() => window.failedThumbBitmap?.width), {
+}
+
+test('a thumbnail job that fails after posting a bitmap closes that bitmap', async ({ page }) => {
+  const audit = await watch(page);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await stageBitmap(page, true);
+  await expect.poll(() => page.evaluate(() => window.thumbBitmapProbe?.width()), {
     message: 'a failed thumbnail job releases its partial bitmap', timeout: 5000,
   }).toBe(0);
   expect(errors).toEqual([]);
   audit();
 });
 
+test('a stale thumbnail reply closes its bitmap when the project has already left', async ({ page }) => {
+  const audit = await watch(page);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await stageBitmap(page, false);
+  await expect.poll(() => page.evaluate(() => window.thumbBitmapProbe?.width())).toBe(2);
+  await page.getByRole('button', { name: 'Back to projects' }).click();
+  await expect(page.getByRole('button', { name: 'Open Project 1', exact: true })).toBeVisible();
+  const width = await page.evaluate(() => {
+    const reply = window.thumbBitmapProbe!;
+    reply.send();
+    return reply.width();
+  });
+  expect(width, 'the old callback closes a reply with no job owner').toBe(0);
+  expect(errors).toEqual([]);
+  audit();
+});
+
 declare global {
-  interface Window { failedThumbBitmap?: ImageBitmap }
+  interface Window { thumbBitmapProbe?: { send(): void; width(): number } }
 }

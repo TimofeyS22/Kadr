@@ -729,7 +729,10 @@ function worker(): Worker | null {
         w.media.read(r.start, r.end).then((b) => answer({ read: r.read, bytes: b.buffer }, [b.buffer]), (err: unknown) => { if (isStorageError(err)) w.failed ??= err; answer({ read: r.read, error: String(err) }); });
         return;
       }
-      if (!w) return;
+      if (!w) {
+        if ('bmp' in r) r.bmp.close();
+        return;
+      }
       if ('bmp' in r) { w.out.push({ t: r.t, bmp: r.bmp }); return; }
       waiting.delete(r.id);
       if (r.error) {
