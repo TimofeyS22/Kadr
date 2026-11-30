@@ -1,6 +1,7 @@
 import { bigScale, motionAt, motionGrow, wordRoles, type WordRole } from '../core/captions';
 import { readableOn } from '../core/color';
 import { saneStyle } from '../core/style';
+import { letGo } from '../lib/canvas';
 import type { LayerSource } from '../core/frame';
 import type { CaptionEmphasis, CaptionMotion, CustomFontId, FontId, LineLook, TextClip, TextStyle } from '../core/types';
 
@@ -248,6 +249,7 @@ interface Face { font: string; px: number; ls: number; upper: boolean; lineH: nu
  */
 export class TextRasterizer {
   private cache = new Map<string, Drawable | null>();
+  private disposed = false;
   /**
    * Canvases of drawings the cache let go, drawn on again: a karaoke fill draws a word many times, and iOS Safari counts
    * canvases still waiting for garbage collection against its canvas memory limit.
@@ -262,6 +264,21 @@ export class TextRasterizer {
   constructor(private readonly limit = 96) {}
 
   clear(): void { this.cache.clear(); }
+
+  /** The owner has finished drawing. Release pixels now, including surfaces held for reuse. */
+  dispose(): void {
+    this.disposed = true;
+    for (const drawing of this.cache.values()) {
+      if (drawing?.image instanceof HTMLCanvasElement) letGo(drawing.image);
+    }
+    this.clear();
+    for (const canvas of this.spare) letGo(canvas);
+    this.spare.length = 0;
+    letGo(this.sil);
+    letGo(this.stamp);
+    letGo(this.measure?.canvas);
+    this.sil = this.stamp = this.measure = null;
+  }
 
   /** `mask`: only the letters' fill, in white, laid out exactly as the text (the readability check on ?styles). */
   get(clip: TextClip, chars: number, W: number, H: number, mask = false): Drawable | null {
@@ -289,6 +306,7 @@ export class TextRasterizer {
   }
 
   private cached(keyParts: unknown[], make: () => Drawable | null): Drawable | null {
+    if (this.disposed) return null; // An aborted render can finish loading its font after disposal.
     const key = JSON.stringify(keyParts);
     if (this.cache.has(key)) {
       const hit = this.cache.get(key)!;

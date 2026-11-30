@@ -17,7 +17,9 @@ const CONTEXT_MS = 2500;
 
 export class Player {
   readonly pool = new MediaPool(PREVIEW_MAX_DIM);
-  readonly text = new TextRasterizer();
+  private rasterizer = new TextRasterizer();
+  private drawingText: TextRasterizer | null = null;
+  get text(): TextRasterizer { return this.rasterizer; }
   /** The clip shown without its colour and effect while a person holds Before / after; never in an export. */
   private original: string | null = null;
   readonly audio = new AudioEngine();
@@ -76,6 +78,10 @@ export class Player {
     comp?.dispose();
     this.compositor = null;
     this.pool.release();
+    const text = this.rasterizer;
+    this.rasterizer = new TextRasterizer();
+    // drawFrame retires the old rasterizer if it is still waiting for a frame or a font.
+    if (this.drawingText !== text) text.dispose();
     // The preview's canvas goes with the editor (or is replaced after a GPU loss): its context goes with it. Kept, one a
     // visit piled up until the browser dropped the oldest (SW-D-4). React's test unmount in development keeps the canvas
     // on the page and attaches it again, so the context is let go only once the canvas has left.
@@ -218,7 +224,13 @@ export class Player {
     const { width, height } = comp.canvas;
     const fast = this.fast;
     this.fast = false;
-    const sources = await resolveDrawables(desc, this.pool, this.text, width, height, fast, comp.frameMax);
+    const text = this.rasterizer;
+    this.drawingText = text;
+    const sources = await resolveDrawables(desc, this.pool, text, width, height, fast, comp.frameMax).finally(() => {
+      this.drawingText = null;
+      // The old compositor is detached, so it will never upload these sources.
+      if (this.rasterizer !== text) text.dispose();
+    });
     if (this.compositor !== comp) return null;
     this.bounds = comp.draw(desc, sources);
     const approx = [...sources.values()].some((d) => d.approx);

@@ -128,6 +128,7 @@ class FrameRenderer {
   dispose(): void {
     this.pool.dispose();
     this.compositor.dispose(true);
+    this.text.dispose();
   }
 }
 
