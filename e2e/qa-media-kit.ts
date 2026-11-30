@@ -144,6 +144,39 @@ export function probe(file: string) {
   };
 }
 
+/** Verifies the measured signal in half-second PCM windows of a synthetic recording or export. */
+export function expectTone(file: string, kind: string, tone: number, starts: number[]) {
+  const rate = 8000;
+  const bytes = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-map', '0:a:0', '-ac', '1', '-ar', String(rate), '-f', 'f32le', '-']);
+  const pcm = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
+  const blockSize = rate / 20; // 50 ms contains whole periods of both synthetic tones.
+  const windows = starts.map((start) => {
+    const offset = Math.round(start * rate);
+    const samples = pcm.subarray(offset, offset + rate / 2);
+    expect(samples.length, `${kind} audio samples at ${start}s`).toBe(rate / 2);
+    let squares = 0, toneEnergy = 0;
+    // Add power rather than phase across blocks: the signal can cross an encoder or mixer boundary in this window.
+    for (let offset = 0; offset < samples.length; offset += blockSize) {
+      let sine = 0, cosine = 0;
+      for (const [i, value] of samples.subarray(offset, offset + blockSize).entries()) {
+        const angle = 2 * Math.PI * tone * i / rate;
+        squares += value * value;
+        sine += value * Math.sin(angle);
+        cosine += value * Math.cos(angle);
+      }
+      toneEnergy += 2 * (sine ** 2 + cosine ** 2) / blockSize;
+    }
+    const rms = Math.sqrt(squares / samples.length);
+    const toneRatio = squares ? toneEnergy / squares : 0;
+    return { start, rms, toneRatio };
+  });
+  for (const { start, rms, toneRatio } of windows) {
+    expect(rms, `${kind} RMS at ${start}s`).toBeGreaterThan(0.03);
+    expect(toneRatio, `${kind} energy at ${tone} Hz at ${start}s`).toBeGreaterThan(0.8);
+  }
+  return windows;
+}
+
 /** The source frame a picture (or a video's frame `n`) shows, read from counter.mp4's 8-stripe binary code. */
 export function counterAt(file: string, n?: number): number {
   const pick = n === undefined ? '' : `select=eq(n\\,${n}),`;

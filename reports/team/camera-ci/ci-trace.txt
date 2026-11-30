@@ -1,0 +1,21 @@
+Artifact 15348472140, SHA256 e75875ac19e0204821e486d826fe6d932a2935cda223d764274443683b9e1bbf
+Run 46350416440, shard 2, job 141622744800, iphone-webkit
+Source: qa-media-camera.spec.ts:77, final take(page, 1500, 5) at source line 130.
+
+test.trace (monotonic ms):
+1345136.191 before Camera click
+1345301.989 after  Camera click
+1345302.913 before Start click
+1345406.846 after  Start click
+1345407.237 before Stop visible
+1348896.282 after  Stop visible
+1348899.666 before 1500ms hold
+1350413.097 after  1500ms hold
+1350414.634 before Stop click
+1350488.153 after  Stop click
+1350489.747 before Five main video clips
+1380533.841 after  Five main video clips
+
+1-trace.trace 1350487.52: Stop after snapshot reports: The recording came out empty: the browser gave no video. Record again.
+error-context.md: Camera dialog remains open, Start recording is enabled, 5 clips expected and 4 found after 30000 ms.
+No raw capture asset or MediaRecorder event/chunk diagnostics accompany this CI failure.

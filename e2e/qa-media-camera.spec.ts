@@ -5,7 +5,19 @@
 // change — each one reaching the file; a refused camera; the camera at 375 px. The system Back or Esc in the middle of
 // a take is SW-A-11 (another session). The camera is synthetic: a real one is for the phone (L5).
 import { expect, type Page } from '@playwright/test';
-import { closeTools, counterAt, errorToasts, exportAs, importFiles, mainNames, newProject, probe, selectClip, tool, watch, test } from './qa-media-kit';
+import { closeTools, counterAt, errorToasts, expectTone, exportAs, importFiles, mainNames, newProject, probe, selectClip, tool, watch, test } from './qa-media-kit';
+
+type CameraOpening = { tracks: MediaStreamTrack[]; audio: AudioContext; paints: number };
+type RecorderEvent = { event: string; ms: number; bytes?: number; error?: string; paints: number; previewFrames: number; audio: string; audioTime: number };
+type RecordTrack = { kind: string; readyState: string; muted: boolean; fromCamera: boolean };
+type CameraRecorder = { opening: number; mime: string; tracks: RecordTrack[]; events: RecorderEvent[] };
+
+declare global {
+  interface Window {
+    q27Openings: CameraOpening[];
+    q27Recorders?: CameraRecorder[];
+  }
+}
 
 /**
  * A synthetic camera: every picture carries a number of 4 bits, plus a tone. Bit k is drawn as stripe k and as stripe
@@ -14,45 +26,132 @@ import { closeTools, counterAt, errorToasts, exportAs, importFiles, mainNames, n
  * one it is, however long it came out, and its picture moves.
  */
 const fakeCamera = () => {
-  const w = window as unknown as { __tracks: MediaStreamTrack[]; __opened: number };
-  w.__tracks = []; w.__opened = 0;
+  const openings: CameraOpening[] = window.q27Openings = [];
+  document.addEventListener('click', ({ target }) => {
+    if (!(target instanceof Element) || !target.closest('.camera [aria-label="Start recording"]')) return;
+    const current = openings.at(-1);
+    if (current?.audio.state === 'suspended' && current.tracks.some((track) => track.readyState === 'live')) {
+      void current.audio.resume().catch(() => undefined);
+    }
+  }, true);
   MediaDevices.prototype.getUserMedia = async function (want?: MediaStreamConstraints) {
     const c = Object.assign(document.createElement('canvas'), { width: 640, height: 360 });
     const g = c.getContext('2d')!;
-    const opening = w.__opened++ % 4;
-    let frame = 0;
+    const opening = openings.length % 4;
+    const ctx = new AudioContext();
+    const source: CameraOpening = { tracks: [], audio: ctx, paints: 0 };
     const draw = () => {
-      const n = (opening << 2) | (frame++ & 3);
+      const n = (opening << 2) | (source.paints++ & 3);
       g.fillStyle = '#000'; g.fillRect(0, 0, 640, 360);
       g.fillStyle = '#fff';
       for (let k = 0; k < 4; k++) if ((n >> k) & 1) { g.fillRect(k * 80, 0, 80, 360); g.fillRect((7 - k) * 80, 0, 80, 360); }
     };
     draw();
-    setInterval(draw, 33);
-    const ctx = new AudioContext();
+    const paint = window.setInterval(draw, 33);
     const osc = ctx.createOscillator();
+    osc.frequency.value = 440;
     const dest = ctx.createMediaStreamDestination();
     osc.connect(dest);
     osc.start();
     const s = new MediaStream([...(want?.video ? c.captureStream(30).getVideoTracks() : []), ...dest.stream.getAudioTracks()]);
-    w.__tracks.push(...s.getTracks());
+    source.tracks = s.getTracks();
+    openings.push(source);
+    // The application releases the tracks. Programmatic track.stop() does not dispatch an ended event.
+    const release = window.setInterval(() => {
+      if (source.tracks.some((track) => track.readyState !== 'ended')) return;
+      clearInterval(release);
+      clearInterval(paint);
+      osc.stop();
+      void ctx.close().catch(() => undefined);
+    }, 33);
     return s;
   };
 };
+
+/** Observe native events from the real recorder, including the final chunk before the app tries to save it. */
+function observeRecorders() {
+  const Real = window.MediaRecorder;
+  const recorders: CameraRecorder[] = window.q27Recorders = [];
+  window.MediaRecorder = class extends Real {
+    constructor(input: MediaStream, options?: MediaRecorderOptions) {
+      super(input, options);
+      const opening = window.q27Openings.length - 1;
+      const source = window.q27Openings[opening];
+      const video = document.querySelector<HTMLVideoElement>('.camera-video');
+      const t0 = performance.now();
+      const record = { opening, mime: this.mimeType,
+        tracks: input.getTracks().map((track) => ({
+          kind: track.kind, readyState: track.readyState, muted: track.muted, fromCamera: source.tracks.includes(track),
+        })),
+        events: [] as RecorderEvent[],
+      };
+      recorders.push(record);
+      const add = (event: string, bytes?: number, error?: string) => record.events.push({
+        event, ms: Math.round(performance.now() - t0), bytes, error, paints: source.paints,
+        previewFrames: video?.getVideoPlaybackQuality?.().totalVideoFrames ?? 0, audio: source.audio.state, audioTime: source.audio.currentTime,
+      });
+      add('input');
+      this.addEventListener('start', () => { record.mime = this.mimeType; add('start'); });
+      this.addEventListener('dataavailable', (event) => add('dataavailable', (event as BlobEvent).data.size));
+      this.addEventListener('error', (event) => add('error', undefined, String((event as Event & { error?: unknown }).error)));
+      this.addEventListener('stop', () => add('stop'));
+      const stop = this.stop.bind(this);
+      this.stop = () => { add('stop called'); stop(); };
+    }
+  };
+}
 
 let privateCheck: () => void;
 test.beforeEach(async ({ page }) => {
   privateCheck = await watch(page);
   await page.addInitScript(fakeCamera);
 });
-test.afterEach(async ({ page }) => {
+test.afterEach(async ({ page }, info) => {
+  if (info.status !== info.expectedStatus && !page.isClosed()) {
+    const evidence = await page.evaluate(() => window.q27Recorders && ({
+      openings: window.q27Openings.map(({ paints, audio, tracks }) => ({ paints, audio: audio.state, audioTime: audio.currentTime,
+        tracks: tracks.map(({ kind, readyState, muted }) => ({ kind, readyState, muted })),
+      })),
+      recorders: window.q27Recorders,
+      alerts: [...document.querySelectorAll('.camera [role="alert"]')].map((element) => element.textContent),
+    })).catch(() => undefined);
+    if (evidence) await info.attach('q27-recorder.json', { body: JSON.stringify(evidence, null, 2), contentType: 'application/json' });
+  }
   privateCheck();
   expect(await errorToasts(page), 'error toasts').toEqual([]);
 });
 
 const start = (page: Page) => page.getByRole('button', { name: 'Start recording' });
 const stop = (page: Page) => page.getByRole('button', { name: 'Stop recording' });
-const released = (page: Page) => page.evaluate(() => (window as unknown as { __tracks: MediaStreamTrack[] }).__tracks.every((tr) => tr.readyState === 'ended'));
+const released = (page: Page) => page.evaluate(() => window.q27Openings.every(({ audio, tracks }) =>
+  audio.state === 'closed' && tracks.every((track) => track.readyState === 'ended')));
+
+async function startTake(page: Page) {
+  const button = start(page);
+  await expect(button).toBeEnabled();
+  const before = await page.evaluate(() => {
+    const opening = window.q27Openings.length - 1;
+    return { opening, audioTime: window.q27Openings[opening].audio.currentTime };
+  });
+  await button.click();
+  await expect.poll(() => page.evaluate(({ opening, audioTime }) => {
+    const { audio } = window.q27Openings[opening];
+    const recording = window.q27Recorders?.some((recorder) => recorder.opening === opening);
+    return !recording && audio.state === 'running' && audio.currentTime > audioTime;
+  }, before), {
+    timeout: 2000,
+    message: 'the synthetic microphone clock advances before recording',
+  }).toBe(true);
+}
+
+async function expectTake(page: Page, clips: number) {
+  const added = page.locator('.tl-row.main .clip-video');
+  const alert = page.locator('.camera [role="alert"]');
+  await expect(added.nth(clips - 1).or(alert).first()).toBeAttached({ timeout: 30_000 });
+  expect(await alert.allTextContents(), 'the camera reports no recording error').toEqual([]);
+  expect(await added.count(), 'the recorded video lands on the main track').toBe(clips);
+  await expect.poll(() => released(page), { message: 'the camera tracks and synthetic microphone are released' }).toBe(true);
+}
 const pieces = async (page: Page) => (await page.evaluate(() => new Promise<string[]>((resolve, reject) => {
   const open = indexedDB.open('kadr');
   open.onerror = () => reject(open.error);
@@ -66,17 +165,18 @@ const pieces = async (page: Page) => (await page.evaluate(() => new Promise<stri
 /** Records a take of about `ms` and waits for it on the main track. */
 async function take(page: Page, ms: number, clips: number) {
   await tool(page, 'Camera').click();
-  await start(page).click();
+  await startTake(page);
   await expect(stop(page)).toBeVisible({ timeout: 10_000 }); // after 3-2-1
   await page.waitForTimeout(ms);
   await stop(page).click();
-  await expect(page.locator('.tl-row.main .clip-video')).toHaveCount(clips, { timeout: 30_000 });
+  await expectTake(page, clips);
   await closeTools(page);
 }
 
 test('camera edges: a double tap on Record is a countdown called off; a half-second take, two takes in a row and a take after a speed change all reach the file, in order; a long script scrolls (QA matrix Q-27)', async ({ page }, info) => {
   test.setTimeout(420_000);
   const main = page.locator('.tl-row.main .clip');
+  await page.addInitScript(observeRecorders);
   await newProject(page);
 
   // A double tap on Record: the second tap is on the same spot, which now calls the countdown off.
@@ -90,7 +190,7 @@ test('camera edges: a double tap on Record is a countdown called off; a half-sec
   await page.getByRole('button', { name: 'Edit script' }).click();
   await page.getByRole('textbox', { name: 'Script' }).fill([markup, ...Array.from({ length: 400 }, (_, i) => `Line ${i}: one two three four.`)].join('\n'));
   await page.getByRole('button', { name: 'Edit script' }).click();
-  await start(page).click();
+  await startTake(page);
   await expect(stop(page)).toBeVisible({ timeout: 10_000 });
   await expect(page.getByLabel('Teleprompter')).toContainText('Line 0:');
   await expect(page.getByLabel('Teleprompter')).toContainText(markup);
@@ -98,8 +198,7 @@ test('camera edges: a double tap on Record is a countdown called off; a half-sec
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss), 'no script of the text ran').toBeUndefined();
   await page.waitForTimeout(500);
   await stop(page).click(); // a take of half a second
-  await expect(page.locator('.tl-row.main .clip-video')).toHaveCount(1, { timeout: 30_000 });
-  expect(await released(page), 'the camera is let go').toBe(true);
+  await expectTake(page, 1);
   await closeTools(page);
 
   // Two more takes in a row, the playhead at the end each time: each lands after the one before.
@@ -142,6 +241,8 @@ test('camera edges: a double tap on Record is a countdown called off; a half-sec
   console.log(`camera openings along the file (${info.project.name}, -1 the counter at the playhead): ${openings.join(', ')}`);
   expect(openings.filter((o) => o >= 0), 'the takes in the file in the order they were made').toEqual([0, 1, 2, 3]);
   expect(openings.at(-1), 'the take after the speed change is the last, where the playhead was').toBe(3);
+  const audio = expectTone(video, 'last camera take after 2×', 440, [starts.at(-1)! + 0.35]);
+  console.log(`last camera take tone (${info.project.name}): ${JSON.stringify(audio)}`);
   const third = openings.indexOf(2);
   const along = [0.4, 0.6, 0.8, 1.0, 1.2].map((d) => counterAt(video, Math.round((starts[third] + d) * 30)) & 15);
   console.log(`third take in the file (${info.project.name}): ${along.join(', ')}`);

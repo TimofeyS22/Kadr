@@ -1,0 +1,15 @@
+resumed [{"start":9.808688,"rms":0.9995407630170423,"toneRatio":0.9999325146371911}]
+suspended Chromium streams: video/audio duration: 9.449333 start: 8.699333
+Error: suspended Chromium RMS at 8.699333s
+
+expect(received).toBeGreaterThan(expected)
+
+Expected: > 0.03
+Received:   0
+muted copy streams: video/audio duration: 10.558000 start: 9.808688
+Error: muted copy RMS at 9.808688s
+
+expect(received).toBeGreaterThan(expected)
+
+Expected: > 0.03
+Received:   0

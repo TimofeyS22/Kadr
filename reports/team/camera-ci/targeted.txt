@@ -1,0 +1,69 @@
+Port 4692, one shared slot, --workers=1 --retries=0.
+Production dist from 7d8e319, runtime/public/build/lock inputs equal at 3bf86a3, and curl/cmp index succeeded.
+
+baseline
+camera openings along the file (iphone-webkit, -1 the counter at the playhead): 0, 1, -1, 2, 3
+  WebKit opening 4, camera audio running, input clock unlogged, chunks [16926, 13760] = 30686 bytes
+  fixture contexts and paint counts at end: [('running', 846), ('running', 587), ('running', 431), ('running', 207)]
+  Track states: [['ended', 'ended'], ['ended', 'ended'], ['ended', 'ended'], ['ended', 'ended']]
+camera openings along the file (android-chromium, -1 the counter at the playhead): 0, 1, -1, 2, 3
+  Chromium opening 4, camera audio running, input clock unlogged, chunks [1247, 32042] = 33289 bytes
+  fixture contexts and paint counts at end: [('running', 961), ('running', 681), ('running', 514), ('running', 275)]
+  Track states: [['ended', 'ended'], ['ended', 'ended'], ['ended', 'ended'], ['ended', 'ended']]
+  2 passed (1.2m)
+
+suspended
+  WebKit opening 4, camera audio suspended, input clock 0.000000, chunks [] = 0 bytes
+  fixture contexts and paint counts at end: [('running', 1609), ('running', 1351), ('running', 1195), ('suspended', 971)]
+  Track states: [['ended', 'ended'], ['ended', 'ended'], ['ended', 'ended'], ['live', 'live']]
+  ['The recording came out empty: the browser gave no video. Record again.']
+camera openings along the file (android-chromium, -1 the counter at the playhead): 0, 1, -1, 2, 3
+  Chromium opening 4, camera audio suspended, input clock 0.000000, chunks [36, 13153] = 13189 bytes
+  fixture contexts and paint counts at end: [('running', 949), ('running', 669), ('running', 504), ('suspended', 261)]
+  Track states: [['ended', 'ended'], ['ended', 'ended'], ['ended', 'ended'], ['ended', 'ended']]
+  1 failed
+  1 passed (1.6m)
+
+resumed-final
+camera openings along the file (iphone-webkit, -1 the counter at the playhead): 0, 1, -1, 2, 3
+  WebKit opening 4, camera audio running, input clock 3.010667, chunks [15516, 14319] = 29835 bytes
+  fixture contexts and paint counts at end: [('closed', 243), ('closed', 140), ('closed', 167), ('closed', 139)]
+  Track states: [[{'kind': 'video', 'readyState': 'ended', 'muted': False}, {'kind': 'audio', 'readyState': 'ended', 'muted': False}], [{'kind': 'video', 'readyState': 'ended', 'muted': False}, {'kind': 'audio', 'readyState': 'ended', 'muted': False}], [{'kind': 'video', 'readyState': 'ended', 'muted': False}, {'kind': 'audio', 'readyState': 'ended', 'muted': False}], [{'kind': 'video', 'readyState': 'ended', 'muted': False}, {'kind': 'audio', 'readyState': 'ended', 'muted': False}]]
+camera openings along the file (android-chromium, -1 the counter at the playhead): 0, 1, -1, 2, 3
+  Chromium opening 4, camera audio running, input clock 3.018667, chunks [1247, 34501] = 35748 bytes
+  fixture contexts and paint counts at end: [('closed', 261), ('closed', 150), ('closed', 181), ('closed', 154)]
+  Track states: [[{'kind': 'audio', 'readyState': 'ended', 'muted': False}, {'kind': 'video', 'readyState': 'ended', 'muted': False}], [{'kind': 'audio', 'readyState': 'ended', 'muted': False}, {'kind': 'video', 'readyState': 'ended', 'muted': False}], [{'kind': 'audio', 'readyState': 'ended', 'muted': False}, {'kind': 'video', 'readyState': 'ended', 'muted': False}], [{'kind': 'audio', 'readyState': 'ended', 'muted': False}, {'kind': 'video', 'readyState': 'ended', 'muted': False}]]
+  2 passed (1.2m)
+
+leaky-final
+  WebKit opening 1, camera audio running, input clock 7.896000, chunks [14077] = 14077 bytes
+  fixture contexts and paint counts at end: [('running', 296)]
+  Track states: [[{'kind': 'video', 'readyState': 'ended', 'muted': False}, {'kind': 'audio', 'readyState': 'ended', 'muted': False}]]
+  Chromium opening 1, camera audio running, input clock 7.802667, chunks [17354] = 17354 bytes
+  fixture contexts and paint counts at end: [('running', 320)]
+  Track states: [[{'kind': 'audio', 'readyState': 'ended', 'muted': False}, {'kind': 'video', 'readyState': 'ended', 'muted': False}]]
+  2 failed
+
+camera-audio
+camera openings along the file (iphone-webkit, -1 the counter at the playhead): 0, 1, -1, 2, 3
+camera openings along the file (android-chromium, -1 the counter at the playhead): 0, 1, -1, 2, 3
+  10 passed (2.0m)
+
+final
+  ✓  1 [iphone-webkit] › e2e/qa-media-camera-audio.spec.ts:108:3 › teleprompter keeps the user camera microphone in the recording and export (10.8s)
+  ✓  2 [iphone-webkit] › e2e/qa-media-camera-audio.spec.ts:108:3 › teleprompter keeps the environment camera microphone in the recording and export (10.4s)
+camera openings along the file (iphone-webkit, -1 the counter at the playhead): 0, 1, -1, 2, 3
+last camera take tone (iphone-webkit): [{"start":9.183333333333334,"rms":0.9989702706718752,"toneRatio":0.9999821789128355}]
+third take in the file (iphone-webkit): 11, 9, 10, 11, 9
+  ✓  3 [iphone-webkit] › e2e/qa-media-camera.spec.ts:176:1 › camera edges: a double tap on Record is a countdown called off; a half-second take, two takes in a row and a take after a speed change all reach the file, in order; a long script scrolls (QA matrix Q-27) (33.0s)
+  ✓  4 [android-chromium] › e2e/qa-media-camera-audio.spec.ts:108:3 › teleprompter keeps the user camera microphone in the recording and export (11.2s)
+  ✓  5 [android-chromium] › e2e/qa-media-camera-audio.spec.ts:108:3 › teleprompter keeps the environment camera microphone in the recording and export (10.4s)
+camera openings along the file (android-chromium, -1 the counter at the playhead): 0, 1, -1, 2, 3
+last camera take tone (android-chromium): [{"start":8.933333333333334,"rms":0.9998779469984241,"toneRatio":0.9999517225490253}]
+third take in the file (android-chromium): 9, 11, 9, 11, 9
+  ✓  6 [android-chromium] › e2e/qa-media-camera.spec.ts:176:1 › camera edges: a double tap on Record is a countdown called off; a half-second take, two takes in a row and a take after a speed change all reach the file, in order; a long script scrolls (QA matrix Q-27) (35.3s)
+  6 passed (1.9m)
+
+Failure-only attachment proved by the release rollback
+  Chromium: attached q27-recorder.json (attachments/28aa1aca5e793de4ee160011464ba09db1d03475), after first successful record, input tracks [{'kind': 'audio', 'readyState': 'live', 'muted': False, 'fromCamera': True}, {'kind': 'video', 'readyState': 'live', 'muted': False, 'fromCamera': False}]
+  WebKit: attached q27-recorder.json (attachments/306023cec41d4caac26e481f31b0a2b95dfa2618), after first successful record, input tracks [{'kind': 'video', 'readyState': 'live', 'muted': False, 'fromCamera': False}, {'kind': 'audio', 'readyState': 'live', 'muted': False, 'fromCamera': True}]

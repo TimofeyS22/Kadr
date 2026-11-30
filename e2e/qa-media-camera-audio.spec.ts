@@ -1,8 +1,7 @@
 // Q-27: the real MediaRecorder records the synthetic microphone, and the editor exports its signal intact.
-import { execFileSync } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
-import { closeTools, errorToasts, exportAs, newProject, probe, test, tool, watch } from './qa-media-kit';
+import { closeTools, errorToasts, expectTone, exportAs, newProject, probe, test, tool, watch } from './qa-media-kit';
 
 type Facing = 'user' | 'environment';
 const TONES: Record<Facing, number> = { user: 440, environment: 660 };
@@ -100,34 +99,8 @@ function checkTone(file: string, kind: 'recording' | 'export', tone: number) {
   const duration = Number(format.duration);
   expect(duration, `${kind} duration`).toBeGreaterThan(2.5);
 
-  const rate = 8000;
-  const bytes = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-map', '0:a:0', '-ac', '1', '-ar', String(rate), '-f', 'f32le', '-']);
-  const pcm = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
-  const blockSize = rate / 20; // 50 ms contains whole periods of both synthetic tones.
-  const windows = [0.4, 1.1, 1.8].map((start) => {
-    const samples = pcm.subarray(start * rate, (start + 0.5) * rate);
-    expect(samples.length, `${kind} audio samples at ${start}s`).toBe(rate / 2);
-    let squares = 0, toneEnergy = 0;
-    // Add power rather than phase across blocks: the signal can cross an encoder or mixer boundary in this window.
-    for (let offset = 0; offset < samples.length; offset += blockSize) {
-      let sine = 0, cosine = 0;
-      for (const [i, value] of samples.subarray(offset, offset + blockSize).entries()) {
-        const angle = 2 * Math.PI * tone * i / rate;
-        squares += value * value;
-        sine += value * Math.sin(angle);
-        cosine += value * Math.cos(angle);
-      }
-      toneEnergy += 2 * (sine ** 2 + cosine ** 2) / blockSize;
-    }
-    const rms = Math.sqrt(squares / samples.length);
-    const toneRatio = squares ? toneEnergy / squares : 0;
-    return { start, rms, toneRatio };
-  });
+  const windows = expectTone(file, kind, tone, [0.4, 1.1, 1.8]);
   console.log(JSON.stringify({ kind, tone, duration, streams, windows }));
-  for (const { start, rms, toneRatio } of windows) {
-    expect(rms, `${kind} RMS at ${start}s`).toBeGreaterThan(0.03);
-    expect(toneRatio, `${kind} energy at ${tone} Hz at ${start}s`).toBeGreaterThan(0.8);
-  }
   return duration;
 }
 
