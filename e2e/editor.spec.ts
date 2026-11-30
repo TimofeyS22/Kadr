@@ -5,6 +5,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import { switchableNetwork } from './network';
 import { compareSound } from './soundMatch';
 import { closeFrameFit, hideOverFrame } from './over-frame';
+import { attachCameraFrameEvidence, CAMERA_FRAME_CASE, observeCameraFrames } from './qa-camera-frame-evidence';
 
 const fx = (n: string) => path.join(import.meta.dirname, '..', 'fixtures', n);
 
@@ -54,6 +55,7 @@ test.beforeEach(async ({ page }) => {
   page.on('pageerror', (e) => pageErrors.push(e.message));
 });
 test.afterEach(async ({ page }, info) => {
+  if (info.title === CAMERA_FRAME_CASE && info.status !== info.expectedStatus) await attachCameraFrameEvidence(page, info);
   const outside = network.filter((r) => !ALLOWED_HOSTS.some((h) => h.test(new URL(r.url).hostname)));
   expect(outside.map((r) => `${r.method} ${r.url}`), 'requests to hosts outside the CSP allow-list').toEqual([]);
   const sent = network.filter((r) => (r.method !== 'GET' && r.method !== 'HEAD') && !(new URL(r.url).pathname.endsWith('/share-target')));
@@ -3681,6 +3683,7 @@ async function counterAt(file: string, n?: number): Promise<number> {
   const { execFileSync } = await import('node:child_process');
   const pick = n === undefined ? '' : `select=eq(n\\,${n}),`;
   const b = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', `${pick}scale=64:-2,format=gray`, '-fps_mode', 'passthrough', '-frames:v', '1', '-f', 'rawvideo', '-']);
+  if (b.length === 0) throw new Error(`No decoded pixels for ${n === undefined ? 'the first frame' : `frame ${n}`} in ${path.basename(file)}`);
   const W = 64, H = b.length / W;
   let v = 0;
   for (let k = 0; k < 8; k++) {
@@ -3924,9 +3927,10 @@ test('a GIF lasts as long as the timeline and each of its frames shows the sourc
   console.log(`GIF frame for frame (${info.project.name}):\n${rows.join('\n')}`);
 });
 
-test('a camera take is the same in the preview, the photo and the video, frame for frame (QA matrix: camera, Q-27)', async ({ page }, info) => {
+test(CAMERA_FRAME_CASE, async ({ page }, info) => {
   test.setTimeout(300_000);
   await page.addInitScript(() => localStorage.setItem('kadr.iosVideoTip.v3', '1'));
+  await page.addInitScript(observeCameraFrames);
   // A camera whose every picture carries its own number: eight stripes across the whole width, white for a 1 bit, as
   // counter.mp4 does (counterAt reads them). The take is a recorder's file, its frames timed as they came, not on a grid.
   await page.addInitScript(() => {
@@ -3937,6 +3941,7 @@ test('a camera take is the same in the preview, the photo and the video, frame f
       const g = c.getContext('2d')!;
       let n = 0;
       const draw = () => {
+        if (window.cameraFrameEvidence) window.cameraFrameEvidence.paints++;
         g.fillStyle = '#000'; g.fillRect(0, 0, 640, 360);
         g.fillStyle = '#fff';
         for (let k = 0; k < 8; k++) if ((n >> k) & 1) g.fillRect(k * 80, 0, 80, 360);
@@ -3945,11 +3950,13 @@ test('a camera take is the same in the preview, the photo and the video, frame f
       draw();
       setInterval(draw, 33);
       const ctx = new AudioContext();
+      if (window.cameraFrameEvidence) window.cameraFrameEvidence.audio = ctx;
       const osc = ctx.createOscillator();
       const dest = ctx.createMediaStreamDestination();
       osc.connect(dest);
       osc.start();
       const s = new MediaStream([...c.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+      if (window.cameraFrameEvidence) window.cameraFrameEvidence.source = s;
       w.__tracks.push(...s.getTracks());
       return s;
     };

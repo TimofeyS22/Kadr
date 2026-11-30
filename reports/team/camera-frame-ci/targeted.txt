@@ -1,0 +1,63 @@
+Local runtime from 7d8e319 with same product inputs as 02f663d; curl/cmp on port4694 matched the index.
+Shared slot1, --workers=1 --retries=0.
+
+baseline
+  Clip duration 3.925333 s
+    2040ms data {'size': 28062, 'timecode': 0, 'type': 'video/mp4; codecs=avc1.42000a,mp4a.40.2'}
+    3102ms data {'size': 14591, 'timecode': 2, 'type': 'video/mp4; codecs=avc1.42000a,mp4a.40.2'}
+    3886ms stop called
+    3892ms data {'size': 11872, 'timecode': 3.029333, 'type': 'video/mp4; codecs=avc1.42000a,mp4a.40.2'}
+    3892ms stop inactive
+frame 75 (2.500 s): preview 89, photo 89, video 89
+  Clip duration 3.847633 s
+    1072ms data {'size': 1247, 'timecode': 0, 'type': 'video/mp4;codecs=avc1,mp4a.40.2'}
+    3084ms data {'size': 44831, 'timecode': 2012.5, 'type': 'video/mp4;codecs=avc1,mp4a.40.2'}
+    3835ms stop called
+    3848ms data {'size': 12182, 'timecode': 2763.5999999940395, 'type': 'video/mp4;codecs=avc1,mp4a.40.2'}
+    3848ms stop inactive
+frame 75 (2.500 s): preview 21, photo 21, video 21
+2 passed (49.7s)
+
+first-fragment
+  Clip duration 1.109333 s
+    1060ms data {'size': 15585, 'timecode': 0, 'type': 'video/mp4; codecs=avc1.42000a,mp4a.40.2'}
+    1060ms control stop after first payload
+    1060ms stop called
+    1067ms data {'size': 1711, 'timecode': 0.997333, 'type': 'video/mp4; codecs=avc1.42000a,mp4a.40.2'}
+    1067ms stop inactive
+frame 75 (2.500 s): preview 78, photo 78, video 0
+1 failed
+
+short-evidence
+Error: No decoded pixels for frame 45 in Project 1.mp4
+1 failed
+  Clip duration 1.066667 s
+    0ms start called inactive, paints 86, preview frames 80, audio clock 3.051
+    13ms start recording, paints 86, preview frames 80, audio clock 3.064
+    1054ms dataavailable recording, paints 115, preview frames 109, audio clock 4.104 {'size': 15235, 'timecode': 0}
+    2058ms stop called recording, paints 143, preview frames 138, audio clock 5.109
+    2069ms dataavailable inactive, paints 144, preview frames 138, audio clock 5.120 {'size': 0, 'timecode': 0.997333}
+    2070ms stop inactive, paints 144, preview frames 138, audio clock 5.120
+  camera-native.mp4, 15235 bytes, SHA256 00ececa3f6c5eef164f831e4905eafb9ba43d881ad6345b696292555525baf4d
+  camera-stored.mp4, 15235 bytes, SHA256 00ececa3f6c5eef164f831e4905eafb9ba43d881ad6345b696292555525baf4d
+
+bounded-evidence
+Error: No decoded pixels for frame 75 in Project 1.mp4
+1 failed
+  Clip duration 2.112 s
+    0ms start called inactive, paints 86, preview frames 79, audio clock 3.053
+    12ms start recording, paints 86, preview frames 79, audio clock 3.064
+    1058ms dataavailable recording, paints 115, preview frames 114, audio clock 4.109 {'size': 15571, 'timecode': 0}
+    2059ms stop called recording, paints 143, preview frames 136, audio clock 5.112
+    2071ms dataavailable inactive, paints 144, preview frames 136, audio clock 5.123 {'size': 15086, 'timecode': 0.997333}
+    2072ms stop inactive, paints 144, preview frames 136, audio clock 5.125
+  camera-native.mp4, 30657 bytes, SHA256 52c888e5a3a2a80ca0c4f164fd1c4542a69d8c9b681d4da838fb6b9c67687093
+  camera-stored.mp4, 30657 bytes, SHA256 52c888e5a3a2a80ca0c4f164fd1c4542a69d8c9b681d4da838fb6b9c67687093
+
+final
+frame 75 (2.500 s): preview 89, photo 89, video 89
+frame 75 (2.500 s): preview 21, photo 21, video 21
+2 passed (53.1s)
+
+Diagnostic-only stalled-read control: 4002 ms total, camera-frame-evidence.json + camera-native.mp4 + camera-stored-read-error.txt.
+Targeted TypeScript, Oxlint and git diff --check passed.

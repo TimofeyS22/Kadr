@@ -1,0 +1,23 @@
+Run 46350416440 shard 1 job 141622744758, iphone-webkit.
+Original archive failures-1 15349062003, SHA256 3ad82f630787ee6c4eb337e1cfac8a835993712ca64260433c4b5a4d139e3aed.
+Case: editor.spec.ts:3927, failed on archived source line 3980.
+Durations in trace:
+2121009.522 to 2121190.931 (181 ms): Click {'locator': "getByRole('button', { name: 'Start recording' })"}
+2121192.117 to 2124658.268 (3466 ms): Expect "toBeVisible" {'locator': "getByRole('button', { name: 'Stop recording' })", 'expected': 'Object'}
+2124663.374 to 2128175.810 (3512 ms): Wait for timeout {'timeout': '3500'}
+2128179.786 to 2128365.361 (186 ms): Click {'locator': "getByRole('button', { name: 'Stop recording' })"}
+2128369.566 to 2128537.333 (168 ms): Expect "toHaveCount" {'locator': "locator('.tl-row.main .clip-video')", 'expected': '1'}
+2129169.669 to 2129313.056 (143 ms): Click {'locator': "getByRole('button', { name: 'Export video' })"}
+
+camera take frame for frame (iphone-webkit):
+frame 6 (0.200 s): preview 218, photo 218, video 218
+frame 30 (1.000 s): preview 78, photo 78, video 78
+frame 45 (1.500 s): preview 254, photo 254, video 254
+frame 60 (2.000 s): preview 113, photo 113, video 113
+frame 75 (2.500 s): preview 9, photo 9, video 0
+
+Error context: Camera clip "2.1 s", position 2.06666666666667, transport 0:02.1 / 0:02.1.
+ffprobe archived Project 1.mp4: H.264 30/1, 62 decoded frames / 2.066667 s; AAC 2.089333 s; container 2.089333 s.
+Video packet PTS runs 0 to 2.033333 s in 1/30 s steps. No frame 75 is present.
+Decoded mirrored counter recovered to original source IDs: 88 through 143 with repeats/skips, no absent picture inside the sequence.
+Camera source preview screenshots before Stop still change visible stripes. Native MediaRecorder chunks and imported take bytes were not retained.
