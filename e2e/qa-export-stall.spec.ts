@@ -113,6 +113,18 @@ const stateOf = (page: Page) => page.evaluate(() => {
   const { opened, events } = window.exportStallTest;
   return { opened, events };
 });
+test.afterEach(async ({ page }, info) => {
+  if (info.status === info.expectedStatus || page.isClosed()) return;
+  const evidence = await page.evaluate(() => ({
+    at: performance.now(),
+    opened: window.exportStallTest?.opened,
+    events: window.exportStallTest?.events,
+    waitingFor: window.exportStallTest?.hold,
+    held: Boolean(window.exportStallTest?.release),
+    errors: [...document.querySelectorAll('.error-text')].map((el) => el.textContent),
+  }));
+  await info.attach('export-sink-state.json', { body: JSON.stringify(evidence), contentType: 'application/json' });
+});
 const holdSink = (page: Page, hold: Hold) => page.evaluate((next) => { window.exportStallTest.hold = next; }, hold);
 
 async function terminal(page: Page, timeout = 60_000) {
