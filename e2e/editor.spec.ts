@@ -3561,9 +3561,8 @@ test('WYSIWYG for sound: what the preview plays matches the exported mix — vol
   }
 });
 
-test('WYSIWYG for a sound effect and a voice-over: what the preview plays is in the export, at its time and level (QA matrix: sound, Q-24)', async ({ page, browserName }, info) => {
+test('WYSIWYG for a sound effect and a voice-over: what the preview plays is in the export, at its time and level (QA matrix: sound, Q-24)', async ({ page }, info) => {
   test.setTimeout(300_000);
-  test.skip(browserName === 'chromium', 'realtime sound in headless Chromium measures the machine, not the mix');
   await tapPreviewSound(page);
   // The microphone: a 330 Hz tone that swells and fades four times a second, a voice the line-up can hold on to.
   await page.addInitScript(() => {
