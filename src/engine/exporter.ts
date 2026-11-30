@@ -590,6 +590,7 @@ async function frameOnce(p: Project, t: number, resolution: Resolution): Promise
   try {
     await r.draw(t);
     const blob = await new Promise<Blob | null>((res) => r.canvas.toBlob(res, 'image/jpeg', 0.92));
+    r.check(); // a reset while the browser encodes the JPEG can leave a valid file with an empty frame
     if (!blob) throw new MediaError('Could not save the photo');
     return { blob, fileName: `${fileBase(p)}.jpg`, seconds: (performance.now() - started) / 1000 };
   } finally {

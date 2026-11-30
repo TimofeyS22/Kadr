@@ -339,17 +339,49 @@ export class Compositor {
   onRestored: (() => void) | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement, private preserve = false) {
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.everLost = true; this.onLost?.(); });
-    canvas.addEventListener('webglcontextrestored', () => {
-      // Nothing of the old context survives: textures made in it are invalid objects in the new one.
-      this.slots.clear(); this.luts.clear(); this.raws.clear(); this.u.clear();
+    try {
       this.init();
-      this.onRestored?.();
-    });
-    this.init();
+    } catch (e) {
+      this.releaseContext();
+      throw e;
+    }
+    canvas.addEventListener('webglcontextlost', this.contextLost);
+    canvas.addEventListener('webglcontextrestored', this.contextRestored);
   }
 
+  private readonly contextLost = (e: Event) => {
+    e.preventDefault();
+    this.lost = true;
+    this.everLost = true;
+    this.onLost?.();
+  };
+
+  private readonly contextRestored = () => {
+    // Nothing of the old context survives: textures made in it are invalid objects in the new one.
+    this.slots.clear(); this.luts.clear(); this.raws.clear(); this.u.clear();
+    try {
+      this.init();
+    } catch (e) {
+      // A second loss during recovery leaves the preview's existing canvas-replacement timer in charge.
+      if (e instanceof MediaError && e.message === GPU_LOST) return;
+      throw e;
+    }
+    this.onRestored?.();
+  };
+
   private init(): void {
+    try {
+      this.initResources();
+    } catch (e) {
+      // Under a reset, shader or program creation can fail before the loss event reaches the page.
+      if (this.gl?.isContextLost()) throw new MediaError(GPU_LOST);
+      throw e;
+    }
+    if (this.gl.isContextLost()) throw new MediaError(GPU_LOST);
+    this.lost = false;
+  }
+
+  private initResources(): void {
     const gl = this.canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: this.preserve, premultipliedAlpha: true });
     // After a reset the GPU can refuse a new context for a moment: that is the reset, not a browser without WebGL (audit V-156).
     if (!gl) throw new MediaError(hadContext && this.preserve ? GPU_LOST : 'WebGL2 is not available in this browser');
@@ -398,7 +430,6 @@ export class Compositor {
     gl.activeTexture(gl.TEXTURE0);
     this.target = gl.createFramebuffer()!;
     this.frameMax = WEBKIT && this.takesFrames() ? (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) : 0;
-    this.lost = false;
   }
 
   /** Whether this browser's WebGL takes a `VideoFrame` (tried once with a 2×2 one). */
@@ -675,6 +706,8 @@ export class Compositor {
 
   /** Frees textures; `loseContext` also releases the GPU context (only for canvases that are thrown away). */
   dispose(loseContext = false): void {
+    this.canvas.removeEventListener('webglcontextlost', this.contextLost);
+    this.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
     for (const s of this.slots.values()) { this.gl.deleteTexture(s.tex); if (s.seg) this.gl.deleteTexture(s.seg); }
     for (const tex of this.luts.values()) this.gl.deleteTexture(tex);
     for (const r of this.raws.values()) this.gl.deleteTexture(r.tex);
@@ -694,6 +727,6 @@ export class Compositor {
    */
   releaseContext(): void {
     letGo(this.canvas);
-    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    if (this.gl && !this.gl.isContextLost()) this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 }

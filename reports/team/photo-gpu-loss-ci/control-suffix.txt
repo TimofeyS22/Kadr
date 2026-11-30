@@ -1,0 +1,46 @@
+
+type PhotoFault = { attempts: number; contexts: WebGL2RenderingContext[]; nativeLoss: boolean; firstJpeg: number };
+type FaultWindow = Window & { photoFault: PhotoFault };
+
+test('Photo GPU control: a lost JPEG gets a fresh context and matches the Slide preview', async ({ page }, info) => {
+  await captioned(page);
+  await openCaptions(page);
+  const slide = CAPTION_PRESETS.find((preset) => preset.id === 'slide')!;
+  await styles(page).getByRole('radio', { name: slide.name, exact: true }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
+  const preview = await previewAt(page, info, SAID, 'slide-preview');
+  await page.evaluate(() => {
+    const realToBlob = HTMLCanvasElement.prototype.toBlob;
+    const state: PhotoFault = { attempts: 0, contexts: [], nativeLoss: false, firstJpeg: 0 };
+    (window as FaultWindow).photoFault = state;
+    HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
+      const gl = type === 'image/jpeg' && !this.isConnected ? this.getContext('webgl2') : null;
+      if (!gl?.getContextAttributes()?.preserveDrawingBuffer) {
+        return realToBlob.call(this, callback, type, quality);
+      }
+      state.attempts++;
+      state.contexts.push(gl);
+      if (state.attempts !== 1) return realToBlob.call(this, callback, type, quality);
+      return realToBlob.call(this, (blob) => {
+        state.firstJpeg = blob?.size ?? 0;
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        state.nativeLoss = gl.isContextLost();
+        // Some Playwright WebKit builds expose no working loseContext extension.
+        if (!state.nativeLoss) this.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+        callback(blob);
+      }, type, quality);
+    };
+  });
+  const photo = await exportAs(page, info, 'Photo', 'Save photo', 'slide-after-loss');
+  const stats = await page.evaluate(() => {
+    const { attempts, contexts, nativeLoss, firstJpeg } = (window as FaultWindow).photoFault;
+    return { attempts, fresh: new Set(contexts).size, nativeLoss, firstJpeg };
+  });
+  const mean = meanAbsDiff(grayAt(preview), grayAt(photo)), block = worstBlock(rgbAt(preview), rgbAt(photo));
+  console.log(`JPEG loss (${info.project.name}): ${JSON.stringify(stats)} mean ${mean.toFixed(2)}, block ${block.toFixed(1)}`);
+  expect(stats.firstJpeg, 'native JPEG callback produced bytes').toBeGreaterThan(0);
+  expect(stats.attempts, 'one fresh JPEG attempt after the loss').toBe(2);
+  expect(stats.fresh, 'two distinct WebGL contexts').toBe(2);
+  expect(mean, 'Slide preview vs photo, mean').toBeLessThan(4);
+  expect(block, 'Slide preview vs photo, worst block').toBeLessThan(20);
+});

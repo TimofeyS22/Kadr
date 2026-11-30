@@ -7,13 +7,16 @@ import { describe, expect, it, vi } from 'vitest';
 // The engine's modules are loaded with the file, not inside a test: loading them is no part of what is measured, and
 // under a loaded full run it outlasted a test's own time (a red in the gate at load ~22, green alone). The page globals
 // they meet at load and when they draw are set before any of them is imported.
-vi.hoisted(() => {
-  const canvas = () => ({ width: 0, height: 0, getContext: () => null, toBlob: (cb: (b: Blob) => void) => cb(new Blob(['jpeg'])) });
+const jpeg = vi.hoisted(() => {
+  const encode = vi.fn(function (this: object, cb: (b: Blob) => void) { cb(new Blob(['jpeg'])); });
+  const lost = new WeakSet<object>();
+  const canvas = () => ({ width: 0, height: 0, getContext: () => null, toBlob: encode });
   Object.assign(globalThis, {
     document: { createElement: canvas, addEventListener: () => undefined, removeEventListener: () => undefined, visibilityState: 'visible' },
     window: globalThis,
     OffscreenCanvas: class { getContext() { return null; } },
   });
+  return { encode, lost };
 });
 
 const trims: Set<string>[] = [];
@@ -33,7 +36,7 @@ vi.mock('./compositor', () => ({
   Compositor: class {
     everLost = false; framesFailed = false; frameMax = 0;
     constructor(readonly canvas: { width: number; height: number }) {}
-    isLost() { return false; }
+    isLost() { return jpeg.lost.has(this.canvas); }
     draw() { return []; }
     dispose() { /* nothing held */ }
   },
@@ -83,4 +86,22 @@ describe('photos are trimmed to the budget on every frame drawn (audit V-190)', 
     await player.drawFrame(4, comp, null, false);
     expect(trims.map((k) => [...k]), 'asked once for the frame, keeping the photo on screen').toEqual([['second']]);
   });
+});
+
+it('retries the photo if the canvas is lost before asynchronous JPEG encoding completes', async () => {
+  vi.useFakeTimers();
+  jpeg.encode.mockClear().mockImplementationOnce(function (this: object, cb) {
+    void Promise.resolve().then(() => {
+      jpeg.lost.add(this);
+      cb(new Blob(['black'], { type: 'image/jpeg' }));
+    });
+  });
+  try {
+    const exporting = exportFrame(slideshow(), 1, 1080);
+    await vi.runAllTimersAsync();
+    expect(await (await exporting).blob.text()).toBe('jpeg');
+    expect(jpeg.encode).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });

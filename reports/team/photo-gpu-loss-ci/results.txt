@@ -1,0 +1,20 @@
+Production baseline 3bf86a3 runtime, served dist 7d8e319. Candidate built separately. E2E slot1, workers1, retries0.
+
+unit-exact-red.txt
+Tests  6 failed | 4 passed (10)
+
+unit-green.txt
+Tests  10 passed (10)
+
+old-focused.txt
+JPEG loss (iphone-webkit): {"attempts":1,"fresh":1,"nativeLoss":true,"firstJpeg":120093} mean 1.92, block 9.3
+JPEG loss (android-chromium): {"attempts":1,"fresh":1,"nativeLoss":true,"firstJpeg":83086} mean 0.86, block 9.2
+2 failed
+
+new-focused.txt
+JPEG loss (iphone-webkit): {"attempts":2,"fresh":2,"nativeLoss":true,"firstJpeg":120093} mean 1.92, block 9.3
+JPEG loss (android-chromium): {"attempts":2,"fresh":2,"nativeLoss":true,"firstJpeg":83086} mean 0.86, block 9.2
+2 passed (14.1s)
+
+Original unchanged WebKit: 28 JPEGs, 56 passed image checks, 0 failed image checks before preview screenshot stalled. 1 interrupted.
+Retained trace SHA-256 5929694af1ea42cb7668ea81add725e9ba9d9a41f2f69dbc40527f1cddd73a85.
