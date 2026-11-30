@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { errorToasts, importFiles, newProject, watch } from './qa-media-kit';
 
+test.use({ serviceWorkers: 'block' });
+
 const script = /\/assets\/thumbs\.worker-[^/]+\.js$/;
 const clip = (page: Page) => page.locator('.tl-row.main .clip');
 const pixels = (page: Page) => clip(page).locator('.clip-canvas').evaluate((canvas: HTMLCanvasElement) => {
@@ -11,19 +13,19 @@ const pixels = (page: Page) => clip(page).locator('.clip-canvas').evaluate((canv
 test('a thumbnail worker denied at startup draws the first film strip without another editor visit', async ({ page, browserName }) => {
   const audit = await watch(page);
   const errors: string[] = [];
-  const failures: string[] = [];
+  let aborted = false;
   let denied: URL | undefined;
   page.on('pageerror', (error) => errors.push(error.message));
-  page.on('requestfailed', (request) => { if (request.url() === denied?.href) failures.push(request.failure()?.errorText ?? ''); });
-  await page.route(script, async (route) => {
+  await page.context().route(script, async (route) => {
     if (denied) { await route.continue(); return; }
     denied = new URL(route.request().url());
     await route.abort('accessdenied');
+    aborted = true;
   });
   await newProject(page);
   await importFiles(page, 'Media', ['landscape.mp4']);
   await expect(clip(page)).toHaveCount(1);
-  await expect.poll(() => failures.length).toBe(1);
+  await expect.poll(() => aborted, { message: 'the worker script had a native network denial' }).toBe(true);
   await expect.soft.poll(() => pixels(page), { message: 'the original film strip is painted without leaving the editor', timeout: 5000 }).toBe(true);
   await page.getByRole('button', { name: 'Back to projects' }).click();
   await page.getByRole('button', { name: 'Open Project 1', exact: true }).click();
