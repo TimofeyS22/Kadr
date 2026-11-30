@@ -542,7 +542,7 @@ async function exportOnce(
       void output.cancel().catch(() => undefined);
     }
     // The export was waiting for the encoder, and it never gave a packet: this profile does not work here.
-    const dead = !baseline && !signal.aborted && guard.stalled !== 'disk' && encoder.awaited && encoder.packets === 0;
+    const dead = !baseline && !gpuLost(e) && !signal.aborted && guard.stalled !== 'disk' && encoder.awaited && encoder.packets === 0;
     const avc = dead ? await baselineFor(encoder.asked, width, height, quality, opts.fps) : null;
     if (avc && !signal.aborted) throw new BaselineWorthTrying(avc, guard.stalled ? 'stall' : 'refused', e);
     throw e;

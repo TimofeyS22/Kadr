@@ -187,3 +187,55 @@ test('every H.264 profile stalls: the export ends with the plain message in boun
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Export video' })).toBeEnabled();
 });
+
+test('a GPU reset on the first H.264 High frame retries the same profile', async ({ page }, info) => {
+  test.skip(info.project.name !== 'android-chromium', 'This control needs an initial High profile.');
+  test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    const w = window as Window & { firstFrameGpuReset?: { codecs: string[]; lost: boolean } };
+    const probe = w.firstFrameGpuReset = { codecs: [], lost: false };
+    let canvas: HTMLCanvasElement | undefined;
+    window.VideoFrame = new Proxy(window.VideoFrame, {
+      construct(target, args: ConstructorParameters<typeof VideoFrame>, newTarget) {
+        if (args[0] instanceof HTMLCanvasElement && args[0].width === 1280 && args[0].height === 720) canvas = args[0];
+        return Reflect.construct(target, args, newTarget) as VideoFrame;
+      },
+    });
+    const codecs = new WeakMap<VideoEncoder, string>();
+    const fed = new WeakSet<VideoEncoder>();
+    const configure = VideoEncoder.prototype.configure;
+    const encode = VideoEncoder.prototype.encode;
+    VideoEncoder.prototype.configure = function (config) {
+      codecs.set(this, config.codec);
+      return configure.call(this, config);
+    };
+    VideoEncoder.prototype.encode = function (frame, options) {
+      if (canvas) {
+        const codec = codecs.get(this) ?? '';
+        if (!fed.has(this)) { fed.add(this); probe.codecs.push(codec); }
+        if (!probe.lost && /^avc1\.64/i.test(codec)) {
+          const gl = canvas.getContext('webgl2');
+          gl?.getExtension('WEBGL_lose_context')?.loseContext();
+          probe.lost = gl?.isContextLost() === true;
+          // Reproduce the WebKit error at the first handoff after configuration on this High-profile engine.
+          if (probe.lost) {
+            frame.close();
+            throw new DOMException('Canvas has no frame', 'InvalidStateError');
+          }
+        }
+      }
+      return encode.call(this, frame, options);
+    };
+  });
+  await startExport(page);
+  await expect(page.getByText(/Ready: .* MB/)).toBeVisible({ timeout: 45_000 });
+  const probe = await page.evaluate(() => (window as Window & {
+    firstFrameGpuReset?: { codecs: string[]; lost: boolean };
+  }).firstFrameGpuReset);
+  expect(probe?.lost).toBe(true);
+  expect(probe?.codecs.map((codec) => codec.slice(0, 7))).toEqual(['avc1.64', 'avc1.64']);
+  const file = await saved(page, info, 'gpu-retry.mp4');
+  const video = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries',
+    'stream=profile,width,height,nb_frames', '-of', 'csv=p=0', file]).toString().trim();
+  expect(video).toBe('High,1280,720,180');
+});
