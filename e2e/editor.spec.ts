@@ -4157,7 +4157,7 @@ test(CAMERA_FRAME_CASE, async ({ page }, info) => {
 
 // ---------- QA docs/11 §3.6 and §3.15: backups that are not what they claim ----------
 
-test('hostile backups: garbage, broken JSON, a re-zipped copy, corrupt clips, a broken LUT, an impossible canvas, impossible or missing media — a clear message or a project that works and says what it left out', async ({ page }, info) => {
+test('hostile backups: garbage, broken JSON, a re-zipped copy, corrupt clips, a broken LUT, an impossible canvas, impossible or missing media — a clear message or a project that works and says what it left out', async ({ page, browserName }, info) => {
   test.setTimeout(360_000);
   const { unzipSync, zipSync, strFromU8, strToU8 } = await import('fflate');
   const { randomBytes } = await import('node:crypto');
@@ -4171,6 +4171,44 @@ test('hostile backups: garbage, broken JSON, a re-zipped copy, corrupt clips, a 
       const text = el.textContent ?? '';
       if (/could not be restored/.test(text) && !w.__notes.includes(text)) w.__notes.push(text);
     })).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  // Observe native calls without keeping otherwise collectible contexts alive.
+  if (browserName === 'webkit') await page.addInitScript(() => {
+    const records: { event: string; id: number; preview?: boolean; width?: number; height?: number; stack?: string }[] = [];
+    Object.assign(window, { __gpuRecords: records });
+    const ids = new WeakMap<WebGL2RenderingContext, number>();
+    let nextId = 0;
+    const hooked = new WeakSet<object>();
+    const originalContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+      const result = Reflect.apply(originalContext, this, args);
+      if (args[0] !== 'webgl2' || !result || ids.has(result)) return result;
+      const id = ++nextId;
+      ids.set(result, id);
+      const preview = this.classList.contains('preview-canvas');
+      records.push({ event: 'create', id, preview, width: this.width, height: this.height, stack: new Error().stack });
+      this.addEventListener('webglcontextlost', () => records.push({ event: 'lost', id, preview }));
+      this.addEventListener('webglcontextrestored', () => records.push({ event: 'restored', id, preview }));
+      return result;
+    } as typeof originalContext;
+    const originalExtension = WebGL2RenderingContext.prototype.getExtension;
+    WebGL2RenderingContext.prototype.getExtension = function (this: WebGL2RenderingContext, ...args: unknown[]) {
+      const ext = Reflect.apply(originalExtension, this, args);
+      if (args[0] !== 'WEBGL_lose_context' || !ext || hooked.has(ext)) return ext;
+      hooked.add(ext);
+      const gl = this;
+      const lose = ext.loseContext;
+      ext.loseContext = function () {
+        records.push({ event: gl.isContextLost() ? 'request-already-lost' : 'request-loss', id: ids.get(gl) ?? -1, width: gl.canvas.width, height: gl.canvas.height, stack: new Error().stack });
+        return lose.call(this);
+      };
+      return ext;
+    } as typeof originalExtension;
+  });
+  const contextWarnings: string[] = [];
+  if (browserName === 'webkit') page.on('console', (msg) => {
+    const text = msg.text();
+    if (/too many active WebGL contexts|loseContext: context already lost/i.test(text)) contextWarnings.push(text);
   });
   await page.goto('./');
   await page.getByRole('button', { name: 'Try a sample' }).click();
@@ -4256,6 +4294,29 @@ test('hostile backups: garbage, broken JSON, a re-zipped copy, corrupt clips, a 
       if (what.startsWith('a zip bomb')) expect.soft(text, what).toContain('not a Kadr project backup');
     }
     await expect(page.getByRole('button', { name: 'Open Mine', exact: true })).toBeVisible(); // the original is untouched
+  }
+  if (browserName === 'webkit') {
+    const gpuRecords = () => page.evaluate(() => (window as unknown as {
+      __gpuRecords: { event: string; id: number; preview?: boolean }[];
+    }).__gpuRecords);
+    const outstanding = (records: Awaited<ReturnType<typeof gpuRecords>>) => {
+      const active = new Set<number>();
+      for (const { event, id } of records) {
+        if (event === 'create' || event === 'restored') active.add(id);
+        if (event === 'lost') active.delete(id);
+      }
+      return [...active];
+    };
+    // Preview release runs after its canvas leaves the document; the browser delivers context loss asynchronously.
+    await expect.soft.poll(async () => outstanding(await gpuRecords()), { message: 'WebGL contexts still active after returning home (SW-D-12)' }).toEqual([]);
+    const records = await gpuRecords();
+    const created = records.filter((r) => r.event === 'create');
+    expect(created.some((r) => r.preview), 'observed preview contexts').toBe(true);
+    expect(created.filter((r) => !r.preview).length, 'observed Home and export contexts').toBeGreaterThan(1);
+    expect.soft(records.filter((r) => r.event === 'request-loss').map((r) => r.id).sort(), 'every context explicitly released (SW-D-12)').toEqual(created.map((r) => r.id).sort());
+    expect.soft(records.filter((r) => r.event === 'request-already-lost'), 'release called on an already lost context (SW-D-12)').toEqual([]);
+    expect.soft(contextWarnings, 'context limit and repeat-loss warnings (SW-D-12)').toEqual([]);
+    fs.writeFileSync(info.outputPath('webgl-lifecycle.json'), JSON.stringify(records, null, 2));
   }
   console.log(`hostile backups (${info.project.name}):\n${outcomes.join('\n')}`);
   expect.soft(outcomes.find((o) => o.startsWith('re-zipped')), 'a re-zipped backup still restores').toContain('opened');
