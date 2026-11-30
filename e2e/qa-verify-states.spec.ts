@@ -27,20 +27,13 @@ async function projectWith(page: Page, files: string[]) {
   await expect(page.locator('.tl-row.main .clip')).toHaveCount(files.length, { timeout: 60_000 });
 }
 
-/**
- * The settings of the captions sheet, with the speech model's question answered «Not now». The question can come a
- * moment after the settings are shown and take their place: the list counts only when it stays with no question.
- */
 async function captionSettings(page: Page) {
-  const list = page.getByRole('combobox', { name: 'Language' });
-  const no = page.getByRole('button', { name: 'Not now', exact: true });
-  await expect(async () => {
-    if (await no.isVisible()) await no.click();
-    await expect(list).toBeVisible({ timeout: 2000 });
-    await page.waitForTimeout(1000);
-    await expect(no).toBeHidden({ timeout: 100 });
-    await expect(list).toBeVisible({ timeout: 100 });
-  }).toPass({ timeout: 60_000 });
+  // Both callers use a fresh context and a video with audio, so the model prompt replaces the initial settings.
+  await test.step('Decline the model and see the language settings', async () => {
+    await page.getByRole('group', { name: 'Speech model download' })
+      .getByRole('button', { name: 'Not now', exact: true }).click();
+    await expect(page.getByRole('combobox', { name: 'Language' })).toBeVisible();
+  }, { timeout: 60_000 });
 }
 
 /** Kadr's IndexedDB store of projects and media, inside the page. */

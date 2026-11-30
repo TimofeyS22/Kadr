@@ -847,15 +847,13 @@ test('work in sheets: the question before a model download and the progress are 
   await tool(page, 'Субтитры').click();
   const make = panel(page).getByRole('button', { name: 'Создать субтитры' });
   const ask = panel(page).getByRole('group', { name: 'Загрузка модели речи' });
-  // The sheet may ask at once (the tool starts the captions), or show its settings first.
-  await expect(make.or(ask).first()).toBeVisible();
-  if (!(await ask.isVisible())) await make.click();
+  // The fresh context has no model and the video has audio, so opening Captions asks automatically.
   await expect(ask).toBeVisible();
   expect(await whiteFilled(page), 'one white button: the yes').toEqual(['Скачать и сделать субтитры']);
   for (const b of await ask.getByRole('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await expect(panel(page).locator('.btn, .progress:not(.ck-progress)')).toHaveCount(0);
   await ask.getByRole('button', { name: 'Не сейчас' }).click();
-  await expect(panel(page).getByRole('button', { name: 'Создать субтитры' })).toBeVisible();
+  await expect(make).toBeVisible();
 });
 
 // ---- «доделать листы»: values on the Scale, the mask by its look ----
