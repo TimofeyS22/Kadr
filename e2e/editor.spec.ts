@@ -5267,7 +5267,15 @@ test('the preview comes back after the GPU took its context, returned or not (au
   await lose(true); // given back
   await expect.poll(() => previewBrightness(page, info, 'restored'), { timeout: 10_000 }).toBeGreaterThan(before / 2);
   await lose(false); // never given back
-  await expect.poll(() => previewBrightness(page, info, 'replaced'), { timeout: 15_000 }).toBeGreaterThan(before / 2);
+  await expect.poll(async () => {
+    try {
+      return await previewBrightness(page, info, 'replaced');
+    } catch (error) {
+      // The replacement can detach the element after screenshot acquires it. Sample the new canvas on the next poll.
+      if (error instanceof Error && error.message.includes('Element is not attached to the DOM')) return 0;
+      throw error;
+    }
+  }, { timeout: 15_000 }).toBeGreaterThan(before / 2);
   const size = await page.locator('.preview-canvas').evaluate((c: HTMLCanvasElement) => [c.width, c.height, c.getBoundingClientRect().width]);
   expect(size[0], 'the new canvas has the size of the old one, not the default 300').toBeGreaterThan(300);
   expect(size[2], 'and is laid out, not 300 by 150 in a corner').toBeGreaterThan(150);
