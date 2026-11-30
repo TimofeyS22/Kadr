@@ -3,8 +3,10 @@
 // The preview is tapped on the audio thread, as in «WYSIWYG for sound» (e2e/editor.spec.ts). The check proves it can
 // fail: the same preview against a file without the processing is far off.
 import { expect, test, type Page } from '@playwright/test';
+import type { Project } from '../src/core/types';
+import { switchableNetwork } from './network';
 import { compareSound } from './soundMatch';
-import { audits, exportAs, importFiles, newProject, selectClip, sheet, tool } from './qa-platform-kit';
+import { audits, decodeErrors, expectedConsole, exportAs, importFiles, newProject, probe, rmsDb, samples, selectClip, sheet, storedProject, tool } from './qa-platform-kit';
 
 // The preview tap of e2e/editor.spec.ts («WYSIWYG for sound»), as it is there.
 /**
@@ -152,3 +154,97 @@ for (const [processing, label] of [['Enhance voice', 'enhanced voice'], ['Reduce
     expect(Math.min(...other.stats.map((s) => s.rest)), 'the plain file is far from the processed preview').toBeGreaterThan(0.2);
   });
 }
+
+async function applyVoiceEffect(page: Page, effect: string) {
+  await selectClip(page, page.locator('.tl-row.audio .clip').first());
+  await tool(page, 'Voice').click();
+  const choice = sheet(page).getByRole('radio', { name: effect, exact: true });
+  await choice.click();
+  await expect(choice).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'Done' }).click();
+}
+
+for (const effect of ['Robot', 'Chipmunk']) {
+  test(`voice DSP parity: ${effect} matches the exported audio (Q-23)`, async ({ page }, info) => {
+    test.setTimeout(120_000);
+    await tapPreviewSound(page);
+    await newProject(page);
+    await importFiles(page, 'Audio', ['speech_en.mp4']);
+    await expect(page.locator('.tl-row.audio .clip')).toHaveCount(1);
+    await applyVoiceEffect(page, effect);
+    const close = page.getByRole('button', { name: 'Close tools' });
+    if (await close.isVisible()) await close.click();
+
+    const { played, rate } = await playPreviewSound(page);
+    const exportSound = async () => exportedSound(await exportAs(page, info, 'Audio', { loudness: false }), rate);
+    const processed = await exportSound();
+    const windows = [['start of the speech', 0.2, 2.8], ['rest of the speech', 2.8, 5.5]] as const;
+    const same = compareSound(played, processed, rate, windows);
+    console.log(`${effect} (${info.project.name}): ${same.header}\n${same.rows.join('\n')}`);
+    expect(played.length - same.best).toBeGreaterThan(processed.length - rate / 2);
+    expect.soft(same.drops).toEqual([]);
+    for (const { name, gain, rest } of same.stats) {
+      expect.soft(Math.abs(gain - 1), `level, ${name}`).toBeLessThan(0.03);
+      expect.soft(rest, `left over, ${name}`).toBeLessThan(0.06);
+    }
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    const plain = compareSound(played, await exportSound(), rate, windows);
+    console.log(`${effect} against the plain file: ${plain.rows.join(' | ')}`);
+    expect(Math.min(...plain.stats.map(({ rest }) => rest))).toBeGreaterThan(0.2);
+  });
+}
+
+test.describe('first voice effect offline', () => {
+  test.use({ bypassCSP: false, serviceWorkers: 'allow' });
+
+  test('a new project applies its first voice effect and exports offline (Q-23)', async ({ page, context, baseURL, browserName }, info) => {
+    test.setTimeout(120_000);
+    test.skip(!baseURL?.startsWith('http://'), 'the network is taken away through a local proxy (e2e/network.ts)');
+    expectedConsole(/Failed to load resource|ERR_INTERNET_DISCONNECTED|net::ERR_FAILED|WebKit encountered an internal error|Load failed|FetchEvent/);
+    const net = await switchableNetwork(baseURL!);
+    try {
+      await page.goto(net.url);
+      await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+      await page.reload();
+      await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+      net.off();
+      if (browserName === 'chromium') await context.setOffline(true);
+      await page.reload();
+      await page.getByRole('button', { name: 'New project' }).click();
+      await page.locator('.aspect-card', { hasText: '9:16' }).click();
+      await importFiles(page, 'Audio', ['speech_en.mp4']);
+      await expect(page.locator('.tl-row.audio .clip')).toHaveCount(1);
+      const savedAudio = async () => (await storedProject<Project>(page))?.tracks.flatMap((t) => t.clips).find((c) => c.kind === 'audio');
+      await expect.poll(async () => {
+        const c = await savedAudio();
+        return !!c && !c.voice && !c.audioAssetId;
+      }).toBe(true);
+      const exportAudio = () => exportAs(page, info, 'Audio', { loudness: false });
+      const plainFile = await exportAudio();
+      const plain = samples(plainFile);
+
+      await applyVoiceEffect(page, 'Robot');
+      await expect.poll(async () => {
+        const c = await savedAudio();
+        return { voice: c?.voice, derived: !!c?.audioAssetId };
+      }).toEqual({ voice: 'robot', derived: true });
+      const effectFile = await exportAudio();
+      expect(decodeErrors(effectFile)).toBe('');
+      expect(probe(effectFile)).toEqual(probe(plainFile));
+      const processed = samples(effectFile);
+      expect(processed.length).toBe(plain.length);
+      expect(rmsDb(processed, 0.5, 5)).toBeGreaterThan(-40);
+      let error = 0, energy = 0;
+      for (let i = 0; i < processed.length; i++) {
+        error += (processed[i] - plain[i]) ** 2;
+        energy += processed[i] ** 2;
+      }
+      const residual = Math.sqrt(error / energy);
+      console.log(`First offline voice (${info.project.name}): ${processed.length} PCM samples, plain residual ${residual.toFixed(3)}`);
+      expect(residual).toBeGreaterThan(0.2);
+    } finally {
+      await context.setOffline(false);
+      await net.close();
+    }
+  });
+});
