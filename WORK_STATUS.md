@@ -10,14 +10,15 @@
 - V-153: непрерывное декодирование PCM при экспорте устраняет скачки на границах окон; независимое ревью принято. Итоговый код `a0b233b`. [Отчёт](reports/team/export-audio-continuity.md).
 - Камера/озвучка: native dialog, возврат фокуса, объявления статуса, видимость ошибок и блокировка фоновых shortcuts; независимое ревью принято. [Отчёт](reports/team/a11y-rec.md).
 - Зависимости: audit 9→4 moderate; оставшаяся dev-цепочка Workbox зарегистрирована SW-DEP-1. [Отчёт](reports/team/dependencies.md).
-- На `a0b233b`: TypeScript, lint, build; 123 unit-файла, 818 passed / 2 skipped. [Лог](reports/team/integration/final-checks-20261130.txt).
-- На той же сборке суфлёр: 4/4 сценария WebKit/Chromium, передняя/задняя камера; сигнал есть в raw и экспорте. Источник синтетический. [Лог](reports/team/integration/final-teleprompter-20261130.txt).
+- После исправления таймлайна `e51e242`: TypeScript, lint, build; 123 unit-файла, 818 passed / 2 skipped. [Лог](reports/team/integration/timeline-final-checks-20261130.txt).
+- SW-U-17: потеря pending scroll на первом кадре и при возобновлении исправлена; новые 4/4 и прежние 4/4, смежные 10/10, независимое ревью принято. L5 ещё нет. [Отчёт](reports/team/timeline-jump-ci.md).
+- На предыдущем runtime a0b233b суфлёр: 4/4 сценария WebKit/Chromium, передняя/задняя камера; сигнал есть в raw и экспорте. Источник синтетический. [Лог](reports/team/integration/final-teleprompter-20261130.txt).
 
 ## Контрольная точка
 
 | Исполнитель | Работа | Состояние |
 |---|---|---|
-| Ведущий | Полный CI общей ветки | [Run 46340952155](https://github.com/TimofeyS22/Kadr/actions/runs/46340952155) на 4144267 выполняется. Предыдущие два полных прогона: по 1109/2/53; все 4 обнаруженные причины тестовых отказов исправлены и независимо проверены |
+| Ведущий | Полный CI приложения с исправленным таймлайном | [Run 46350416440](https://github.com/TimofeyS22/Kadr/actions/runs/46350416440) на 3bf86a3 выполняется. Предыдущий полный: 1110/1/53, единственный отказ SW-U-17 исправлен |
 | Ведущий + registry | Бюджеты производительности | Первый suite 9/2/1 сохранён. Quiet styles A/B: 1.98/2.10 ms <16; candidate person tools 42.1 s <54. Независимая сверка принята; причина прежних выбросов не установлена |
 | Агент speech_review | Совместимость live 3e08c48 и candidate a0b233b | Exact live/candidate: 3 pass / 3 fail; legacy SW подменяет /next/. Отдельный origin L2 прошёл на обоих движках, независимое ревью принято |
 | Агент registry | CI: повторный импорт субтитров | Исправлено в 31cd6b9, 6/6 штатных + old/new delayed control, независимое ревью |
@@ -39,3 +40,5 @@ V-234 повторно воспроизведён: текущий live service w
 Дополнительный цикл завершён: e837e64 исправляет три model-preflight теста в двух файлах. Old delayed 6/6 red, corrected controlled 6/6 green, обычные 6/6 green; независимое ревью принято. Остальные shards текущего CI ожидаются. Runtime остаётся a0b233b.
 
 Privacy recorder исправлен в 4144267: чтение raw metadata завершается после закрытия контекста; строго ограниченный pre-input bootstrap отмечается явно, остальные неполные заголовки — failure. Нормальные проверки 2/2, положительные Cookie/body/worker и отрицательные late/malformed/leak контроли прошли; независимое ревью принято. Это не исправление доказанной утечки приложения. [Отчёт](reports/team/privacy-canary-ci.md).
+
+Новый отказ run46340952155 shard5: SW-U-17 (qa-ui-rows:373). Трейс подтвердил реальную перезапись DOM scrollLeft 336→26 после прыжка к 5.6 s при холодном Play; до прыжка часы/scroll были 0, через515ms воспроизведение продолжалось на0.4s. speech_review воспроизводит точный механизм first-follow/ignoreScroll, export независимое ревью, registry отдельно подтвердил trace. Исправление принято в e51e242: отдельная acknowledged DOM position сохраняет pending intent; SW-U-17 остаётся P1 «причина убрана» до L5. Privacy в этом CI прошла, pre-input bootstrap metadata gap явно отмечен.

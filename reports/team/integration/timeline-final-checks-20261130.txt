@@ -1,0 +1,540 @@
+
+> kadr@1.9.16 typecheck
+> tsc -b
+
+
+> kadr@1.9.16 test
+> vitest run --maxWorkers=4
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - JSON import "../public/music/music.json" without import attributes (seo/legal.ts:5:19). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.2 /Users/timofejsemikin/Developer/kadr-intake
+
+(node:88273) MaxListenersExceededWarning: Possible EventTarget memory leak detected. 11 pagehide listeners added to EventTarget. MaxListeners is 10. Use events.setMaxListeners() to increase limit
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+ Test Files  123 passed (123)
+      Tests  818 passed | 2 skipped (820)
+   Start at  06:58:17
+   Duration  6.18s (tests 89%, import 8%, transform 2%, worker 1%)
+
+    Isolate  123 workers spawned · ~54ms startup each (spawn + environment, per file)
+             at least ~1.61s faster with isolate: false — reuses workers across files instead of one per file
+
+
+> kadr@1.9.16 lint
+> oxlint src e2e --deny-warnings && knip
+
+
+> kadr@1.9.16 prebuild
+> node scripts/copy-assets.mjs
+
+assets ready (build)
+
+> kadr@1.9.16 build
+> tsc -b && vite build
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - JSON import "../public/music/music.json" without import attributes (seo/legal.ts:5:19). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+vite v8.3.6 building client environment for production...
+transforming...
+✓ 2356 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/robots.txt                                                         0.07 kB │ gzip:     0.09 kB
+dist/manifest.webmanifest                                               0.52 kB
+dist/assets/diag.worker-Cq9802Z2.js                                     0.95 kB
+dist/sitemap.xml                                                        2.15 kB │ gzip:     0.37 kB
+dist/index.html                                                         2.32 kB │ gzip:     0.84 kB
+dist/assets/jost-cyrillic-400-normal-bVZEi0jL.woff2                     4.10 kB
+dist/assets/jost-cyrillic-900-normal-2G-xOZGh.woff2                     4.30 kB
+dist/assets/jost-cyrillic-700-normal-_ob5o-r5.woff2                     4.38 kB
+dist/assets/russo-one-cyrillic-400-normal-BXZIn0h3.woff2                4.49 kB
+dist/assets/rubik-mono-one-cyrillic-400-normal-CYYDEcIq.woff            4.52 kB
+dist/assets/poiret-one-cyrillic-400-normal-DSLrjXv3.woff2               4.56 kB
+dist/assets/ruslan-display-cyrillic-400-normal-CrNaAs1F.woff2           4.64 kB
+dist/assets/tektur-cyrillic-400-normal-Y--1YbjW.woff2                   5.12 kB
+dist/assets/tektur-cyrillic-900-normal-C4x83R0-.woff2                   5.21 kB
+dist/en/index.html                                                      5.29 kB │ gzip:     2.12 kB
+dist/assets/tektur-cyrillic-700-normal-BSMguwhP.woff2                   5.36 kB
+dist/en/privacy/index.html                                              5.39 kB │ gzip:     2.39 kB
+dist/assets/jost-cyrillic-400-normal-Dk3McGkH.woff                      5.58 kB
+dist/assets/jost-cyrillic-900-normal-Dmn2fppa.woff                      5.78 kB
+dist/assets/ruslan-display-cyrillic-400-normal-EbEJim7_.woff            5.86 kB
+dist/assets/jost-cyrillic-700-normal-BHDNzvjF.woff                      5.90 kB
+dist/assets/rubik-mono-one-cyrillic-400-normal-BnSqJbXw.woff2           6.15 kB
+dist/assets/poiret-one-cyrillic-400-normal-CpH-lEit.woff                6.19 kB
+dist/assets/russo-one-cyrillic-400-normal-rRbrNFRA.woff                 6.28 kB
+dist/assets/press-start-2p-latin-400-normal-KLytu4cr.woff               6.32 kB
+dist/ru/index.html                                                      6.62 kB │ gzip:     2.57 kB
+dist/en/trim-video/index.html                                           6.67 kB │ gzip:     2.54 kB
+dist/en/video-to-gif/index.html                                         6.67 kB │ gzip:     2.52 kB
+dist/assets/onest-cyrillic-400-normal-BTdD9fLi.woff2                    6.68 kB
+dist/assets/oswald-cyrillic-400-normal-Dakd8U79.woff2                   6.70 kB
+dist/assets/oswald-cyrillic-700-normal-BO0IwMyy.woff2                   6.75 kB
+dist/en/speed-up-video/index.html                                       6.75 kB │ gzip:     2.56 kB
+dist/assets/onest-cyrillic-900-normal-DOO-bOnW.woff2                    6.78 kB
+dist/assets/onest-cyrillic-700-normal-3rOSeAdn.woff2                    6.80 kB
+dist/assets/press-start-2p-cyrillic-400-normal-DBn7fddJ.woff2           6.86 kB
+dist/en/remove-background-noise-from-video/index.html                   6.90 kB │ gzip:     2.56 kB
+dist/assets/golos-text-cyrillic-400-normal-C7us6pn1.woff2               6.96 kB
+dist/assets/tektur-cyrillic-900-normal-C3vzXezg.woff                    6.99 kB
+dist/en/remove-video-background/index.html                              7.00 kB │ gzip:     2.57 kB
+dist/assets/tektur-cyrillic-400-normal-ZCFkIt0F.woff                    7.02 kB
+dist/en/teleprompter-for-phone/index.html                               7.03 kB │ gzip:     2.58 kB
+dist/assets/golos-text-cyrillic-900-normal-RBudP1uV.woff2               7.08 kB
+dist/en/add-music-to-video/index.html                                   7.09 kB │ gzip:     2.68 kB
+dist/assets/golos-text-cyrillic-700-normal-BKmY45Ip.woff2               7.10 kB
+dist/assets/ibm-plex-mono-cyrillic-400-normal-CEL4l2ZJ.woff             7.20 kB
+dist/en/remove-pauses-from-video/index.html                             7.22 kB │ gzip:     2.64 kB
+dist/assets/tektur-latin-900-normal-BrMU_odh.woff2                      7.24 kB
+dist/en/reel-from-talking-video/index.html                              7.28 kB │ gzip:     2.70 kB
+dist/assets/dela-gothic-one-cyrillic-400-normal-DJ9SKT-W.woff2          7.29 kB
+dist/assets/play-cyrillic-400-normal-BVKlG_2G.woff                      7.29 kB
+dist/assets/tektur-latin-400-normal-BRwmMu15.woff2                      7.31 kB
+dist/assets/play-cyrillic-700-normal-CYA2uhLo.woff                      7.32 kB
+dist/assets/tektur-cyrillic-700-normal-D1atVEjX.woff                    7.32 kB
+dist/assets/russo-one-latin-400-normal-BfOuQF9V.woff2                   7.34 kB
+dist/assets/roboto-mono-cyrillic-700-normal-W223d9Po.woff2              7.37 kB
+dist/ru/privacy/index.html                                              7.37 kB │ gzip:     3.03 kB
+dist/assets/rubik-cyrillic-900-normal-jlxVC9Lu.woff2                    7.39 kB
+dist/assets/roboto-mono-cyrillic-400-normal-C-_K-ZCn.woff2              7.45 kB
+dist/assets/tenor-sans-cyrillic-400-normal-CxTHTzzh.woff                7.47 kB
+dist/en/add-captions-to-video/index.html                                7.52 kB │ gzip:     2.72 kB
+dist/assets/tektur-latin-700-normal-C1zV6pdp.woff2                      7.59 kB
+dist/assets/inter-cyrillic-400-normal-obahsSVq.woff2                    7.71 kB
+dist/assets/inter-cyrillic-900-normal-CjyCg421.woff2                    7.80 kB
+dist/assets/poiret-one-latin-400-normal-DaD3Ke7k.woff2                  7.82 kB
+dist/assets/manrope-cyrillic-400-normal-BMzJvInZ.woff2                  7.84 kB
+dist/assets/exo-2-cyrillic-400-normal-DkhFZ3TL.woff2                    7.85 kB
+dist/assets/manrope-cyrillic-700-normal-Dw_fZAg2.woff2                  7.85 kB
+dist/assets/rubik-cyrillic-400-normal-C5G8_8ug.woff2                    7.87 kB
+dist/assets/rubik-cyrillic-700-normal-DFnztZBh.woff2                    7.90 kB
+dist/assets/inter-cyrillic-700-normal-CjBOestx.woff2                    7.90 kB
+dist/assets/comfortaa-cyrillic-700-normal-BojaBofG.woff2                7.94 kB
+dist/assets/exo-2-cyrillic-900-normal-B2WS7huu.woff2                    7.95 kB
+dist/assets/exo-2-cyrillic-700-normal-BWvdHNKb.woff2                    8.01 kB
+dist/assets/comfortaa-cyrillic-400-normal-D77ZQwhO.woff2                8.05 kB
+dist/assets/noto-serif-display-cyrillic-400-normal-CinBUdVW.woff2       8.30 kB
+dist/assets/ibm-plex-mono-cyrillic-400-normal-BSMlKf0J.woff2            8.35 kB
+dist/assets/oranienbaum-cyrillic-400-normal-DhMiF5E-.woff               8.40 kB
+dist/assets/onest-cyrillic-400-normal-BQq8x-Ju.woff                     8.43 kB
+dist/ru/video-v-gif/index.html                                          8.45 kB │ gzip:     3.03 kB
+dist/assets/nunito-cyrillic-400-normal-xAOo5cBP.woff2                   8.46 kB
+dist/assets/oswald-cyrillic-400-normal-BUD0W5Zj.woff                    8.46 kB
+dist/assets/onest-cyrillic-900-normal-CRwVdKkt.woff                     8.48 kB
+dist/assets/nunito-cyrillic-700-normal-DP36NgGt.woff2                   8.51 kB
+dist/assets/ruslan-display-latin-400-normal-Bw2GNpT4.woff2              8.51 kB
+dist/assets/oswald-cyrillic-700-normal-DxuP1Pb9.woff                    8.54 kB
+dist/ru/obrezat-video/index.html                                        8.54 kB │ gzip:     3.04 kB
+dist/assets/yeseva-one-cyrillic-400-normal-BqwkFOD0.woff                8.58 kB
+dist/assets/nunito-cyrillic-900-normal-CWPcV0_V.woff2                   8.59 kB
+dist/assets/onest-cyrillic-700-normal-BYHfPO1G.woff                     8.62 kB
+dist/assets/fira-sans-cyrillic-900-normal-CW_6-akA.woff                 8.70 kB
+dist/ru/ubrat-shum-iz-video/index.html                                  8.74 kB │ gzip:     3.08 kB
+dist/ru/uskorit-video/index.html                                        8.81 kB │ gzip:     3.12 kB
+dist/assets/golos-text-cyrillic-400-normal-BwL4n7Pb.woff                8.86 kB
+dist/assets/fira-sans-cyrillic-400-normal-D9eUeF-O.woff                 8.87 kB
+dist/assets/fira-sans-cyrillic-700-normal-KyW5QH4H.woff                 8.88 kB
+dist/en/licenses/index.html                                             8.89 kB │ gzip:     3.58 kB
+dist/assets/golos-text-cyrillic-900-normal-g-1tVbBl.woff                8.93 kB
+dist/assets/noto-serif-display-cyrillic-600-normal-D2vyNGlQ.woff2       8.97 kB
+dist/ru/ubrat-fon-s-video/index.html                                    8.99 kB │ gzip:     3.10 kB
+dist/assets/golos-text-cyrillic-700-normal-ClsrbE7_.woff                9.05 kB
+dist/ru/suflyor-dlya-zapisi-video/index.html                            9.05 kB │ gzip:     3.14 kB
+dist/assets/roboto-mono-cyrillic-400-normal-B3hIXASd.woff               9.10 kB
+dist/assets/roboto-mono-cyrillic-700-normal-DeAhOgsV.woff               9.15 kB
+dist/assets/dela-gothic-one-cyrillic-400-normal-CbgkSwdT.woff           9.19 kB
+dist/assets/ysabeau-cyrillic-400-normal-B2pdRKgb.woff2                  9.26 kB
+dist/assets/days-one-cyrillic-400-normal-D4JoD4iw.woff2                 9.32 kB
+dist/ru/dobavit-muzyku-k-video/index.html                               9.33 kB │ gzip:     3.31 kB
+dist/ru/ubrat-pauzy-iz-video/index.html                                 9.34 kB │ gzip:     3.20 kB
+dist/assets/jost-latin-400-normal-q-RKOgPK.woff2                        9.40 kB
+dist/assets/rubik-cyrillic-900-normal-DPF03d39.woff                     9.40 kB
+dist/assets/exo-2-cyrillic-900-normal-ChRQZxSa.woff                     9.46 kB
+dist/assets/play-cyrillic-700-normal-DKD8ZQvp.woff2                     9.48 kB
+dist/assets/play-cyrillic-400-normal-CIlwNE2I.woff2                     9.57 kB
+dist/assets/exo-2-cyrillic-400-normal-h9Yg8YHF.woff                     9.58 kB
+dist/assets/exo-2-cyrillic-700-normal-BV2eOPIx.woff                     9.66 kB
+dist/ru/rils-iz-video/index.html                                        9.74 kB │ gzip:     3.36 kB
+dist/assets/rubik-mono-one-latin-400-normal-Cd19iSlZ.woff               9.76 kB
+dist/assets/inter-cyrillic-400-normal-HOLc17fK.woff                     9.78 kB
+dist/assets/inter-cyrillic-900-normal-BAVML7y5.woff                     9.83 kB
+dist/assets/rubik-cyrillic-700-normal-C_jxLOfU.woff                     9.87 kB
+dist/assets/rubik-cyrillic-400-normal-D5R8xuhl.woff                     9.88 kB
+dist/assets/comfortaa-cyrillic-700-normal-Bx05XFlW.woff                 9.89 kB
+dist/assets/inter-cyrillic-700-normal-DrXBdSj3.woff                     9.91 kB
+dist/assets/jost-latin-900-normal-BhVIKTxl.woff2                        9.96 kB
+dist/ru/subtitry-k-video/index.html                                     9.98 kB │ gzip:     3.33 kB
+dist/assets/manrope-cyrillic-700-normal-7JNVKxyl.woff                  10.00 kB
+dist/assets/manrope-cyrillic-400-normal-Dvx59UGC.woff                  10.03 kB
+dist/assets/comfortaa-cyrillic-400-normal-l7S9D9KH.woff                10.08 kB
+dist/assets/tektur-latin-900-normal-DETYgPV7.woff                      10.09 kB
+dist/assets/tektur-latin-400-normal-CEpQqnry.woff                      10.11 kB
+dist/assets/russo-one-latin-400-normal-CosRecV9.woff                   10.12 kB
+dist/ru/licenses/index.html                                            10.14 kB │ gzip:     4.14 kB
+dist/assets/noto-serif-display-cyrillic-400-normal-BAbmzSo2.woff       10.30 kB
+dist/assets/nunito-cyrillic-700-normal-DfHRUDv-.woff                   10.40 kB
+dist/assets/ysabeau-cyrillic-400-italic-C75MpKGY.woff2                 10.42 kB
+dist/assets/nunito-cyrillic-400-normal-D1j0u8EH.woff                   10.46 kB
+dist/assets/nunito-cyrillic-900-normal-Dr1fjxoU.woff                   10.47 kB
+dist/assets/noto-serif-display-cyrillic-400-italic-DiMBSR9C.woff2      10.48 kB
+dist/assets/jost-latin-700-normal-u2Hrqd6k.woff2                       10.52 kB
+dist/assets/marck-script-cyrillic-400-normal-BIatlnl2.woff2            10.52 kB
+dist/assets/montserrat-cyrillic-900-normal-CGsoW8-j.woff               10.54 kB
+dist/assets/tektur-latin-700-normal-BZLepTwT.woff                      10.55 kB
+dist/assets/neucha-cyrillic-400-normal-CYVGZO1N.woff                   10.65 kB
+dist/assets/fira-sans-cyrillic-400-normal-CKu2TFQr.woff2               10.78 kB
+dist/assets/raleway-cyrillic-900-normal-BJAeMQf7.woff                  10.79 kB
+dist/assets/noto-serif-display-cyrillic-600-normal-CxQSTeHf.woff       10.90 kB
+dist/assets/montserrat-cyrillic-900-normal-CrYcRZSi.woff2              10.90 kB
+dist/assets/montserrat-cyrillic-400-normal-jEs4Tk-Z.woff               10.91 kB
+dist/assets/montserrat-cyrillic-700-normal-BvLYcGP1.woff               10.92 kB
+dist/assets/poiret-one-latin-400-normal-DeDrWLAw.woff                  10.95 kB
+dist/assets/montserrat-cyrillic-400-normal-BPq32Q8K.woff2              10.98 kB
+dist/assets/noto-serif-display-cyrillic-600-italic-DZG0RxoH.woff2      11.03 kB
+dist/assets/raleway-cyrillic-400-normal-BOk4FNQ-.woff                  11.05 kB
+dist/assets/ruslan-display-latin-400-normal--TcDHj-M.woff              11.07 kB
+dist/assets/raleway-cyrillic-700-normal-Y0JCLxAF.woff                  11.12 kB
+dist/assets/montserrat-cyrillic-700-normal-D-Pqjtdp.woff2              11.16 kB
+dist/assets/bebas-neue-latin-400-normal-Bi-ndsyu.woff                  11.18 kB
+dist/assets/pt-serif-cyrillic-400-normal-D8jOFnDU.woff                 11.32 kB
+dist/assets/yeseva-one-cyrillic-400-normal-zn71iUjg.woff2              11.32 kB
+dist/assets/lora-cyrillic-700-normal-CicHrsUU.woff2                    11.38 kB
+dist/assets/playfair-display-cyrillic-400-normal-CjW2EstV.woff2        11.44 kB
+dist/assets/fira-sans-cyrillic-900-normal-UUfkVJOK.woff2               11.45 kB
+dist/assets/lora-cyrillic-400-normal-CbVom6TB.woff2                    11.48 kB
+dist/assets/pt-serif-cyrillic-700-normal-BeN6CUoB.woff                 11.49 kB
+dist/assets/fira-sans-cyrillic-700-normal-Bl-HczEO.woff2               11.55 kB
+dist/assets/tenor-sans-cyrillic-400-normal-DVnqnQeh.woff2              11.64 kB
+dist/assets/ysabeau-cyrillic-400-normal-FxM8sV8e.woff                  11.78 kB
+dist/assets/golos-text-latin-400-normal-Coi1FYaD.woff2                 11.99 kB
+dist/assets/golos-text-latin-900-normal-CmMSSdq2.woff2                 12.14 kB
+dist/assets/unbounded-cyrillic-400-normal-2GwyjskV.woff2               12.20 kB
+dist/assets/oswald-latin-400-normal-BAFo8sP8.woff2                     12.24 kB
+dist/assets/playfair-display-cyrillic-700-normal-Dw3uKy19.woff2        12.36 kB
+dist/assets/golos-text-latin-700-normal-CxmN_Nfd.woff2                 12.38 kB
+dist/assets/raleway-cyrillic-900-normal-DdAiqfwe.woff2                 12.44 kB
+dist/assets/lora-cyrillic-700-italic-DpRjPupg.woff2                    12.47 kB
+dist/assets/cormorant-garamond-cyrillic-700-italic-Cdx03uAH.woff2      12.49 kB
+dist/assets/lora-cyrillic-400-italic-BZqWJcgY.woff2                    12.51 kB
+dist/assets/press-start-2p-latin-400-normal-_wFEWmAB.woff2             12.51 kB
+dist/assets/cormorant-garamond-cyrillic-700-normal-SLG_-a_c.woff2      12.53 kB
+dist/assets/forum-cyrillic-400-normal-oUH9Q3Rg.woff                    12.57 kB
+dist/assets/oranienbaum-cyrillic-400-normal-DJ9meR3m.woff2             12.65 kB
+dist/assets/raleway-cyrillic-400-normal-B1ZxqHSH.woff2                 12.66 kB
+dist/assets/playfair-display-cyrillic-400-italic-drKdN10-.woff2        12.66 kB
+dist/assets/oswald-latin-700-normal-vy6hmKSr.woff2                     12.67 kB
+dist/assets/roboto-mono-latin-400-normal-GekRknry.woff2                12.68 kB
+dist/assets/roboto-mono-latin-700-normal-foxDnrFi.woff2                12.69 kB
+dist/assets/raleway-cyrillic-700-normal-Dynwhvvt.woff2                 12.71 kB
+dist/assets/cormorant-garamond-cyrillic-400-italic-D3GtrbRZ.woff2      12.72 kB
+dist/assets/rubik-mono-one-latin-400-normal-U2Afr9Di.woff2             12.75 kB
+dist/assets/cormorant-garamond-cyrillic-400-normal-DD2KOZkl.woff2      12.77 kB
+dist/assets/noto-serif-display-cyrillic-400-italic-q4xNG0xk.woff       12.79 kB
+dist/assets/unbounded-cyrillic-700-normal-BnWDpkfm.woff2               12.81 kB
+dist/assets/days-one-cyrillic-400-normal-CSpSP2hC.woff                 12.84 kB
+dist/assets/tenor-sans-latin-400-normal-D7L0ycNN.woff                  12.87 kB
+dist/assets/unbounded-cyrillic-900-normal-_ZC4uVSi.woff2               12.90 kB
+dist/assets/marck-script-cyrillic-400-normal-C4wWsGQ-.woff             13.00 kB
+dist/assets/ysabeau-cyrillic-400-italic-CRqbpzjP.woff                  13.06 kB
+dist/assets/ibm-plex-mono-latin-400-normal-CvHOgSBP.woff               13.14 kB
+dist/assets/jost-latin-400-normal-C7S-3Ky6.woff                        13.22 kB
+dist/assets/marck-script-latin-400-normal-hvIDGCO4.woff2               13.35 kB
+dist/assets/comfortaa-latin-700-normal-DOtxUU44.woff2                  13.41 kB
+dist/assets/noto-serif-display-cyrillic-600-italic-D9QNoxmq.woff       13.43 kB
+dist/assets/playfair-display-cyrillic-700-italic-DNZWWj68.woff2        13.52 kB
+dist/assets/comfortaa-latin-400-normal-Cs52v-fJ.woff2                  13.57 kB
+dist/assets/jost-latin-900-normal-Cq5Sa0Ce.woff                        13.60 kB
+dist/assets/bebas-neue-latin-400-normal-9mHNbWWO.woff2                 13.76 kB
+dist/assets/playfair-display-cyrillic-400-normal-ZiRag6zj.woff         13.79 kB
+dist/assets/dela-gothic-one-latin-400-normal-AgyGD05y.woff2            13.80 kB
+dist/assets/oranienbaum-latin-400-normal--Nb-tlzl.woff                 13.96 kB
+dist/assets/lora-cyrillic-700-normal-CoUvLzhc.woff                     13.97 kB
+dist/assets/yeseva-one-latin-400-normal-BFTviq16.woff                  14.00 kB
+dist/assets/lora-cyrillic-400-normal-BedExNGj.woff                     14.06 kB
+dist/assets/play-latin-700-normal-BI05-psG.woff                        14.06 kB
+dist/assets/play-latin-400-normal-D2Hm0lRT.woff                        14.10 kB
+dist/assets/manrope-latin-400-normal-PaqtzbVb.woff2                    14.10 kB
+dist/assets/manrope-latin-700-normal-BZp_XxE4.woff2                    14.21 kB
+dist/assets/jost-latin-700-normal-k-iBXzmq.woff                        14.28 kB
+dist/assets/noto-serif-display-latin-400-normal-USF2Wcf4.woff2         14.34 kB
+dist/assets/neucha-latin-400-normal-BKqh4hRb.woff                      14.62 kB
+dist/assets/playfair-display-cyrillic-700-normal-Dk1mTcxf.woff         14.64 kB
+dist/assets/ibm-plex-mono-latin-400-normal-DMJ8VG8y.woff2              14.70 kB
+dist/assets/onest-latin-400-normal-9AYXx_QC.woff2                      14.74 kB
+dist/assets/onest-latin-900-normal-BmHOsRzT.woff2                      14.78 kB
+dist/assets/noto-serif-display-latin-600-normal-v6OKRGKQ.woff2         14.90 kB
+dist/assets/golos-text-latin-400-normal-DOuJOmdK.woff                  15.03 kB
+dist/assets/lora-cyrillic-700-italic-JMZfjnzn.woff                     15.10 kB
+dist/assets/lora-cyrillic-400-italic-rXhP2Nh9.woff                     15.16 kB
+dist/assets/unbounded-cyrillic-400-normal-DqbLF2ou.woff                15.18 kB
+dist/assets/golos-text-latin-900-normal-D8MtgOKp.woff                  15.23 kB
+dist/assets/playfair-display-cyrillic-400-italic-24vVh5t9.woff         15.28 kB
+dist/assets/days-one-latin-400-normal-CjnDed3s.woff2                   15.28 kB
+dist/assets/cormorant-garamond-cyrillic-700-normal-D3uyJ5DH.woff       15.28 kB
+dist/assets/onest-latin-700-normal-DMkYZIUB.woff2                      15.48 kB
+dist/assets/golos-text-latin-700-normal-DAuVRgMH.woff                  15.49 kB
+dist/assets/cormorant-garamond-cyrillic-700-italic-CFMfdyIu.woff       15.60 kB
+dist/assets/anton-latin-400-normal-AUNGEG_V.woff                       15.63 kB
+dist/assets/oswald-latin-400-normal-D1wpMXgf.woff                      15.69 kB
+dist/assets/cormorant-garamond-cyrillic-400-normal-CVFrM67f.woff       15.69 kB
+dist/assets/roboto-mono-latin-400-normal-DBZPkcnn.woff                 15.72 kB
+dist/assets/roboto-mono-latin-700-normal-CHYrj1DZ.woff                 15.84 kB
+dist/assets/unbounded-cyrillic-700-normal-BKv7sql3.woff                15.86 kB
+dist/assets/cormorant-garamond-cyrillic-400-italic-AH1vqu4S.woff       16.01 kB
+dist/assets/noto-serif-display-latin-400-italic-BN6Uoi-q.woff2         16.02 kB
+dist/assets/oswald-latin-700-normal-UmC9Ev9x.woff                      16.07 kB
+dist/assets/playfair-display-cyrillic-700-italic-Bs5sqlIY.woff         16.18 kB
+dist/assets/nunito-latin-700-normal-Dort48En.woff2                     16.22 kB
+dist/assets/unbounded-cyrillic-900-normal-PukI78a9.woff                16.23 kB
+dist/assets/nunito-latin-400-normal-r8SDr6Up.woff2                     16.31 kB
+dist/assets/forum-cyrillic-400-normal-Cl8kDjnZ.woff2                   16.52 kB
+dist/assets/exo-2-latin-900-normal-Bxo6NnJ-.woff2                      16.57 kB
+dist/assets/pt-serif-latin-400-normal-DIu_lRW0.woff                    16.60 kB
+dist/assets/amatic-sc-cyrillic-700-normal-DtCSrGKl.woff                16.64 kB
+dist/assets/nunito-latin-900-normal-BVB1fGs6.woff2                     16.67 kB
+dist/assets/pt-serif-latin-700-normal-BnJLcJ8K.woff                    16.67 kB
+dist/assets/exo-2-latin-400-normal-D8MC3_dU.woff2                      16.72 kB
+dist/assets/noto-serif-display-latin-600-italic-TXCq3Q3g.woff2         16.86 kB
+dist/assets/amatic-sc-cyrillic-400-normal-qYpV1xHz.woff                16.99 kB
+dist/assets/pacifico-cyrillic-400-normal-BtlfDWif.woff                 17.09 kB
+dist/assets/comfortaa-latin-700-normal-K_GTRK4c.woff                   17.18 kB
+dist/assets/exo-2-latin-700-normal-OoACPC18.woff2                      17.22 kB
+dist/assets/marck-script-latin-400-normal-DonRfbfk.woff                17.22 kB
+dist/assets/forum-latin-400-normal-DH65psBc.woff                       17.27 kB
+dist/assets/comfortaa-latin-400-normal-CxqV1cRw.woff                   17.37 kB
+dist/assets/dela-gothic-one-latin-400-normal-qxqiosUh.woff             17.44 kB
+dist/assets/yeseva-one-latin-400-normal-DOOi0Fwv.woff2                 17.49 kB
+dist/assets/noto-serif-display-latin-400-normal-gTjKYAq0.woff          17.64 kB
+dist/assets/rubik-latin-900-normal-Cz6GdZLE.woff2                      17.82 kB
+dist/assets/ysabeau-latin-400-normal-BAhwEBip.woff2                    17.87 kB
+dist/assets/montserrat-latin-900-normal-B0TD3Qnu.woff2                 18.02 kB
+dist/assets/play-latin-400-normal-GKW-4YV7.woff2                       18.12 kB
+dist/assets/play-latin-700-normal-DyPlLDbb.woff2                       18.15 kB
+dist/assets/noto-serif-display-latin-600-normal-CL_C6yeG.woff          18.19 kB
+dist/assets/manrope-latin-400-normal-8tf8FM3T.woff                     18.29 kB
+dist/assets/manrope-latin-700-normal-DGRFkw-m.woff                     18.41 kB
+dist/assets/onest-latin-400-normal-RaMPE1jb.woff                       18.41 kB
+dist/assets/tenor-sans-latin-400-normal-Bloz8C9r.woff2                 18.58 kB
+dist/assets/anton-latin-400-normal-Byf51wtH.woff2                      18.61 kB
+dist/assets/onest-latin-900-normal-HCs1IT3e.woff                       18.62 kB
+dist/assets/montserrat-latin-400-normal-BLhwKU8k.woff2                 18.78 kB
+dist/assets/montserrat-latin-700-normal-BdjcYUrC.woff2                 18.82 kB
+dist/assets/rubik-latin-400-normal-j0pmKyiQ.woff2                      18.93 kB
+dist/assets/rubik-latin-700-normal-D-tMm-eS.woff2                      19.11 kB
+dist/assets/onest-latin-700-normal-HOulLaZS.woff                       19.20 kB
+dist/assets/geologica-cyrillic-shrp-normal-4zI1yfsv.woff2              19.29 kB
+dist/assets/neucha-cyrillic-400-normal-Ct5TrQut.woff2                  19.30 kB
+dist/assets/ysabeau-latin-400-italic-B4F-ehsx.woff2                    19.39 kB
+dist/assets/montserrat-latin-900-normal-BDWDmVut.woff                  19.50 kB
+dist/assets/bad-script-cyrillic-400-normal-BYMMm_td.woff               19.75 kB
+dist/assets/unbounded-latin-400-normal-DxT99aXF.woff2                  19.98 kB
+dist/assets/nunito-latin-700-normal-OcDqTBcA.woff                      19.98 kB
+dist/assets/noto-serif-display-latin-400-italic-BvEo27hJ.woff          20.24 kB
+dist/assets/nunito-latin-400-normal-DKg4f3fz.woff                      20.33 kB
+dist/assets/days-one-latin-400-normal-B4xVSVwr.woff                    20.35 kB
+dist/assets/nunito-latin-900-normal-CVn49sIn.woff                      20.46 kB
+dist/assets/amatic-sc-cyrillic-700-normal-DEegBhED.woff2               20.50 kB
+dist/assets/oranienbaum-latin-400-normal-Pblm6D9w.woff2                20.50 kB
+dist/assets/montserrat-latin-400-normal-xItZbAXg.woff                  20.64 kB
+dist/assets/exo-2-latin-900-normal-BALHZQlO.woff                       20.65 kB
+dist/assets/montserrat-latin-700-normal-BWkrl476.woff                  20.67 kB
+dist/assets/amatic-sc-cyrillic-400-normal-Cvet1vQo.woff2               20.80 kB
+dist/assets/pt-serif-cyrillic-700-normal-DvVvs_4R.woff2                20.91 kB
+dist/assets/lora-latin-700-normal-BHK4Pzk4.woff2                       21.04 kB
+dist/assets/unbounded-latin-700-normal-CaoNriVp.woff2                  21.09 kB
+dist/assets/unbounded-latin-900-normal-DrIEwloP.woff2                  21.11 kB
+dist/assets/lora-latin-400-normal-DnxXpLNu.woff2                       21.14 kB
+dist/assets/exo-2-latin-400-normal-_vYD6UCb.woff                       21.21 kB
+dist/assets/noto-serif-display-latin-600-italic-CvnF4n6j.woff          21.25 kB
+dist/assets/fira-sans-latin-900-normal-CJspp6vD.woff                   21.49 kB
+dist/assets/exo-2-latin-700-normal-CMe4g2cX.woff                       21.64 kB
+dist/assets/raleway-latin-900-normal-CAqPFPdE.woff                     21.78 kB
+dist/assets/amatic-sc-latin-700-normal-CYOJcvwQ.woff                   21.81 kB
+dist/assets/rubik-bubbles-cyrillic-400-normal-DMr8TGRO.woff2           21.83 kB
+dist/assets/lobster-latin-400-normal-Cc8ENR_t.woff                     21.85 kB
+dist/assets/playfair-display-latin-400-normal-CFtfchNt.woff2           21.85 kB
+dist/assets/fira-sans-latin-400-normal-66xCkunx.woff                   21.87 kB
+dist/assets/playfair-display-latin-400-italic-LeeEXsx5.woff2           21.88 kB
+dist/assets/raleway-latin-900-normal-4r9nEKmA.woff2                    21.97 kB
+dist/assets/fira-sans-latin-700-normal-DgqLm3Fi.woff                   22.11 kB
+dist/assets/pt-serif-cyrillic-400-normal-B-euljER.woff2                22.12 kB
+dist/assets/lora-latin-700-italic-BzqHDNuv.woff2                       22.25 kB
+dist/assets/cormorant-garamond-latin-700-normal-DajfzrDU.woff2         22.34 kB
+dist/assets/cormorant-garamond-latin-700-italic-1ifP4r4a.woff2         22.39 kB
+dist/assets/raleway-latin-400-normal-C5eIEfLm.woff2                    22.40 kB
+dist/assets/raleway-latin-400-normal-sMcq1OIP.woff                     22.46 kB
+dist/assets/raleway-latin-700-normal-BVpQLp0x.woff2                    22.69 kB
+dist/assets/rubik-latin-900-normal-CBojinpD.woff                       22.75 kB
+dist/assets/lora-latin-400-italic-DYjZp4sZ.woff2                       22.75 kB
+dist/assets/raleway-latin-700-normal-JVwBSLev.woff                     22.80 kB
+dist/assets/cormorant-garamond-latin-400-normal-B-1hWBU7.woff2         22.87 kB
+dist/assets/pacifico-cyrillic-400-normal-DS5_g9Hw.woff2                22.89 kB
+dist/assets/lobster-cyrillic-400-normal-C0k4M1Yq.woff                  22.96 kB
+dist/assets/ysabeau-latin-400-normal-CRmMtkZ6.woff                     23.01 kB
+dist/assets/amatic-sc-latin-400-normal-CvxyDaGH.woff                   23.18 kB
+dist/assets/playfair-display-latin-700-italic-CB566L-e.woff2           23.19 kB
+dist/assets/playfair-display-latin-700-normal-CuDiGg7c.woff2           23.22 kB
+dist/assets/cormorant-garamond-latin-400-italic-Dc_OZ8oc.woff2         23.66 kB
+dist/assets/inter-latin-400-normal-C38fXH4l.woff2                      23.66 kB
+dist/assets/forum-latin-400-normal-OEvxT1Ba.woff2                      23.82 kB
+dist/assets/fira-sans-latin-400-normal-a0AnQzuD.woff2                  23.87 kB
+dist/assets/inter-latin-900-normal-D4nM5aha.woff2                      23.90 kB
+dist/assets/rubik-latin-400-normal-BV1Ho3GG.woff                       23.92 kB
+dist/assets/rubik-latin-700-normal-KHOtubUA.woff                       24.28 kB
+dist/assets/inter-latin-700-normal-Yt3aPRUw.woff2                      24.35 kB
+dist/assets/ort-wasm-simd-threaded-BQJNh0bu.mjs                        24.38 kB
+dist/assets/rubik-bubbles-cyrillic-400-normal-BN0unkfD.woff            24.57 kB
+dist/assets/fira-sans-latin-900-normal-CDKaoOgm.woff2                  24.67 kB
+dist/assets/ysabeau-latin-400-italic-8nI9cZKd.woff                     25.00 kB
+dist/assets/fira-sans-latin-700-normal-CRhwpWTq.woff2                  25.01 kB
+dist/assets/neucha-latin-400-normal-ClN4lHCh.woff2                     25.37 kB
+dist/assets/unbounded-latin-400-normal-CiSqyYx3.woff                   25.43 kB
+dist/assets/bad-script-cyrillic-400-normal-DiCCMyg0.woff2              25.80 kB
+dist/assets/lora-latin-700-normal-Yfa97ytg.woff                        25.94 kB
+dist/assets/lora-latin-400-normal-DBJS-Hc6.woff                        25.96 kB
+dist/assets/unbounded-latin-700-normal-CZtriu5h.woff                   26.54 kB
+dist/assets/unbounded-latin-900-normal-4cp7xOrc.woff                   26.67 kB
+dist/assets/playfair-display-latin-400-normal-DHYHbkg3.woff            26.90 kB
+dist/assets/pacifico-latin-400-normal-DArfF-vd.woff                    27.10 kB
+dist/assets/amatic-sc-latin-700-normal-Dm5yrGS-.woff2                  27.22 kB
+dist/assets/lora-latin-700-italic-Du5k-c-L.woff                        27.24 kB
+dist/assets/playfair-display-latin-400-italic-hIeePEuE.woff            27.26 kB
+dist/assets/pangolin-cyrillic-400-normal-DQR7Q4gq.woff                 27.46 kB
+dist/assets/lora-latin-400-italic-wRLkZNVE.woff                        27.72 kB
+dist/assets/bad-script-latin-400-normal-srC_ABzt.woff                  28.25 kB
+dist/assets/amatic-sc-latin-400-normal-BYMtr4HQ.woff2                  28.26 kB
+dist/assets/playfair-display-latin-700-normal-Bc_1Q1cG.woff            28.29 kB
+dist/assets/playfair-display-latin-700-italic-DgrU7w_p.woff            28.46 kB
+dist/assets/geologica-latin-shrp-normal-OfWH8DQM.woff2                 29.32 kB
+dist/assets/pt-serif-latin-700-normal-Bsuo9jes.woff2                   29.58 kB
+dist/assets/cormorant-garamond-latin-700-normal-O25Qpphb.woff          30.24 kB
+dist/assets/inter-latin-900-normal-EUCDUbiG.woff                       30.68 kB
+dist/assets/inter-latin-400-normal-CyCys3Eg.woff                       30.69 kB
+dist/assets/cormorant-garamond-latin-400-normal-B7YtguxJ.woff          30.98 kB
+dist/assets/inter-latin-700-normal-BLAVimhd.woff                       31.32 kB
+dist/assets/cormorant-garamond-latin-700-italic-Bzi8PaWU.woff          31.39 kB
+dist/assets/pacifico-latin-400-normal-7HIToT7q.woff2                   32.28 kB
+dist/assets/cormorant-garamond-latin-400-italic-BLh7T8o8.woff          32.88 kB
+dist/assets/pt-serif-latin-400-normal-Cx0mQj7e.woff2                   33.11 kB
+dist/assets/lobster-latin-400-normal-VmWungf4.woff2                    33.84 kB
+dist/assets/bad-script-latin-400-normal-BmdsbNWy.woff2                 34.70 kB
+dist/assets/great-vibes-latin-400-normal-BAZ173uY.woff                 34.85 kB
+dist/assets/inter-latin-ext-400-normal-C1nco2VV.woff2                  35.00 kB
+dist/assets/inter-latin-ext-900-normal-ty8Tfvw5.woff2                  35.32 kB
+dist/assets/great-vibes-cyrillic-400-normal-DtFXCWjq.woff              35.52 kB
+dist/assets/inter-latin-ext-700-normal-Ca8adRJv.woff2                  36.24 kB
+dist/assets/rubik-glitch-cyrillic-400-normal-D4LuoBMA.woff2            37.02 kB
+dist/assets/lobster-cyrillic-400-normal-DeMp0mA3.woff2                 39.90 kB
+dist/assets/rubik-glitch-cyrillic-400-normal-De2YfpzQ.woff             41.02 kB
+dist/assets/rubik-bubbles-latin-400-normal-qecFTwof.woff2              41.48 kB
+dist/assets/great-vibes-latin-400-normal-q5-78SH_.woff2                42.80 kB
+dist/assets/pangolin-latin-400-normal-R5QT9dzq.woff                    43.72 kB
+dist/assets/caveat-cyrillic-400-normal-9cDH9rLW.woff2                  45.11 kB
+dist/assets/great-vibes-cyrillic-400-normal-C-wcqNJs.woff2             45.24 kB
+dist/assets/caveat-cyrillic-700-normal-BIyejhEL.woff2                  45.39 kB
+dist/assets/inter-latin-ext-400-normal-77YHD8bZ.woff                   47.56 kB
+dist/assets/inter-latin-ext-900-normal-DG9wZIMw.woff                   47.65 kB
+dist/assets/rubik-bubbles-latin-400-normal-BwD6umx9.woff               48.39 kB
+dist/assets/inter-latin-ext-700-normal-TidjK2hL.woff                   48.63 kB
+dist/assets/caveat-latin-400-normal-D6LQsQ_v.woff2                     48.83 kB
+dist/assets/pangolin-cyrillic-400-normal-DXBky3Ii.woff2                49.17 kB
+dist/assets/caveat-latin-700-normal-D8_1Nw6V.woff2                     51.02 kB
+dist/assets/caveat-cyrillic-400-normal-CebvvJET.woff                   53.09 kB
+dist/assets/caveat-cyrillic-700-normal-Bhcx9qBB.woff                   53.12 kB
+dist/assets/caveat-latin-400-normal-BzhAQZkN.woff                      60.10 kB
+dist/assets/caveat-latin-700-normal-cPyBTTZN.woff                      62.18 kB
+dist/assets/rubik-spray-paint-cyrillic-400-normal-CaLRolcb.woff2       64.77 kB
+dist/assets/rubik-spray-paint-cyrillic-400-normal-8p2rrfmV.woff        67.31 kB
+dist/assets/rubik-glitch-latin-400-normal-CgfFPstv.woff2               72.89 kB
+dist/assets/pangolin-latin-400-normal-Cx-z2UDT.woff2                   74.68 kB
+dist/assets/rubik-glitch-latin-400-normal-CisJlXCH.woff                81.98 kB
+dist/assets/rubik-spray-paint-latin-400-normal-BpZPJqcE.woff2         120.26 kB
+dist/assets/rubik-spray-paint-latin-400-normal-eITxlf0p.woff          124.57 kB
+dist/assets/vision.worker-CYYMH0dz.js                                 158.83 kB
+dist/assets/blaze_face_short_range-CYqvruwv.tflite                    229.74 kB
+dist/assets/selfie_segmenter-DF05sdL4.tflite                          249.53 kB
+dist/third-party-licenses.txt                                         274.65 kB │ gzip:    16.68 kB
+dist/assets/vision_wasm_internal-DfxxaBYC.js                          323.37 kB
+dist/assets/vision_wasm_module_internal-ByE7dwxA.js                   323.41 kB
+dist/assets/thumbs.worker-CiN32z8b.js                                 376.64 kB
+dist/assets/asr.worker-JN9GR6pf.js                                    585.34 kB
+dist/assets/vision_wasm_internal-DuEsUYlF.wasm                     11,756.95 kB │ gzip: 3,478.91 kB
+dist/assets/vision_wasm_module_internal-WYnc_Af7.wasm              11,756.97 kB │ gzip: 3,478.92 kB
+dist/assets/ort-wasm-simd-threaded-4byDm7i3.wasm                   14,264.83 kB │ gzip: 3,744.16 kB
+dist/assets/ort-wasm-simd-threaded.asyncify-CxOG5pUO.wasm          26,861.77 kB │ gzip: 6,762.79 kB
+dist/assets/controls-DSpML4uv.css                                       6.35 kB │ gzip:     1.53 kB
+dist/assets/DesignSystem-BRpW3AZ-.css                                   6.66 kB │ gzip:     1.76 kB
+dist/assets/sheets-CiZtbEV_.css                                         8.75 kB │ gzip:     2.15 kB
+dist/assets/Editor-yw8Op60o.css                                         9.96 kB │ gzip:     2.22 kB
+dist/assets/sheets-D1YjswtU.css                                        22.46 kB │ gzip:     4.23 kB
+dist/assets/index-BlIxfn6D.css                                         93.81 kB │ gzip:    17.54 kB
+dist/assets/formats-32v38HwU.js                                         0.15 kB │ gzip:     0.13 kB
+dist/assets/mediabunnyParts-Bmw8E2Il.js                                 0.25 kB │ gzip:     0.19 kB
+dist/assets/soundBitrate-Bs4V8u7_.js                                    0.44 kB │ gzip:     0.31 kB
+dist/assets/soundFile-C6ClB7HV.js                                       0.49 kB │ gzip:     0.34 kB
+dist/assets/reframe-BzUHwHBT.js                                         0.60 kB │ gzip:     0.42 kB
+dist/assets/save-CpmaOmdq.js                                            0.67 kB │ gzip:     0.42 kB
+dist/assets/wholeFrames-DpVk4pn-.js                                     0.70 kB │ gzip:     0.37 kB
+dist/assets/rolldown-runtime-XKyaHtl9.js                                0.72 kB │ gzip:     0.42 kB
+dist/assets/customFonts-DOkI93Uv.js                                     0.81 kB │ gzip:     0.51 kB
+dist/assets/thumbs.worker-Cd06T6hV.js                                   1.50 kB │ gzip:     0.87 kB
+dist/assets/lut-ClXdj-jT.js                                             1.60 kB │ gzip:     0.89 kB
+dist/assets/analysis-DMx33LNv.js                                        1.80 kB │ gzip:     1.03 kB
+dist/assets/encoderDelay-BoQLKEik.js                                    1.81 kB │ gzip:     1.02 kB
+dist/assets/videoRange-6n7KB22w.js                                      1.82 kB │ gzip:     0.92 kB
+dist/assets/sample-CgxUEH6L.js                                          3.03 kB │ gzip:     1.73 kB
+dist/assets/importer-BS5XSsvG.js                                        3.23 kB │ gzip:     1.66 kB
+dist/assets/reverse-DhMeERmU.js                                         3.37 kB │ gzip:     1.81 kB
+dist/assets/sfx-BK7rstSX.js                                             3.55 kB │ gzip:     1.55 kB
+dist/assets/pairs-C8PHgvY0.js                                           4.52 kB │ gzip:     1.95 kB
+dist/assets/player-dB7h5HQm.js                                          5.57 kB │ gzip:     2.07 kB
+dist/assets/workbox-window.prod.es5-Bd17z0YL.js                         5.65 kB │ gzip:     2.20 kB
+dist/assets/StylesCheck-3NEMXL_G.js                                     6.38 kB │ gzip:     3.13 kB
+dist/assets/audiofx-BCArFJCB.js                                         7.03 kB │ gzip:     3.04 kB
+dist/assets/Diag-D2j15813.js                                            7.70 kB │ gzip:     3.47 kB
+dist/assets/voicefx-CEWgtsPL.js                                         7.96 kB │ gzip:     3.34 kB
+dist/assets/sheets-SIxkkUfN.js                                          8.07 kB │ gzip:     3.76 kB
+dist/assets/gifenc-Xhq636-Y.js                                          8.96 kB │ gzip:     3.93 kB
+dist/assets/immer-DpXVenRZ.js                                           9.14 kB │ gzip:     3.74 kB
+dist/assets/audio-CnqNSzMJ.js                                           9.33 kB │ gzip:     4.05 kB
+dist/assets/segment-DTHJmyAq.js                                         9.46 kB │ gzip:     4.02 kB
+dist/assets/frame-DUxH5P-J.js                                           9.60 kB │ gzip:     3.65 kB
+dist/assets/focus-C1Kfh3SV.js                                          11.20 kB │ gzip:     4.53 kB
+dist/assets/exporter-CGv795fF.js                                       13.38 kB │ gzip:     5.51 kB
+dist/assets/encode-Byyqgy5_.js                                         15.72 kB │ gzip:     3.91 kB
+dist/assets/backup-DgiUhtpC.js                                         20.83 kB │ gzip:     8.63 kB
+dist/assets/media-CdzpgkFt.js                                          20.91 kB │ gzip:     8.15 kB
+dist/assets/render-BXExG7pc.js                                         23.54 kB │ gzip:     8.75 kB
+dist/assets/dist-BGuhB6wk.js                                           24.57 kB │ gzip:     6.17 kB
+dist/assets/captions-Dk5dUca3.js                                       33.31 kB │ gzip:    13.90 kB
+dist/assets/controls-CWUIETnw.js                                       36.82 kB │ gzip:    13.20 kB
+dist/assets/timeline-D4g4ZDyc.js                                       38.09 kB │ gzip:    14.42 kB
+dist/assets/DesignSystem-jkDMh-uV.js                                   41.69 kB │ gzip:    13.23 kB
+dist/assets/Editor-DI1tOJxs.js                                         73.06 kB │ gzip:    26.27 kB
+dist/assets/db-BHBEW3Af.js                                            107.74 kB │ gzip:    36.41 kB
+dist/assets/sheets-z-r6dQc-.js                                        113.46 kB │ gzip:    37.38 kB
+dist/assets/codec-BB_th8CY.js                                         120.19 kB │ gzip:    33.34 kB
+dist/assets/vision_bundle-ChhAqqm4.js                                 152.07 kB │ gzip:    44.79 kB
+dist/assets/memTarget-zscQyUpZ.js                                     152.67 kB │ gzip:    38.30 kB
+dist/assets/isobmff-reader-DkQgamnA.js                                280.28 kB │ gzip:    71.04 kB
+dist/assets/index-Doxfq7Fs.js                                         299.72 kB │ gzip:    94.29 kB
+dist/assets/rnnoise-DMZZZIgF.js                                     4,819.36 kB │ gzip: 3,175.09 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 2.18s
+
+PWA v1.3.0
+mode      generateSW
+precache  255 entries (5368.13 KiB)
+files generated
+  dist/sw.js
+  dist/workbox-d708dc38.js

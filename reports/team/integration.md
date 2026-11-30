@@ -71,3 +71,11 @@ Run 46331396325 завершён за 90 минут, все 5 reports: **1109 pa
 `4144267` (источник1015211), test-only: закрытие контекста завершает чтение метаданных, все реальные запросы продолжают сканироваться; неполные raw headers допустимы только для строго классифицированного bodyless bootstrap до появления canaries в свежем браузере, с явным отчётом. Late/unknown/malformed incomplete metadata — failure. Новые реальные Cookie/POST controls дополняют URL/base64/worker. Обычные 2/2, held initial Chromium positive, old drain red, поздний bootstrap red, malformed POST red оба, quiet Cookie+body leak red оба. Независимое ревью exact принято. [Отчёт](privacy-canary-ci.md). Runtime/public/config/lockfile по сравнению с a0b233b не менялись.
 
 Полный [run 46340952155](https://github.com/TimofeyS22/Kadr/actions/runs/46340952155) на общем 4144267, wrapper 9c3d308234036b59a9191d343afcae686ae46ddc, запущен без дополнительных args/retries/deploy. Итог ожидается.
+
+## Подтверждённая ошибка таймлайна и новый runtime
+
+Run 46340952155 завершён за 86 минут: **1110 passed / 1 failed / 53 skipped**, все5reports. [Сводка](integration/ci-third-summary-20261130.md), artifact15346270350 SHA256 `8b524b9cab7ce017091fbde54ec1abc4aaeb7da6dab2a87fd29ce4454bb9278d` проверен. Privacy и прежние тестовые исправления прошли. Единственный отказ SW-U-17: при холодном Play DOM scroll336 после прыжка был возвращён к26px, игра оставалась на0.4s.
+
+`e51e242` (источник7d8e319) исправляет `src/ui/Timeline.tsx`: отдельно запоминает последнюю обработанную реальную DOM-позицию, включая no-op settle и принятую ручную прокрутку. Ignore marker программных событий сохранён, pause/seek/hold/settle порядок и допуски прежние. Детерминированный first-play/resume контроль на старом runtime 4/4 red; новые4/4, старыеfive-jump+hold4/4, связанныеeditor10/10 green. Независимое exact review принято. [Отчёт](timeline-jump-ci.md). SW-U-17 сохранён P1/причина убрана, L5 не заявляется.
+
+Объединённая проверка нового runtime: typecheck, 818unit/2skip, lint/build прошли. [Лог](integration/timeline-final-checks-20261130.txt). Полный [run46350416440](https://github.com/TimofeyS22/Kadr/actions/runs/46350416440) на3bf86a3, wrapper c53880c0db02e26f5b376a7bce3782caa8ee9c0d, запущен безargs/retries/deploy. Итог ожидается.

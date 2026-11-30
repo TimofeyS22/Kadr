@@ -1,0 +1,3 @@
+ci-e2e: 3bf86a3 Record the verified SW-U-17 cause removal
+ci-e2e: pushed c53880c0db02e26f5b376a7bce3782caa8ee9c0d to ci/e2e
+ci-e2e: run https://github.com/TimofeyS22/Kadr/actions/runs/46350416440 (if this shell dies: sh scripts/ci-e2e.sh --run 46350416440)
