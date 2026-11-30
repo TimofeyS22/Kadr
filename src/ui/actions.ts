@@ -6,7 +6,7 @@ import { endWithVideo, fitTrack, type LibraryTrack, type MusicManifest } from '.
 import { CAPTION_ACCENT, CAPTION_PRESETS } from '../core/presets';
 import {
   clipEnd, deleteClip, deleteClips, endWithContent, detachAudio, duplicateClip, duplicateClips, moveClipsBy, expectedAudioKey, findClip, insertFreezeFrame, forwardIn, insertMain, isSound, mainTrack, mirrorPrivacyKeys, placeClip, projectDuration,
-  needsSoundJob, reversedSpan, sourceTime, splitClip, SOUND_SYNC, clone,
+  needsSoundJob, reversedSpan, sourceTime, splitClip, clone,
 } from '../core/timeline';
 import type { Asset, CaptionClip, CaptionWord, Clip, ImageClip, Project, SoundClip, VideoClip } from '../core/types';
 import { deleteBlob, getBlob } from '../storage/db';
@@ -457,9 +457,13 @@ export const staleSoundClips = (p: Project): SoundClip[] =>
     return needsSoundJob(p, c) && !(c.audioKey === key && c.audioAssetId && p.assets[c.audioAssetId]);
   });
 
-/** Clips whose sound was processed by an older version (before the sync fix): rebuilt once when the project opens. */
+/** Attachments from an older output version are repaired once when the project opens. */
 export const outdatedSoundClips = (p: Project): SoundClip[] =>
-  staleSoundClips(p).filter((c) => !!c.audioAssetId && !!c.audioKey && !c.audioKey.endsWith(`~${SOUND_SYNC}`));
+  staleSoundClips(p).filter((c) => {
+    if (!c.audioAssetId || !c.audioKey) return false;
+    const version = (key: string) => /~(\d+)$/.exec(key)?.[1];
+    return version(c.audioKey) !== version(expectedAudioKey(c));
+  });
 
 /** Prepares every stale sound (e.g. natural pitch after a speed change), so the export sounds like the settings say. */
 export async function prepareStaleSounds(onProgress: (f: number) => void, signal: AbortSignal): Promise<Project | null> {

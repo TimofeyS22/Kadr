@@ -19,6 +19,12 @@ async function restore(page: Page, info: TestInfo, project: Project, media: Reco
   return storedProject<Project>(page);
 }
 
+function wave(info: TestInfo, id: string, filter: string) {
+  const file = info.outputPath(id + '.wav');
+  execFileSync('ffmpeg', ['-hide_banner', '-v', 'error', '-y', '-f', 'lavfi', '-i', filter, '-t', '1', '-ar', '48000', '-ac', '1', file]);
+  return readFileSync(file);
+}
+
 test('V-205 ZIP with an unknown voice plays the original sound', async ({ page }, info) => {
   const p = createProject('Unknown voice', '16:9');
   const audio: Asset = { id: 'source', kind: 'audio', name: 'source.wav', mime: 'audio/wav', duration: 1, size: 96_000, width: 0, height: 0, hasAudio: true };
@@ -27,14 +33,9 @@ test('V-205 ZIP with an unknown voice plays the original sound', async ({ page }
   const clip = createAudioClip(audio);
   Object.assign(clip, { voice: 'unsupported-voice', audioAssetId: 'derived', audioKey: 'vunsupported-voice~2' });
   p.tracks.push({ id: 'audio', kind: 'audio', clips: [clip] });
-  const wave = (id: string, filter: string) => {
-    const file = info.outputPath(id + '.wav');
-    execFileSync('ffmpeg', ['-hide_banner', '-v', 'error', '-y', '-f', 'lavfi', '-i', filter, '-t', '1', '-ar', '48000', '-ac', '1', file]);
-    return readFileSync(file);
-  };
   const restored = await restore(page, info, p, {
-    'media/source': wave('source', 'sine=frequency=440:sample_rate=48000'),
-    'media/derived': wave('derived', 'anullsrc=r=48000:cl=mono'),
+    'media/source': wave(info, 'source', 'sine=frequency=440:sample_rate=48000'),
+    'media/derived': wave(info, 'derived', 'anullsrc=r=48000:cl=mono'),
   });
   const sound = restored.tracks.find((t) => t.kind === 'audio')?.clips[0];
   expect(sound?.kind).toBe('audio');
@@ -58,4 +59,33 @@ test('V-205 ZIP drops a malformed fpsSet and keeps the chosen rate', async ({ pa
   expect(restored.settings.fps).toBe(24);
   const file = await exportAs(page, info, 'Video', { small: false });
   expect(probe(file).video).toMatchObject({ fps: 24, frames: 24 });
+});
+
+test('V-205 ZIP repairs an old attachment using its existing processing cache', async ({ page }, info) => {
+  const p = createProject('Old attachment', '16:9');
+  const audio: Asset = { id: 'source', kind: 'audio', name: 'source.wav', mime: 'audio/wav', duration: 1, size: 96_000, width: 0, height: 0, hasAudio: true };
+  p.assets.source = { ...audio, derived: { sync: 2, denoise: 'clean', pitch: { dp2: 'old-pitch' } } };
+  p.assets.clean = { ...audio, id: 'clean', name: 'clean.wav' };
+  p.assets['old-pitch'] = { ...audio, id: 'old-pitch', name: 'old-pitch.wav' };
+  // The curve was removed and playback reset to 1×, but the old effect-only key still points to the pitch output.
+  const clip = createAudioClip(audio);
+  Object.assign(clip, { denoise: true, audioAssetId: 'old-pitch', audioKey: 'd~2' });
+  p.tracks.push({ id: 'audio', kind: 'audio', clips: [clip] });
+  await restore(page, info, p, {
+    'media/source': wave(info, 'source', 'anullsrc=r=48000:cl=mono'),
+    'media/clean': wave(info, 'clean', 'sine=frequency=440:sample_rate=48000'),
+    'media/old-pitch': wave(info, 'old-pitch', 'anullsrc=r=48000:cl=mono'),
+  });
+  await expect.soft.poll(async () => {
+    const saved = await storedProject<Project>(page);
+    const restored = saved.tracks.find((t) => t.kind === 'audio')?.clips[0];
+    if (restored?.kind !== 'audio') return null;
+    const cache = saved.assets[restored.assetId]?.derived;
+    return {
+      key: restored.audioKey, cleanReused: restored.audioAssetId === cache?.denoise, sync: cache?.sync,
+      oldPitchKept: cache?.pitch && !!saved.assets[cache.pitch.dp2], files: Object.keys(saved.assets).length,
+    };
+  }, { timeout: 5_000 }).toEqual({ key: 'd~3', cleanReused: true, sync: 2, oldPitchKept: true, files: 3 });
+  const file = await exportAs(page, info, 'Audio', { loudness: false });
+  expect(rmsDb(samples(file), 0.2, 0.8), 'the corrected cached tone plays instead of the old attachment').toBeGreaterThan(-30);
 });

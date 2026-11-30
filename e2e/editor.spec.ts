@@ -2283,11 +2283,11 @@ test('an older project\'s processed sound (44 ms late before v1.2.1) is rebuilt 
   await expect(page.getByRole('switch', { name: 'Reduce background noise' })).toBeChecked({ timeout: 60_000 });
   await page.getByRole('button', { name: 'Done' }).click();
   const soundOf = async () => (await storedProject(page)).tracks.flatMap((t) => t.clips).find((c) => c.kind === 'video')!;
-  await expect.poll(async () => (await soundOf()).audioKey, { timeout: 20_000 }).toBe('d~2');
+  await expect.poll(async () => (await soundOf()).audioKey, { timeout: 20_000 }).toBe('d~3');
   const fresh = (await soundOf()).audioAssetId;
   await storedProject(page, true); // as v1.1 stored it
   await page.reload();
-  await expect.poll(async () => (await soundOf()).audioKey, { timeout: 60_000 }).toBe('d~2'); // rebuilt on open
+  await expect.poll(async () => (await soundOf()).audioKey, { timeout: 60_000 }).toBe('d~3'); // rebuilt on open
   expect((await soundOf()).audioAssetId, 'a new sound, not the late cache').not.toBe(fresh);
   const t = onset(await samples(await exportAs(page, info, 'Audio', 'Export audio', { loudness: false })));
   expect(Math.abs(t - t0), `${t0.toFixed(3)} → ${t.toFixed(3)} s`).toBeLessThan(0.02);

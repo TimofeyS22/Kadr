@@ -131,7 +131,7 @@ export function Editor({ id }: { id: string }) {
       void findKeptExport(p.id).then((kept) => { if (kept && alive) useEditor.getState().openSheet('export'); });
       const task = useEditor.getState().startTask;
       if (task) { useEditor.setState({ startTask: null }); runStartTask(task); }
-      // Sound processed before v1.2.1 was ~44 ms behind the picture: rebuild it once, so nothing drifts or goes missing.
+      // Repair old sound attachments on open. The stage cache is reused when its sync version still matches.
       const outdated = outdatedSoundClips(useEditor.getState().project!);
       if (outdated.length) {
         track('sound_resync', { clips: outdated.length });

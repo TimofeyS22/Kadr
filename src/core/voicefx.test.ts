@@ -83,7 +83,7 @@ describe('voice effects (docs/09 V1)', () => {
     const c = { ...createAudioClip(a), enhance: true, speed: 1.5 };
     expect(expectedAudioKey(c)).toBe('ep1.5~2'); // v1.1's 'ep1.5' (44 ms late) no longer matches: it is rebuilt
     expect(expectedAudioKey({ ...c, voice: 'robot' })).toBe('evrobotp1.5~2');
-    expect(expectedAudioKey({ ...c, enhance: false, speed: 1, voice: 'echo' })).toBe('vecho~2');
+    expect(expectedAudioKey({ ...c, enhance: false, speed: 1, voice: 'echo' })).toBe('vecho~3');
     expect(expectedAudioKey({ ...c, enhance: false, speed: 1 })).toBe(''); // nothing to process: the source plays
   });
 });

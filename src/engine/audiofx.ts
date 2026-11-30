@@ -7,7 +7,7 @@ import { MemoryTarget } from './memTarget';
 import { soundQuality } from './soundBitrate';
 import { Limiter, limitedGain, voiceChain } from '../core/dsp';
 import { VOICE_LABEL, VOICE_PITCH, voiceStages, type VoiceId } from '../core/voicefx';
-import { SOUND_SYNC, expectedAudioKey, keepsPitch } from '../core/timeline';
+import { SOUND_SYNC, soundProcessing } from '../core/timeline';
 import type { Asset, AudioClip, Project, SoundClip } from '../core/types';
 import { deleteBlob } from '../storage/db';
 import { abandon } from './abandon';
@@ -318,7 +318,7 @@ export interface PreparedSound { key: string; assetId: string | null; created: A
  * compensation. Returns the asset to attach and any new assets to add to the project.
  */
 export async function prepareClipSound(p: Project, clip: SoundClip, onProgress: (f: number) => void, signal: AbortSignal): Promise<PreparedSound> {
-  const key = expectedAudioKey(clip);
+  const { key, cleanup, voice, pitch, voiceKey, pitchKey } = soundProcessing(clip);
   const src = p.assets[clip.assetId];
   // Sounds processed before the sync fix are ~44 ms late: they are not reused (see SOUND_SYNC).
   const old = src?.derived?.sync === SOUND_SYNC ? src.derived : undefined;
@@ -333,14 +333,11 @@ export async function prepareClipSound(p: Project, clip: SoundClip, onProgress: 
     signal.throwIfAborted();
     proj = { ...proj, assets: { ...proj.assets, [a.id]: a } };
   };
-  const needPitch = keepsPitch(clip) && clip.speed !== 1;
-  const clean = !!clip.denoise || !!clip.enhance;
-  const ck = clip.enhance ? 'e' : clip.denoise ? 'd' : '';
-  const vk = clip.voice ? `${ck}v${clip.voice}` : '';
-  const pk = `${ck}${clip.voice ? `v${clip.voice}` : ''}p${clip.speed}`;
+  const clean = cleanup !== '';
+  const enhance = cleanup === 'e';
   const has = (id: string | undefined) => !!id && !!proj.assets[id];
   // Progress is split evenly over the steps that actually have to run.
-  const steps = [clean && !has(derived.denoise), !!clip.enhance && !has(derived.enhance), !!clip.voice && !has(derived.voice[vk]), needPitch && !has(derived.pitch[pk])].filter(Boolean).length;
+  const steps = [clean && !has(derived.denoise), enhance && !has(derived.enhance), !!voice && !has(derived.voice[voiceKey]), pitch !== null && !has(derived.pitch[pitchKey])].filter(Boolean).length;
   let step = 0;
   const progress = (f: number) => onProgress(Math.min(1, (step + f) / Math.max(1, steps)));
   try {
@@ -355,7 +352,7 @@ export async function prepareClipSound(p: Project, clip: SoundClip, onProgress: 
       }
       base = derived.denoise!;
     }
-    if (clip.enhance) {
+    if (enhance) {
       if (!has(derived.enhance)) {
         const a = await enhanceAsset(proj, base, progress, signal);
         add(a);
@@ -364,22 +361,22 @@ export async function prepareClipSound(p: Project, clip: SoundClip, onProgress: 
       }
       base = derived.enhance!;
     }
-    if (clip.voice) {
-      if (!has(derived.voice[vk])) {
-        const a = await voiceAsset(proj, base, clip.voice, progress, signal);
+    if (voice) {
+      if (!has(derived.voice[voiceKey])) {
+        const a = await voiceAsset(proj, base, voice, progress, signal);
         add(a);
-        derived.voice[vk] = a.id;
+        derived.voice[voiceKey] = a.id;
         step++;
       }
-      base = derived.voice[vk];
+      base = derived.voice[voiceKey];
     }
-    if (needPitch) {
-      if (!has(derived.pitch[pk])) {
-        const a = await pitchCompensatedAsset(proj, base, clip.speed, progress, signal);
+    if (pitch !== null) {
+      if (!has(derived.pitch[pitchKey])) {
+        const a = await pitchCompensatedAsset(proj, base, pitch, progress, signal);
         add(a);
-        derived.pitch[pk] = a.id;
+        derived.pitch[pitchKey] = a.id;
       }
-      base = derived.pitch[pk];
+      base = derived.pitch[pitchKey];
     }
     return { key, assetId: base, created, derived };
   } catch (error) {

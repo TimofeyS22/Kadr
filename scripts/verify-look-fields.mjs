@@ -38,6 +38,7 @@ try {
     ['src/core/frame.ts', 'auditLookFlag'],
     ['src/core/restore.ts', 'auditLookFlag'],
     ['src/core/restore.ts', 'auditSoundFlag'],
+    ['src/core/timeline.ts', 'auditSoundFlag'],
     ['src/core/restore.ts', 'auditTextStyleFlag'],
     ['src/core/restore.ts', 'auditSettingsFlag'],
     ['src/core/restore.ts', 'auditLineFlag'],
@@ -52,7 +53,7 @@ try {
   for (const [file, field] of expected) {
     assert.ok(diagnostics.some((line) => line.startsWith(file) && line.includes('TS2741') && line.includes(field)), diagnostics.join('\n'));
   }
-  console.log('Compilation rejects missing model rules, including nested text and background fields.');
+  console.log('Compilation rejects missing model rules, including nested fields and sound processing.');
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

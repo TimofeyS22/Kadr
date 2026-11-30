@@ -134,12 +134,12 @@ describe('"Remove pauses" keeps captions on the speech (audit V-178)', () => {
 describe('"Detach audio" keeps what the sound was (audit V-108)', () => {
   it('voice, clean-up, ducking and the processed sound go with it', () => {
     const { p, id } = oneClip((c) => {
-      c.voice = 'robot'; c.enhance = true; c.duck = 0.6; c.keepPitch = false; c.audioAssetId = 'proc'; c.audioKey = 'evrobot~2'; c.speed = 2; c.duration = 5;
+      c.voice = 'robot'; c.enhance = true; c.duck = 0.6; c.keepPitch = false; c.audioAssetId = 'proc'; c.audioKey = 'evrobot~3'; c.speed = 2; c.duration = 5;
     });
     let aid = '';
     const q = produce(p, (d) => { d.assets.proc = { ...video('proc'), kind: 'audio' }; aid = detachAudio(d, id)!; });
     const a = findClip(q, aid)!.clip;
-    expect(a).toMatchObject({ voice: 'robot', enhance: true, duck: 0.6, keepPitch: false, audioAssetId: 'proc', audioKey: 'evrobot~2', muted: false });
+    expect(a).toMatchObject({ voice: 'robot', enhance: true, duck: 0.6, keepPitch: false, audioAssetId: 'proc', audioKey: 'evrobot~3', muted: false });
     expect(soundAssetId(a as never), 'the same sound as before the detach').toBe('proc');
   });
 });

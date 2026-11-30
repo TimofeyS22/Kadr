@@ -3,6 +3,7 @@
 // "This clip has no sound" on both engines.
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { prepareClipSound as Prepare } from './audiofx';
+import { soundAssetId } from '../core/timeline';
 import type { Asset, Project, VideoClip } from '../core/types';
 
 let prepareClipSound: typeof Prepare;
@@ -32,4 +33,24 @@ describe('sound settings on a clip without sound', () => {
       expect(r.created).toEqual([]);
     });
   }
+});
+
+it('selects the cached sound matching the key for fixed speed and for a speed curve', async () => {
+  const playable = { ...silent, hasAudio: true, derived: { sync: 2, denoise: 'clean', pitch: { dp2: 'pitched' } } };
+  const p = { ...project, assets: {
+    a1: playable,
+    clean: { ...playable, id: 'clean' },
+    pitched: { ...playable, id: 'pitched' },
+  } };
+  const prepare = (over: Partial<VideoClip>) =>
+    prepareClipSound(p, clip({ denoise: true, ...over }), () => undefined, new AbortController().signal);
+
+  await expect(prepare({})).resolves.toMatchObject({ key: 'dp2~2', assetId: 'pitched', created: [] });
+  await expect(prepare({ curve: [0.75, 1.25] })).resolves.toMatchObject({ key: 'd~3', assetId: 'clean', created: [], derived: { sync: 2 } });
+
+  const saved = clip({ denoise: true, speed: 1, audioKey: 'd~2', audioAssetId: 'pitched' });
+  expect(soundAssetId(saved)).toBe(saved.assetId);
+  const repaired = await prepare({ speed: 1 });
+  expect(repaired).toMatchObject({ key: 'd~3', assetId: 'clean', created: [], derived: { sync: 2, pitch: { dp2: 'pitched' } } });
+  expect(soundAssetId({ ...saved, audioKey: repaired.key, audioAssetId: repaired.assetId! })).toBe('clean');
 });

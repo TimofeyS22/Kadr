@@ -59,12 +59,46 @@ export function fitFades(duration: number, fadeIn: number, fadeOut: number): [nu
 
 /** Version of processed sounds: 2 = encoder delay removed (v1.2.1; older ones were ~44 ms late and are rebuilt). */
 export const SOUND_SYNC = 2;
-/** What the processed sound must contain: clean-up (e/d), voice effect (v…), natural pitch at speed (p…), and the
- * sync version (~2); '' = the source plays as is. */
-export const expectedAudioKey = (c: SoundClip): string => {
-  const key = `${c.enhance ? 'e' : c.denoise ? 'd' : ''}${c.voice ? `v${c.voice}` : ''}${keepsPitch(c) && c.speed !== 1 && !c.curve ? `p${c.speed}` : ''}`;
-  return key && `${key}~${SOUND_SYNC}`;
+// Effect-only attachments may point at a pitch stage made for an old speed curve. The stages themselves are reusable.
+const SOUND_EFFECT_OUTPUT_VERSION = 3;
+interface SoundProcessing {
+  cleanup: '' | 'd' | 'e';
+  voice: Sound['voice'];
+  pitch: number | null;
+  voiceKey: string;
+  pitchKey: string;
+  key: string;
+}
+
+// Output metadata and settings applied while mixing do not change the derived file.
+const SOUND_PROCESSING_FIELDS: Record<keyof Sound, ((c: SoundClip, plan: SoundProcessing) => void) | null> = {
+  volume: null,
+  muted: null,
+  fadeIn: null,
+  fadeOut: null,
+  audioAssetId: null,
+  audioKey: null,
+  denoise(c, plan) { if (c.denoise && !c.enhance) plan.cleanup = 'd'; },
+  enhance(c, plan) { if (c.enhance) plan.cleanup = 'e'; },
+  keepPitch(c, plan) { if (keepsPitch(c) && c.speed !== 1 && !c.curve) plan.pitch = c.speed; },
+  voice(c, plan) { if (c.voice) plan.voice = c.voice; },
+  duck: null,
+  guide: null,
 };
+const soundProcessingRules = Object.values(SOUND_PROCESSING_FIELDS);
+
+/** Processing steps and cache keys for a clip. An empty key selects the source sound. */
+export function soundProcessing(c: SoundClip): SoundProcessing {
+  const plan: SoundProcessing = { cleanup: '', voice: undefined, pitch: null, voiceKey: '', pitchKey: '', key: '' };
+  for (const rule of soundProcessingRules) rule?.(c, plan);
+  if (plan.voice) plan.voiceKey = plan.cleanup + 'v' + plan.voice;
+  const beforePitch = plan.voiceKey || plan.cleanup;
+  if (plan.pitch !== null) plan.pitchKey = beforePitch + 'p' + plan.pitch;
+  const key = plan.pitchKey || beforePitch;
+  if (key) plan.key = key + '~' + (plan.pitch === null ? SOUND_EFFECT_OUTPUT_VERSION : SOUND_SYNC);
+  return plan;
+}
+export const expectedAudioKey = (c: SoundClip): string => soundProcessing(c).key;
 
 /**
  * Whether the clip's settings need a sound made on the device: only when its file has a sound. A silent video at 2× (its
