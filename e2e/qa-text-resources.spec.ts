@@ -78,19 +78,27 @@ test('Q-17–Q-19: a photo export releases the text canvases it used', async ({ 
   await page.evaluate(async () => {
     const imp = (s: string) => import(/* @vite-ignore */ s);
     const [{ TextRasterizer }, { player }] = await Promise.all([imp('/src/engine/text.ts'), imp('/src/engine/player.ts')]);
-    const rasters = new Set<HTMLCanvasElement>();
+    const rasters = new Map<HTMLCanvasElement, { width: number; height: number }>();
     Object.assign(window, { exportTextProbe: rasters });
     const get = TextRasterizer.prototype.get;
     TextRasterizer.prototype.get = function (...args: Parameters<import('../src/engine/text').TextRasterizer['get']>) {
       const drawing = get.apply(this, args);
-      if (this !== player.text && drawing?.image instanceof HTMLCanvasElement) rasters.add(drawing.image);
+      if (this !== player.text && drawing?.image instanceof HTMLCanvasElement) {
+        rasters.set(drawing.image, { width: args[2], height: args[3] });
+      }
       return drawing;
     };
   });
   const file = await exportAs(page, info, 'Photo');
-  expect(probe(file).video?.width).toBeGreaterThan(0);
-  const sizes = await page.evaluate(() =>
-    [...(window as unknown as { exportTextProbe: Set<HTMLCanvasElement> }).exportTextProbe].map((c) => c.width * c.height));
+  const size = probe(file).video;
+  expect(size?.width).toBeGreaterThan(0);
+  // Style tiles can finish a queued draw after closing their sheet. They render at their own size.
+  const sizes = await page.evaluate(({ width, height }) => {
+    const { exportTextProbe } = window as unknown as { exportTextProbe: Map<HTMLCanvasElement, { width: number; height: number }> };
+    return [...exportTextProbe]
+      .filter(([, draw]) => draw.width === width && draw.height === height)
+      .map(([canvas]) => canvas.width * canvas.height);
+  }, { width: size!.width, height: size!.height });
   expect(sizes.length, 'the photo rasterized at least one text').toBeGreaterThan(0);
   expect(sizes.every((pixels) => pixels === 0), `export text pixels after save: ${sizes.join(', ')}`).toBe(true);
 });
