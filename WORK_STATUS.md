@@ -90,3 +90,11 @@ Run46374270764 завершён:1122passed/1failed/53skipped, все5reports,79m
 33ea135 исправляет только измерение в тесте свайпа: время и изображение ждут совместной стабилизации, исходный допуск<4 сохранён. ExactCItrace: initialclock2.1s, laterDOMscroll135px=2.25s и imageframe67; runtime корректен. Обычные6/6 обаengine, controlledoldred delta4/newgreen delta2, blackimage и continuousmotion отказали как ожидается; независимый review принят. Typecheck/lint прошли. Отчёт reports/team/scrub-swipe-ci.md, воспроизводимый контроль сохранён.
 
 Новый полный CI46389065344 на33ea135 (wrapper97f7a26f847ad7e358e14696db766d5d38a3ffc9) запущен: https://github.com/TimofeyS22/Kadr/actions/runs/46389065344 . Итог ещё ожидается. Последний завершённый полный1122/1/53 не подменяется локальными6/6. iPhone/L5 отложен, публикации нет.
+
+## Полный CI зелёный; физический iPhone подключён
+
+Run46389065344 на33ea135 успешно завершён:1123passed/0failed/53skipped, все5shards+summarygreen. Counts проверены в joblogs. Это не L5 и не разрешениепубликации.
+
+Пользователь подключил телефон: devicectl подтверждает iPhone15 availablepaired, обычный WebKitinspector видит iOS26.5.2, покаabout:blank. ios_webkit_debug_proxy слушает9221/9222 (без SafariWebDriver/mockcamera). Пользователю отправлен шаг открытия обычного Safari/liveCamera. Опубликованный live ранееv1.9.15; проверку live нельзя приписывать новомуcandidate.
+
+Актуальный счёт реестра344records/158unclosed:92причинаубрана,6проверенаL5,48open/reproduced,10needsdata,2limitations. Не трактовать158 как158действующихбагов; Z1states86, acceptedV223 отдельно.
