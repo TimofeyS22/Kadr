@@ -1,0 +1,32 @@
+Revision: a0b233bf2be2513ab0eacbc0bf9203f4e057ca99
+ProductName:		macOS
+ProductVersion:		26.1
+BuildVersion:		25B78
+arm64
+v22.18.0
+ 2:59  up 12 days, 15:41, 2 users, load averages: 2.66 5.90 14.02
+ %CPU COMM
+ 40.3 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+  8.0 /Applications/ChatGPT.app/Contents/Frameworks/Codex Framework.framework/Versions/158.0.8127.89/Helpers/Codex (Aperitif).app/Contents/MacOS/Codex (Aperitif)
+  6.1 /usr/libexec/dasd
+  5.6 /Applications/ChatGPT.app/Contents/Frameworks/Codex Framework.framework/Versions/158.0.8127.89/Helpers/Codex (Aperitif Renderer).app/Contents/MacOS/Codex (Aperitif Renderer)
+  4.9 /usr/libexec/UserEventAgent
+  3.5 /sbin/launchd
+  1.9 /System/Library/ExtensionKit/Extensions/DateAndTime Extension.appex/Contents/MacOS/DateAndTime Extension
+  1.6 /Applications/Happ.app/Contents/MacOS/Happ
+  1.1 /System/Library/PrivateFrameworks/PassKitCore.framework/passd
+  1.1 /Applications/Telegram.app/Contents/MacOS/Telegram
+  1.0 node
+ 3:00  up 12 days, 15:42, 2 users, load averages: 2.67 5.40 13.37
+ %CPU COMM
+108.9 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds
+ 40.2 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+ 18.3 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/corespotlightd
+  8.9 /System/Library/PrivateFrameworks/CacheDelete.framework/deleted_helper
+  5.5 /usr/libexec/lsd
+  5.2 /System/Library/PrivateFrameworks/CacheDelete.framework/deleted
+  4.7 /System/Library/PrivateFrameworks/CoreAnalytics.framework/Support/analyticsd
+  2.9 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/FSEvents.framework/Versions/A/Support/fseventsd
+  2.7 /usr/libexec/UserEventAgent
+  2.6 /usr/libexec/dasd
+  2.1 /Applications/ChatGPT.app/Contents/Frameworks/Codex Framework.framework/Versions/158.0.8127.89/Helpers/Codex (Aperitif).app/Contents/MacOS/Codex (Aperitif)

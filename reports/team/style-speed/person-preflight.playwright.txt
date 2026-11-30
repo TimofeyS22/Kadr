@@ -1,0 +1,23 @@
+SyntaxError: /Users/timofejsemikin/Developer/kadr-style-speed/test-results/style-speed/candidate/e2e/qa-speed.spec.ts: Expecting Unicode escape sequence \uXXXX. (315:15)
+
+  313 |   const exportLoadBefore = os.loadavg();
+  314 |   const load0 = exportLoadBefore[0];
+> 315 |   console.log(\`person tools load before export: \${exportLoadBefore.join('/')}\`);
+      |                ^
+  316 |   if (load0 >= 4) throw new Error('The host load reached the quiet limit before the person-tools measurement');
+  317 |   const t0 = Date.now();
+  318 |   await page.getByRole('button', { name: 'Export video' }).click();
+
+   at qa-speed.spec.ts:315
+
+  313 |   const exportLoadBefore = os.loadavg();
+  314 |   const load0 = exportLoadBefore[0];
+> 315 |   console.log(\`person tools load before export: \${exportLoadBefore.join('/')}\`);
+      |               ^
+  316 |   if (load0 >= 4) throw new Error('The host load reached the quiet limit before the person-tools measurement');
+  317 |   const t0 = Date.now();
+  318 |   await page.getByRole('button', { name: 'Export video' }).click();
+
+Error: No tests found.
+Make sure that arguments are regular expressions matching test files.
+You may need to escape symbols like "$" or "*" and quote the arguments.

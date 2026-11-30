@@ -1,0 +1,20 @@
+
+Running 1 test using 1 worker
+
+(node:81473) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/1] [speed-chromium] › e2e/qa-speed.spec.ts:238:1 › a 30 s 1080p clip with Cutout, Hide faces and Auto reframe exports within 1.8× its length, its masks at most 512 px
+[speed-chromium] › e2e/qa-speed.spec.ts:238:1 › a 30 s 1080p clip with Cutout, Hide faces and Auto reframe exports within 1.8× its length, its masks at most 512 px
+
+
+person tools load before export: 2.94140625/5.85205078125/13.90380859375
+
+person tools load after export: 2.666015625/5.40283203125/13.36767578125
+
+
+
+person tools export (speed-chromium): 42.1 s for 30.04 s, 900 frames; mask 14.1 ms × 900, faces 45.7 ms × 900; masks 512 px long; load 2.9 → 2.7
+
+  1 passed (51.8s)
