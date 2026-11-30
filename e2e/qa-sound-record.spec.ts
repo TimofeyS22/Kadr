@@ -1,26 +1,39 @@
 // Sound effects and the voice-over at their edges (QA matrix Q-24, docs/11 §3.1, §3.5): every one of the twelve effects
-// reaches the file at the playhead, as long as it is; a take stopped at once leaves no broken clip.
+// reaches the file at the playhead, as long as it is; a take stopped at once leaves no broken clip or unusable mic.
 import { expect, test, type Page } from '@playwright/test';
 import { SFX } from '../src/engine/sfx';
 import { audits, exportAs, importFiles, note, rmsDb, samples, storedProject, toastErrors, tool } from './qa-platform-kit';
+import { expectTone } from './qa-media-kit';
 import type { Project } from '../src/core/types';
 
 audits();
 
-/** A microphone that hears a steady 330 Hz tone (the test's voice). */
-const fakeMicrophone = (page: Page) => page.addInitScript(() => {
+const RETRY_TONE = 440;
+
+/** Different tones distinguish the short take from the recording immediately after it. */
+const fakeMicrophone = (page: Page) => page.addInitScript((retryTone) => {
+  let openings = 0;
   MediaDevices.prototype.getUserMedia = async function () {
     const ctx = new AudioContext();
     const osc = ctx.createOscillator();
-    osc.frequency.value = 330;
+    osc.frequency.value = ++openings === 1 ? 330 : retryTone;
     const gain = ctx.createGain();
     gain.gain.value = 0.3;
     const dest = ctx.createMediaStreamDestination();
     osc.connect(gain).connect(dest);
     osc.start();
+    await ctx.resume(); // getUserMedia is called inside the trusted recording button gesture.
+    const track = dest.stream.getAudioTracks()[0];
+    const stop = track.stop.bind(track);
+    track.stop = () => {
+      if (track.readyState === 'ended') return;
+      stop();
+      osc.stop();
+      void ctx.close();
+    };
     return dest.stream;
   };
-});
+}, RETRY_TONE);
 
 async function silentVideo(page: Page, copies: number) {
   await page.goto('./');
@@ -64,26 +77,54 @@ test('every sound effect is in the file at the playhead, as long as it is, and n
   expect(fails, rows.join('\n')).toEqual([]);
 });
 
-test('a voice-over stopped at once leaves a whole short clip or none, and says an empty take is empty — not a sound the browser cannot decode (Q-24, SW-D-8)', async ({ page }) => {
+test('a voice-over stopped at once leaves a whole short clip or none, then the next take records audible sound (Q-24, SW-D-8)', async ({ page }, info) => {
   test.setTimeout(240_000);
   await fakeMicrophone(page);
   await silentVideo(page, 1);
   await tool(page, 'Record').click();
-  await page.getByRole('button', { name: 'Start recording' }).click();
-  await page.getByRole('button', { name: 'Stop recording' }).click({ timeout: 10_000 });
+  const start = page.getByRole('button', { name: 'Start recording' });
+  const stop = page.getByRole('button', { name: 'Stop recording' });
+  await start.click();
+  await stop.click({ timeout: 10_000 });
   const audio = page.locator('.tl-row.audio .clip');
-  await page.waitForTimeout(3000); // the take is saved, or not
+  // A successful short take selects the new clip and dismisses the sheet. An empty take enables Record again.
+  await expect(audio.first().or(start.and(page.locator(':enabled'))).first()).toBeVisible();
   const quick = await audio.count();
   expect(quick, 'at most one clip from the quick take').toBeLessThanOrEqual(1);
-  // No sound came in before the stop (Chromium's recorder gives none that soon): it is said, and nothing is added.
-  const said = await toastErrors(page);
-  expect(said.every((m) => m.startsWith('Could not save the recording: The recording is empty')), `messages: ${said.join(' | ')}`).toBe(true);
-  if (!quick) expect(said.length, 'an empty take is said').toBe(1);
-  if (quick) {
-    const p = await storedProject<Project>(page);
-    const c = p.tracks.flatMap((t) => t.clips).find((x) => x.kind === 'audio')!;
-    expect(c.duration, 'a clip of the quick take has a length').toBeGreaterThan(0);
-    expect(p.assets[c.assetId]?.hasAudio, 'and its sound').toBe(true);
+  // A short take without a full frame gives one dismissible error and adds nothing.
+  const empty = 'Could not save the recording: The recording is empty';
+  if (!quick) {
+    const toast = page.locator('.toast.error');
+    await expect(toast).toHaveCount(1);
+    await expect(toast).toContainText(empty);
+    await toast.getByRole('button', { name: 'Close', exact: true }).click();
   }
-  // A take recorded right after an empty one: SW-D-9 (in Chromium it came out empty too) — its own row, not checked here.
+  const said = await toastErrors(page);
+  if (quick) expect(said).toEqual([]);
+  else expect(said.every((m) => m.startsWith(empty)), `messages: ${said.join(' | ')}`).toBe(true);
+  const clips = (p: Project) => p.tracks.flatMap((track) => track.clips).filter((clip) => clip.kind === 'audio');
+  await expect.poll(async () => clips(await storedProject<Project>(page)).length).toBe(quick);
+  const before = await storedProject<Project>(page);
+  for (const clip of clips(before)) {
+    expect(clip.duration, 'a clip of the quick take has a length').toBeGreaterThan(0);
+    expect(before.assets[clip.assetId]?.hasAudio, 'and its sound').toBe(true);
+  }
+
+  if (quick) {
+    await page.getByRole('button', { name: /close tools/i }).click();
+    await tool(page, 'Record').click();
+  }
+  await start.click();
+  await expect(stop).toBeVisible();
+  await page.waitForTimeout(1500); // capture enough real PCM for the export windows
+  await stop.click();
+  await expect(audio).toHaveCount(quick + 1);
+  await expect.poll(async () => clips(await storedProject<Project>(page)).length).toBe(quick + 1);
+  const after = await storedProject<Project>(page);
+  const ids = new Set(clips(before).map((clip) => clip.id));
+  const retry = clips(after).find((clip) => !ids.has(clip.id))!;
+  expect(retry.duration, 'the retry kept enough real audio').toBeGreaterThan(1.25);
+  const file = await exportAs(page, info, 'Audio', { loudness: false });
+  const windows = expectTone(file, 'retry voice-over export', RETRY_TONE, [retry.start + 0.2, retry.start + 0.7]);
+  note(info, 'voice-retry.txt', JSON.stringify({ quick, said, windows }, null, 2));
 });
