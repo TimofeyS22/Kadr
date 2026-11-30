@@ -4,7 +4,7 @@
 // forward, back, at both ends; scrubbing and playing add no undo step; playback stops at the end, Play there starts
 // from the beginning, a double tap on Play leaves it as it was, and an empty project has nothing to play.
 import { expect, type Page } from '@playwright/test';
-import { closeTools, counterAt, errorToasts, exportAs, importFiles, newProject, previewShot, time, watch, test } from './qa-media-kit';
+import { closeTools, counterAt, errorToasts, exportAs, importFiles, newProject, previewShot, previewShotWithPlayhead, time, watch, test } from './qa-media-kit';
 
 let privateCheck: () => void;
 test.beforeEach(async ({ page }) => { privateCheck = await watch(page); });
@@ -13,7 +13,8 @@ test.afterEach(async ({ page }) => {
   expect(await errorToasts(page), 'error toasts').toEqual([]);
 });
 
-const seconds = async (page: Page) => { const [m, s] = (await time(page))!.split(':'); return Number(m) * 60 + Number(s); };
+const asSeconds = (label: string) => { const [m, s] = label.split(':'); return Number(m) * 60 + Number(s); };
+const seconds = async (page: Page) => asSeconds((await time(page))!);
 const scroll = (page: Page, px: number) => page.locator('.tl-scroll').evaluate((el, x) => { el.scrollLeft = x; }, px);
 const play = (page: Page) => page.getByRole('button', { name: 'Play', exact: true });
 const pause = (page: Page) => page.getByRole('button', { name: 'Pause', exact: true });
@@ -132,8 +133,10 @@ test('a swipe along the timeline scrubs: the playhead and the picture follow, th
     }
   }
   await expect.poll(() => seconds(page), { message: 'the playhead followed the finger' }).toBeGreaterThan(1.5);
-  const at = await seconds(page);
-  const shown = counterAt(await previewShot(page, info, 'swiped'));
+  const { file, label } = await previewShotWithPlayhead(page, info, 'swiped');
+  expect(label, 'the settled playhead time').toMatch(/^\d+:\d{2}\.\d$/);
+  const at = asSeconds(label!);
+  const shown = counterAt(file);
   console.log(`swipe (${info.project.name}): playhead ${at} s, frame ${shown}`);
   expect(Math.abs(shown - at * 30), 'the picture is the frame of the playhead').toBeLessThan(4);
   expect(await page.evaluate(() => [window.scrollX, window.scrollY, document.scrollingElement?.scrollLeft ?? 0, visualViewport?.offsetLeft ?? 0]), 'the page itself did not move').toEqual([0, 0, 0, 0]);

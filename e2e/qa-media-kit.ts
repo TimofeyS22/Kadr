@@ -193,23 +193,48 @@ export function counterAt(file: string, n?: number): number {
 
 /** The preview canvas as a PNG once it holds still (a scrub shows a nearby keyframe first, then the exact frame). */
 export async function previewShot(page: Page, info: TestInfo, name: string): Promise<string> {
+  return (await capturePreview(page, info, name, false)).file;
+}
+
+/** The settled preview and playhead sampled together while a swipe can still be coasting. */
+export async function previewShotWithPlayhead(page: Page, info: TestInfo, name: string) {
+  return capturePreview(page, info, name, true);
+}
+
+async function capturePreview(page: Page, info: TestInfo, name: string, trackPlayhead: boolean) {
   const canvas = page.locator('.preview-canvas');
-  const shoot = () => canvas.screenshot({ style: '.toast { visibility: hidden !important; }' });
+  const playhead = () => page.locator('.tl-scroll').evaluate((el) => ({
+    position: el.scrollLeft,
+    label: document.querySelector('.time b')?.textContent,
+  }));
+  const samePlayhead = (a: Awaited<ReturnType<typeof playhead>> | undefined, b: typeof a) =>
+    a?.position === b?.position && a?.label === b?.label;
+  const shoot = async () => {
+    const before = trackPlayhead ? await playhead() : undefined;
+    const pixels = await canvas.screenshot({ style: '.toast { visibility: hidden !important; }' });
+    const after = trackPlayhead ? await playhead() : undefined;
+    return { pixels, playhead: after, held: samePlayhead(before, after) };
+  };
   let still = await shoot();
+  let settled = false;
   for (let k = 1; k <= 20; k++) {
     await page.waitForTimeout(500);
     const next = await shoot();
-    if (next.equals(still)) break;
+    if (next.held && still.held && samePlayhead(next.playhead, still.playhead) && next.pixels.equals(still.pixels)) {
+      settled = true;
+      break;
+    }
     still = next;
   }
+  if (trackPlayhead) expect(settled, 'the playhead and preview settled together').toBe(true);
   const whole = info.outputPath(`${name}-element.png`);
-  fs.writeFileSync(whole, still);
+  fs.writeFileSync(whole, still.pixels);
   // Only the canvas itself: the element screenshot spans whole CSS pixels around its fractional edges.
   const b = await canvas.evaluate((c) => { const r = c.getBoundingClientRect(); return [r.x - Math.floor(r.x), r.y - Math.floor(r.y), r.width, r.height].map((v) => v * devicePixelRatio); });
   const [x, y, w, h] = b.map(Math.round);
   const shot = info.outputPath(`${name}.png`);
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', whole, '-vf', `crop=w='min(${w},iw-${x})':h='min(${h},ih-${y})':x=${x}:y=${y}`, shot]);
-  return shot;
+  return { file: shot, label: still.playhead?.label };
 }
 
 /** The project as saved now (IndexedDB), parsed. */
