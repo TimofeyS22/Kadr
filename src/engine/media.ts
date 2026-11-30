@@ -677,6 +677,7 @@ export class MediaPool {
 // ---- Timeline visuals (cached per asset for the session) ----
 
 export interface Thumb { t: number; bmp: ImageBitmap }
+class ThumbWorkerFailure extends Error {}
 const thumbCache = new Map<string, Promise<Thumb[]>>();
 /** One clip's thumbnails get this long (a decoder that hangs in the worker must not hold them forever, docs/12 G2). */
 const THUMBS_MS = 60_000;
@@ -686,7 +687,7 @@ let thumbGeneration = 0;
 export function forgetThumbs(): void {
   thumbGeneration++;
   if (thumbWorker) stopThumbWorker(thumbWorker, new Error('The thumbnail project was closed'));
-  for (const p of thumbCache.values()) void p.then((list) => { for (const x of list) x.bmp.close(); }, () => undefined);
+  for (const p of thumbCache.values()) void p.then(closeThumbs, () => undefined);
   thumbCache.clear();
 }
 
@@ -694,13 +695,17 @@ let thumbWorker: Worker | null | undefined;
 let nextJob = 0;
 const waiting = new Map<number, { out: Thumb[]; media: ChunkedMedia; failed?: unknown; resolve: (t: Thumb[]) => void; reject: (e: unknown) => void }>();
 
+function closeThumbs(list: Thumb[]): void {
+  for (const thumb of list) thumb.bmp.close();
+}
+
 function stopThumbWorker(wk: Worker, error: Error): void {
   wk.onmessage = null;
   wk.onerror = null;
   wk.terminate();
   thumbWorker = undefined;
   for (const job of waiting.values()) {
-    for (const thumb of job.out) thumb.bmp.close();
+    closeThumbs(job.out);
     job.reject(error);
   }
   waiting.clear();
@@ -725,18 +730,35 @@ function worker(): Worker | null {
         return;
       }
       if (!w) return;
-      if ('bmp' in r) w.out.push({ t: r.t, bmp: r.bmp });
-      else { waiting.delete(r.id); if (r.error) w.reject(w.failed ?? new Error(r.error)); else w.resolve(w.out); }
+      if ('bmp' in r) { w.out.push({ t: r.t, bmp: r.bmp }); return; }
+      waiting.delete(r.id);
+      if (r.error) {
+        closeThumbs(w.out);
+        w.reject(w.failed ?? new Error(r.error));
+      } else w.resolve(w.out);
     };
     wk.onerror = () => {
       if (thumbWorker !== wk) return;
-      stopThumbWorker(wk, new Error('thumbnail worker failed'));
+      stopThumbWorker(wk, new ThumbWorkerFailure('thumbnail worker failed'));
       thumbWorker = null;
     };
   } catch {
     thumbWorker = null;
   }
   return thumbWorker;
+}
+
+async function renderThumbsHere(job: ThumbJob, generation: number): Promise<Thumb[]> {
+  const { renderThumbs } = await import('./thumbs.worker');
+  if (generation !== thumbGeneration) return [];
+  const frames: Thumb[] = [];
+  try {
+    await renderThumbs(job, (t, bmp) => frames.push({ t, bmp }), document.createElement('canvas'));
+    return frames;
+  } catch (error) {
+    closeThumbs(frames);
+    throw error;
+  }
 }
 
 /**
@@ -783,9 +805,13 @@ export function thumbnails(assetId: string, duration: number, height = 96): Prom
           const error = new Error('thumbnails took too long');
           if (thumbWorker === w) stopThumbWorker(w, error);
           throw error;
+        }).catch((error: unknown) => {
+          if (!(error instanceof ThumbWorkerFailure)) throw error;
+          // Retry the current strip once. A project that closed has already released its media.
+          return generation === thumbGeneration ? renderThumbsHere(job, generation) : [];
         })
-        : await (async () => { const { renderThumbs } = await import('./thumbs.worker'); const list: Thumb[] = []; await renderThumbs(job, (t, bmp) => list.push({ t, bmp }), document.createElement('canvas')); return list; })();
-      mark(`thumbs:${assetId}`);
+        : await renderThumbsHere(job, generation);
+      if (generation === thumbGeneration) mark(`thumbs:${assetId}`);
       return out;
     });
     p.catch(() => { if (thumbCache.get(assetId) === p) thumbCache.delete(assetId); });
