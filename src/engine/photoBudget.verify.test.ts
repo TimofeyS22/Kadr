@@ -16,7 +16,7 @@ const jpeg = vi.hoisted(() => {
     window: globalThis,
     OffscreenCanvas: class { getContext() { return null; } },
   });
-  return { encode, lost };
+  return { encode, lost, textDispose: vi.fn() };
 });
 
 const trims: Set<string>[] = [];
@@ -42,7 +42,11 @@ vi.mock('./compositor', () => ({
   },
 }));
 vi.mock('./render', () => ({ resolveDrawables: async () => new Map() }));
-vi.mock('./text', () => ({ TextRasterizer: class { clear() { /* empty */ } } }));
+vi.mock('./text', () => ({
+  TextRasterizer: class {
+    dispose() { jpeg.textDispose(this); }
+  },
+}));
 vi.mock('./faces', () => ({ warmFaces: vi.fn() }));
 vi.mock('./segment', () => ({ warmSegmenter: vi.fn() }));
 vi.mock('./audio', () => ({
@@ -73,8 +77,10 @@ function slideshow(): Project {
 describe('photos are trimmed to the budget on every frame drawn (audit V-190)', () => {
   it('the export: each frame lets go of the photos not on screen', async () => {
     trims.length = 0;
+    jpeg.textDispose.mockClear();
     await exportFrame(slideshow(), 1, 1080);
     expect(trims.map((k) => [...k]), 'asked once for the frame, keeping the photo on screen').toEqual([['first']]);
+    expect(jpeg.textDispose).toHaveBeenCalledTimes(1);
   });
 
   it('the preview: each frame lets go of the photos not on screen', async () => {
@@ -90,6 +96,7 @@ describe('photos are trimmed to the budget on every frame drawn (audit V-190)', 
 
 it('retries the photo if the canvas is lost before asynchronous JPEG encoding completes', async () => {
   vi.useFakeTimers();
+  jpeg.textDispose.mockClear();
   jpeg.encode.mockClear().mockImplementationOnce(function (this: object, cb) {
     void Promise.resolve().then(() => {
       jpeg.lost.add(this);
@@ -101,6 +108,8 @@ it('retries the photo if the canvas is lost before asynchronous JPEG encoding co
     await vi.runAllTimersAsync();
     expect(await (await exporting).blob.text()).toBe('jpeg');
     expect(jpeg.encode).toHaveBeenCalledTimes(2);
+    expect(jpeg.textDispose).toHaveBeenCalledTimes(2);
+    expect(new Set(jpeg.textDispose.mock.calls.map(([owner]) => owner)).size).toBe(2);
   } finally {
     vi.useRealTimers();
   }
