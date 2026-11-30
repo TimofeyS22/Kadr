@@ -1,0 +1,165 @@
+{
+  "openings": [
+    {
+      "paints": 249,
+      "audio": "closed",
+      "audioTime": 10.109333333333334,
+      "tracks": [
+        {
+          "kind": "video",
+          "readyState": "ended",
+          "muted": false
+        },
+        {
+          "kind": "audio",
+          "readyState": "ended",
+          "muted": false
+        }
+      ]
+    },
+    {
+      "paints": 146,
+      "audio": "running",
+      "audioTime": 5.226666666666667,
+      "tracks": [
+        {
+          "kind": "video",
+          "readyState": "live",
+          "muted": false
+        },
+        {
+          "kind": "audio",
+          "readyState": "live",
+          "muted": false
+        }
+      ]
+    }
+  ],
+  "recorders": [
+    {
+      "opening": 0,
+      "mime": "video/mp4; codecs=avc1.42000a,mp4a.40.2",
+      "tracks": [
+        {
+          "kind": "video",
+          "readyState": "live",
+          "muted": false,
+          "fromCamera": false
+        },
+        {
+          "kind": "audio",
+          "readyState": "live",
+          "muted": false,
+          "fromCamera": true
+        }
+      ],
+      "events": [
+        {
+          "event": "input",
+          "ms": 0,
+          "paints": 225,
+          "previewFrames": 222,
+          "audio": "running",
+          "audioTime": 8.416
+        },
+        {
+          "event": "start",
+          "ms": 779,
+          "paints": 225,
+          "previewFrames": 222,
+          "audio": "running",
+          "audioTime": 9.194666666666667
+        },
+        {
+          "event": "stop called",
+          "ms": 1616,
+          "paints": 247,
+          "previewFrames": 244,
+          "audio": "running",
+          "audioTime": 10.032
+        },
+        {
+          "event": "dataavailable",
+          "ms": 1632,
+          "bytes": 17044,
+          "paints": 247,
+          "previewFrames": 244,
+          "audio": "running",
+          "audioTime": 10.048
+        },
+        {
+          "event": "stop",
+          "ms": 1633,
+          "paints": 247,
+          "previewFrames": 244,
+          "audio": "running",
+          "audioTime": 10.048
+        }
+      ]
+    },
+    {
+      "opening": 1,
+      "mime": "video/mp4; codecs=avc1.42000a,mp4a.40.2",
+      "tracks": [
+        {
+          "kind": "video",
+          "readyState": "live",
+          "muted": false,
+          "fromCamera": false
+        },
+        {
+          "kind": "audio",
+          "readyState": "live",
+          "muted": false,
+          "fromCamera": true
+        }
+      ],
+      "events": [
+        {
+          "event": "input",
+          "ms": 0,
+          "paints": 87,
+          "previewFrames": 81,
+          "audio": "running",
+          "audioTime": 3.08
+        },
+        {
+          "event": "start",
+          "ms": 10,
+          "paints": 88,
+          "previewFrames": 81,
+          "audio": "running",
+          "audioTime": 3.0906666666666665
+        },
+        {
+          "event": "stop called",
+          "ms": 2042,
+          "paints": 143,
+          "previewFrames": 137,
+          "audio": "running",
+          "audioTime": 5.1226666666666665
+        },
+        {
+          "event": "dataavailable",
+          "ms": 2044,
+          "bytes": 0,
+          "paints": 143,
+          "previewFrames": 137,
+          "audio": "running",
+          "audioTime": 5.125333333333334
+        },
+        {
+          "event": "stop",
+          "ms": 2044,
+          "paints": 143,
+          "previewFrames": 137,
+          "audio": "running",
+          "audioTime": 5.125333333333334
+        }
+      ]
+    }
+  ],
+  "alerts": [
+    "The recording came out empty: the browser gave no video. Record again."
+  ]
+}
