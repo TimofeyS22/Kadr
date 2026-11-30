@@ -106,9 +106,8 @@ audits();
 test.use({ bypassCSP: true, serviceWorkers: 'block' });
 
 for (const [processing, label] of [['Enhance voice', 'enhanced voice'], ['Reduce background noise', 'noise reduction']] as const) {
-  test(`${label} under a «Deep» voice: the preview plays the processed sound the file has, at its time and level (Q-22, Q-23)`, async ({ page, browserName }, info) => {
+  test(`${label} under a «Deep» voice: the preview plays the processed sound the file has, at its time and level (Q-22, Q-23)`, async ({ page }, info) => {
     test.setTimeout(600_000);
-    test.skip(browserName === 'chromium', 'realtime sound in headless Chromium measures the machine, not the mix (as «WYSIWYG for sound»)');
     await tapPreviewSound(page);
     await newProject(page);
     await importFiles(page, 'Audio', ['noisy_en.m4a']); // 7.9 s of speech in noise; on an empty project it keeps its length
