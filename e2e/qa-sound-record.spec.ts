@@ -173,6 +173,12 @@ mediaTest('Q-24: microphone denial can be retried, and the voice and effect surv
   try {
     await silentVideo(page, 1, network.url);
 
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.reload();
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+    network.off();
+    if (browserName === 'chromium') await context.setOffline(true);
+
     const audio = page.locator('.tl-row.audio .clip');
     await tool(page, 'Sounds').click();
     await page.getByRole('button', { name: 'Add Whoosh at the playhead' }).click();
@@ -224,11 +230,6 @@ mediaTest('Q-24: microphone denial can be retried, and the voice and effect surv
     await page.getByRole('button', { name: /^Save a backup of/ }).click();
     const archive = info.outputPath('sound-and-voice.kadr');
     await (await download).saveAs(archive);
-    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-    await page.reload();
-    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-    network.off();
-    if (browserName === 'chromium') await context.setOffline(true);
     await page.reload();
     const picker = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'Restore backup' }).click();
