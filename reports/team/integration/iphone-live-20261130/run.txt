@@ -1,0 +1,10 @@
+ok   cold start to the home screen: 4190 ms ({"version":"v1.9.15"})
+env {"quotaGb":41.2,"swControlled":false,"gpu":"Apple GPU","secure":true,"cores":4,"screen":[393,852,3],"opfs":true,"hevc":true,"webgpu":true,"videoEncoder":"function","videoDecoder":"function","ua":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5.2 Mobile/15E148 Safari/604.1","sw":true,"h264High":true,"persisted":false,"maxTexture":16384}
+ok   sample project opens: 4316 ms ({"clips":2})
+ok   plays: 3123 ms ({"uiFps":60})
+ok   split and undo: 1029 ms
+ok   filter tiles, before and after, all pieces: 4220 ms ({"firstTileMs":95,"none":87,"noir":20})
+ok   export 1080p: 3399 ms ({"ready":"Ready: 3.3 MB","exportMs":2255})
+ok   the file is whole: 1808 ms ({"video":"h264","audio":"aac","width":1080,"height":1920,"frames":223,"duration":7.444021,"mb":3.3,"lumaMin":22,"lumaMax":81,"blackFrames":0,"realtimeX":3.3})
+ok   close and open: the project is the same: 2254 ms ({"clips":2})
+L5: passed /tmp/kadr-l5-live-20261130

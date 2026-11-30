@@ -98,3 +98,9 @@ Run46389065344 на33ea135 успешно завершён:1123passed/0failed/53
 Пользователь подключил телефон: devicectl подтверждает iPhone15 availablepaired, обычный WebKitinspector видит iOS26.5.2, покаabout:blank. ios_webkit_debug_proxy слушает9221/9222 (без SafariWebDriver/mockcamera). Пользователю отправлен шаг открытия обычного Safari/liveCamera. Опубликованный live ранееv1.9.15; проверку live нельзя приписывать новомуcandidate.
 
 Актуальный счёт реестра344records/158unclosed:92причинаубрана,6проверенаL5,48open/reproduced,10needsdata,2limitations. Не трактовать158 как158действующихбагов; Z1states86, acceptedV223 отдельно.
+
+## iPhone без пользовательской записи
+
+Автоматический реальный iPhone15/iOS26.5.2 на опубликованнойv1.9.15:8/8шагов прошли (пример,play60FPS,splitundo,filters,1080pexport,reopen). Export H264/AAC1080x1920,223frames/7.444s,0blackframes,3.3x realtime. PCM mean-26.7dB/max-12.1dB подтверждает ненулевой звук готовогообразца. Реальный микрофон/камера/Photos/share НЕ проверялись: automation использует sample и чтениеготовогоBlob. Это не доказательство текущегоcandidateL5. Logs reports/team/integration/iphone-live-20261130. HTTP live200, /next/404. Нужен изолированный доверенныйHTTPSстенд точногокандидата; публикации/сертификаты не менялись.
+
+Read-only release audit: к закрытойбете близко послеcandidateL5 и storage/update checks. Массовыйрелиз пока блокируют домен/доставкаизРФ, слабыеiOS/Androidстенды, телеметрия(кодготов,ключ/живойтрафикнет), novice trials и14days stability. FormalZ1=86состоянийреестра не означает86активныхcodebugs.
