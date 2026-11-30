@@ -67,3 +67,7 @@ Tabs-delete: pending import save мог обнаружить удаление р
 - Camera early-stop кандидат8602d18 пока НЕ интегрирован. Cloud46361622811:17passed/1failed — WebKit control предполагал ненулевой последний native chunk, но он был пустым; проверка ожидания финальных событий прошла. Old primary4red и queued2red подтверждены. Нужен детерминированный контроль удержания уже полученного ненулевого native chunk, затем тот же old/new прогон; source-review accepted, итоговая проверка не завершена. Черновик отчёта в kadr-camera-frame-ci/reports/team/camera-native-stop.md.
 - Новый полный CI общего кандидата не запускался; последний полный1109/6/53 остаётся красным. Последний runtimecheck доGPU818unit/2skip; послеGPU targeted10unit/typecheck/lint прошли. Итоговый общий unit/gate ещё требуется.
 - После прерывания живых агентов нет; фоновой автономной работы агентов не заявляем. Телефон не трогать: пользователь отложил L5. Публикации не было.
+
+## Работа возобновлена
+
+30 ноября: camera_resume (sol6.2) завершает детерминированный контроль native-stop на кандидате8602d18; backup_resume (sol6.2) исследует pageerror резервного копирования WebKit. После перезагрузки host нагрузка3.55, свободно18GiB. Общий npm run check текущей интеграции5ca5177 прошёл: TypeScript,824passed/2skipped,123unitfiles; лог reports/team/integration/resume-check-20261130.txt. iPhone отложен, публикация не выполняется.

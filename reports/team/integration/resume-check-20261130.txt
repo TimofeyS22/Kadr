@@ -1,0 +1,21 @@
+
+> kadr@1.9.16 check
+> tsc -b && vitest run
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - JSON import "../public/music/music.json" without import attributes (seo/legal.ts:5:19). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.2 /Users/timofejsemikin/Developer/kadr-intake
+
+(node:3278) MaxListenersExceededWarning: Possible EventTarget memory leak detected. 11 pagehide listeners added to EventTarget. MaxListeners is 10. Use events.setMaxListeners() to increase limit
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+ Test Files  123 passed (123)
+      Tests  824 passed | 2 skipped (826)
+   Start at  10:21:16
+   Duration  4.72s (tests 87%, import 9%, transform 2%, worker 2%)
+
+    Isolate  123 workers spawned · ~72ms startup each (spawn + environment, per file)
+             at least ~1.20s faster with isolate: false — reuses workers across files instead of one per file
+
