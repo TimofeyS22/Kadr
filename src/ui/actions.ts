@@ -708,18 +708,27 @@ export function toggleFlip(axis: 'x' | 'y'): void {
 async function clipHasPerson(c: VideoClip | ImageClip, download: (g: Got) => void, signal: AbortSignal): Promise<boolean> {
   const { hasPerson, warmSegmenter } = await import('../engine/segment');
   await orCancel(warmSegmenter(download), signal);
+  const frameHasPerson = async (blob: Blob): Promise<boolean> => {
+    signal.throwIfAborted();
+    const bmp = await createImageBitmap(blob);
+    try {
+      signal.throwIfAborted();
+      const found = await hasPerson(bmp);
+      signal.throwIfAborted();
+      return found;
+    } finally {
+      bmp.close(); // a full-size sample's pixels are not left to the collector
+    }
+  };
   if (c.kind === 'image') {
     const blob = await getBlob(c.assetId);
-    if (!blob) return false;
-    const bmp = await createImageBitmap(blob);
-    try { return await hasPerson(bmp); } finally { bmp.close(); } // a 48 MP photo's pixels are not left to the collector
+    signal.throwIfAborted();
+    return blob ? frameHasPerson(blob) : false;
   }
   const span = c.duration * c.speed;
   for (const at of [0.1, 0.5, 0.9]) {
-    const bmp = await createImageBitmap(await captureFrame(c.assetId, c.in + span * at));
-    const yes = await hasPerson(bmp);
-    bmp.close();
-    if (yes) return true;
+    signal.throwIfAborted();
+    if (await frameHasPerson(await captureFrame(c.assetId, c.in + span * at))) return true;
   }
   return false;
 }
