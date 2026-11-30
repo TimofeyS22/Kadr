@@ -3,6 +3,10 @@
 // the network hangs mid-download, the recorder never says it stopped — and checks for a plain answer in time.
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { expectTone } from './qa-media-kit';
+import { exportAs } from './qa-platform-kit';
 
 const fx = (n: string) => path.join(import.meta.dirname, '..', 'fixtures', n);
 const tool = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -132,27 +136,80 @@ test('a music download that hangs: the reel is still made, says why the music is
   await expect.poll(() => page.evaluate(() => (window as unknown as { __locks: { held: number } }).__locks.held)).toBe(0);
 });
 
-test('a recorder that never says it stopped: the voice-over is still added', async ({ page }) => {
+test('a recorder that never says it stopped: the voice-over is still added', async ({ page }, info) => {
   test.setTimeout(120_000);
+  type RecorderProbe = {
+    chunks: Blob[]; stops: number; pauseCalls: number; mic: AudioContext | null;
+    release?: { stops: number; size: number };
+  };
   await page.addInitScript(() => {
+    const probe: RecorderProbe = { chunks: [], stops: 0, pauseCalls: 0, mic: null };
+    Object.assign(window, { missingStopProbe: probe });
     MediaDevices.prototype.getUserMedia = async function () {
-      const ctx = new AudioContext();
+      const ctx = probe.mic = new AudioContext();
       const osc = ctx.createOscillator();
+      osc.frequency.value = 440;
       const dest = ctx.createMediaStreamDestination();
       osc.connect(dest);
       osc.start();
+      await ctx.resume();
+      const trackId = dest.stream.getAudioTracks()[0].id;
+      const stop = MediaStreamTrack.prototype.stop;
+      MediaStreamTrack.prototype.stop = function (this: MediaStreamTrack) {
+        if (this.id === trackId) probe.release ??= { stops: probe.stops, size: probe.chunks.length };
+        stop.call(this);
+      };
       return dest.stream;
     };
+    const start = MediaRecorder.prototype.start;
+    MediaRecorder.prototype.start = function (this: MediaRecorder, timeslice?: number) {
+      this.addEventListener('dataavailable', (event) => {
+        if (event.data.size) probe.chunks.push(event.data);
+      });
+      this.addEventListener('stop', () => { probe.stops++; });
+      start.call(this, timeslice);
+    };
     // Stops handing over data and never fires "stop", as a stuck WebKit recorder does.
-    MediaRecorder.prototype.stop = function (this: MediaRecorder) { this.pause(); };
+    MediaRecorder.prototype.stop = function (this: MediaRecorder) { probe.pauseCalls++; this.pause(); };
   });
+  const probe = () => page.evaluate(() => {
+    const { chunks, stops, pauseCalls, mic, release } = (window as unknown as { missingStopProbe: RecorderProbe }).missingStopProbe;
+    return { chunks: chunks.map((chunk) => chunk.size), stops, pauseCalls, micTime: mic?.currentTime ?? 0, release };
+  });
+  const bytes = (count: number) => page.evaluate(async (count) => {
+    const { chunks } = (window as unknown as { missingStopProbe: RecorderProbe }).missingStopProbe;
+    return Array.from(new Uint8Array(await new Blob(chunks.slice(0, count)).arrayBuffer()));
+  }, count).then((values) => Buffer.from(values));
   await projectWith(page, 'photo.png');
   await tool(page, 'Record').click();
-  await page.getByRole('button', { name: 'Start recording' }).click();
-  await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible({ timeout: 10_000 });
-  await page.waitForTimeout(1500);
-  await page.getByRole('button', { name: 'Stop recording' }).click();
-  await expect(page.locator('.tl-row.audio .clip')).toHaveCount(1, { timeout: 20_000 });
+  try {
+    await page.getByRole('button', { name: 'Start recording' }).click();
+    await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible({ timeout: 10_000 });
+    let checked = 0;
+    await expect.poll(async () => {
+      const count = (await probe()).chunks.length;
+      if (count === checked) return false;
+      checked = count;
+      // The first MP4 chunk can contain metadata only. Require samples from the actual native recorder.
+      const pcm = spawnSync('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-map', '0:a:0', '-t', '0.6', '-ac', '1', '-ar', '8000', '-f', 'f32le', '-'],
+        { input: await bytes(count), timeout: 2000 });
+      return pcm.status === 0 && pcm.stdout.length >= 8000 * 0.55 * 4;
+    }, { timeout: 10_000, message: 'the native recorder hands over audio samples before its stop response is withheld' }).toBe(true);
+    await page.getByRole('button', { name: 'Stop recording' }).click();
+    await expect(page.locator('.tl-row.audio .clip')).toHaveCount(1, { timeout: 20_000 });
+    const state = await probe();
+    expect(state).toMatchObject({ pauseCalls: 1, release: { stops: 0 } });
+    const raw = info.outputPath('native-voice-recording.m4a');
+    writeFileSync(raw, await bytes(state.release!.size));
+    const native = expectTone(raw, 'native chunks available at fallback release', 440, [0.05]);
+    const published = expectTone(await exportAs(page, info, 'Audio', { loudness: false }), 'published voice-over', 440, [0.05]);
+    console.log(JSON.stringify({ ...state, native, published }));
+  } finally {
+    await page.evaluate(async () => {
+      const { mic } = (window as unknown as { missingStopProbe: RecorderProbe }).missingStopProbe;
+      await mic?.close();
+    });
+  }
 });
 
 // ---------- v1.6: a video decoder the system takes back ("Decoder failure", the owner's error) ----------
