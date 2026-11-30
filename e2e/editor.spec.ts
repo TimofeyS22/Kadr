@@ -72,7 +72,14 @@ test.afterEach(async ({ page }, info) => {
 async function newProject(page: Page) {
   await page.goto('./');
   await page.getByRole('button', { name: 'New project' }).click();
-  await page.locator('.aspect-card', { hasText: '9:16' }).click();
+  const format = page.getByRole('dialog', { name: 'Frame format', exact: true });
+  await expect(format).toBeVisible();
+  // A card can appear stable before the sheet has finished moving into place.
+  await format.evaluate(async (sheet) => {
+    const finite = sheet.getAnimations().filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime));
+    await Promise.all(finite.map((animation) => animation.finished));
+  });
+  await format.locator('.aspect-card', { hasText: '9:16' }).click();
   await expect(page.locator('.preview-canvas')).toBeVisible();
 }
 
