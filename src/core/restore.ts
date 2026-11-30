@@ -4,7 +4,8 @@
 import { ASPECTS } from './defaults';
 import { MAX_LUT_SIZE, fromBase64 } from './lut';
 import { migrateProject } from './migrate';
-import { ADJUST_KEYS, CAPTION_EMPHASES, CAPTION_MOTIONS, EFFECT_IDS, TEXT_ANIM_TYPES, TEXT_LOOP_TYPES, TRANSITION_TYPES, type AspectId, type Look, type Project } from './types';
+import { VOICE_IDS } from './voicefx';
+import { ADJUST_KEYS, CAPTION_EMPHASES, CAPTION_MOTIONS, EFFECT_IDS, TEXT_ANIM_TYPES, TEXT_LOOP_TYPES, TRANSITION_TYPES, type AspectId, type Look, type Project, type ProjectSettings, type Sound, type TextStyle } from './types';
 
 const CLIP_KINDS = ['video', 'image', 'audio', 'text', 'caption'];
 const TRACK_KINDS = ['main', 'overlay', 'audio'];
@@ -16,7 +17,6 @@ type Loose = Record<string, unknown>;
 const isObj = (x: unknown): x is Loose => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const isAnim = (x: unknown) => isObj(x) && isNum(x.v);
-const isStyle = (x: unknown) => isObj(x) && typeof x.font === 'string' && isNum(x.size) && x.size > 0 && typeof x.color === 'string';
 const isStr = (x: unknown): x is string => typeof x === 'string';
 const isBool = (x: unknown): x is boolean => typeof x === 'boolean';
 const among = (list: readonly string[]) => (x: unknown) => typeof x === 'string' && list.includes(x);
@@ -50,36 +50,73 @@ function fixAnim(a: unknown): boolean {
   return true;
 }
 
-/** The text style the canvas draws with (TextStyle in types.ts). */
-function fixStyle(st: Loose): void {
-  if (![400, 700, 900].includes(st.weight as number)) st.weight = 700;
-  if (!isBool(st.italic)) st.italic = false;
-  if (!among(['left', 'center', 'right'])(st.align)) st.align = 'center';
-  if (st.stroke !== null && !colorWidth(st.stroke)) st.stroke = null;
-  if (st.background !== null && !(isObj(st.background) && isStr(st.background.color) && isNum(st.background.opacity))) st.background = null;
-  if (isObj(st.background)) { optional(st.background, 'padding', isNum); optional(st.background, 'radius', isNum); optional(st.background, 'lines', isBool); }
-  if (!isBool(st.shadow)) st.shadow = false;
-  optional(st, 'uppercase', isBool);
-  optional(st, 'shadowColor', isStr);
-  optional(st, 'gradient', isStr);
-  optional(st, 'letterSpacing', isNum);
-  optional(st, 'lineHeight', (x) => isNum(x) && x > 0);
-  optional(st, 'outline2', colorWidth);
-  optional(st, 'copies', Array.isArray);
-  if (Array.isArray(st.copies)) for (const c of keepWhole<Loose>(st, 'copies', (c) => isObj(c) && isStr(c.color) && isNum(c.x) && isNum(c.y))) optional(c, 'depth', isBool);
-  // How each paragraph is set (docs/18): a look gives only what differs, so each part is optional on its own.
-  optional(st, 'lines', Array.isArray);
-  if (Array.isArray(st.lines)) {
-    for (const l of keepWhole<Loose>(st, 'lines', isObj)) {
-      for (const f of ['font', 'color']) optional(l, f, isStr);
-      optional(l, 'weight', (w) => [400, 700, 900].includes(w as number));
-      for (const f of ['italic', 'uppercase']) optional(l, f, isBool);
-      optional(l, 'scale', (x) => isNum(x) && x > 0);
-      for (const f of ['letterSpacing', 'gap', 'dx']) optional(l, f, isNum);
-      optional(l, 'align', among(['left', 'center', 'right']));
+const BASE_TEXT_STYLE = {
+  font: (st) => isStr(st.font),
+  size: (st) => isNum(st.size) && st.size > 0,
+  color: (st) => isStr(st.color),
+} satisfies Record<keyof Pick<TextStyle, 'font' | 'size' | 'color'>, (st: Loose) => boolean>;
+const baseStyleChecks = Object.values(BASE_TEXT_STYLE);
+const isStyle = (x: unknown) => isObj(x) && baseStyleChecks.every((check) => check(x));
+
+const REPAIR_TEXT_STYLE: Record<Exclude<keyof TextStyle, keyof typeof BASE_TEXT_STYLE>, (st: Loose) => void> = {
+  weight(st) { if (![400, 700, 900].includes(st.weight as number)) st.weight = 700; },
+  italic(st) { if (!isBool(st.italic)) st.italic = false; },
+  align(st) { if (!among(['left', 'center', 'right'])(st.align)) st.align = 'center'; },
+  stroke(st) { if (st.stroke !== null && !colorWidth(st.stroke)) st.stroke = null; },
+  background(st) {
+    const bg = st.background;
+    if (isObj(bg) && isStr(bg.color) && isNum(bg.opacity)) {
+      optional(bg, 'padding', isNum);
+      optional(bg, 'radius', isNum);
+      optional(bg, 'lines', isBool);
+    } else st.background = null;
+  },
+  shadow(st) { if (!isBool(st.shadow)) st.shadow = false; },
+  uppercase: (st) => optional(st, 'uppercase', isBool),
+  shadowColor: (st) => optional(st, 'shadowColor', isStr),
+  gradient: (st) => optional(st, 'gradient', isStr),
+  letterSpacing: (st) => optional(st, 'letterSpacing', isNum),
+  lineHeight: (st) => optional(st, 'lineHeight', (x) => isNum(x) && x > 0),
+  outline2: (st) => optional(st, 'outline2', colorWidth),
+  copies(st) {
+    optional(st, 'copies', Array.isArray);
+    if (Array.isArray(st.copies)) for (const c of keepWhole<Loose>(st, 'copies', (c) => isObj(c) && isStr(c.color) && isNum(c.x) && isNum(c.y))) optional(c, 'depth', isBool);
+  },
+  // A paragraph look gives only what differs from the base style (docs/18).
+  lines(st) {
+    optional(st, 'lines', Array.isArray);
+    if (Array.isArray(st.lines)) {
+      for (const l of keepWhole<Loose>(st, 'lines', isObj)) {
+        for (const f of ['font', 'color']) optional(l, f, isStr);
+        optional(l, 'weight', (w) => [400, 700, 900].includes(w as number));
+        for (const f of ['italic', 'uppercase']) optional(l, f, isBool);
+        optional(l, 'scale', (x) => isNum(x) && x > 0);
+        for (const f of ['letterSpacing', 'gap', 'dx']) optional(l, f, isNum);
+        optional(l, 'align', among(['left', 'center', 'right']));
+      }
     }
-  }
-}
+  },
+};
+const repairStyleFields = Object.values(REPAIR_TEXT_STYLE);
+
+const SOUND_NUMBERS = {
+  volume: (c) => isNum(c.volume),
+  fadeIn: (c) => isNum(c.fadeIn),
+  fadeOut: (c) => isNum(c.fadeOut),
+} satisfies Record<keyof Pick<Sound, 'volume' | 'fadeIn' | 'fadeOut'>, (c: Loose) => boolean>;
+const soundNumberChecks = Object.values(SOUND_NUMBERS);
+const REPAIR_SOUND: Record<Exclude<keyof Sound, keyof typeof SOUND_NUMBERS>, (c: Loose) => void> = {
+  muted(c) { if (!isBool(c.muted)) c.muted = false; },
+  audioAssetId: (c) => optional(c, 'audioAssetId', isStr),
+  audioKey: (c) => optional(c, 'audioKey', isStr),
+  voice: (c) => optional(c, 'voice', among(VOICE_IDS)),
+  denoise: (c) => optional(c, 'denoise', isBool),
+  enhance: (c) => optional(c, 'enhance', isBool),
+  keepPitch: (c) => optional(c, 'keepPitch', isBool),
+  guide: (c) => optional(c, 'guide', isBool),
+  duck: (c) => optional(c, 'duck', (d) => isNum(d) && d >= 0 && d <= 1),
+};
+const repairSoundFields = Object.values(REPAIR_SOUND);
 
 /** Hidden areas: each with a place that animates and a size; the style and the face switch known values. */
 function fixPrivacy(v: unknown): boolean {
@@ -136,10 +173,7 @@ function repairClip(c: Loose): boolean {
   if (k === 'video' || k === 'audio') {
     optional(c, 'curve', (cv) => Array.isArray(cv) && cv.length >= 2 && cv.every((n) => isNum(n) && n > 0));
     optional(c, 'reversedFrom', (r) => isObj(r) && isStr(r.assetId) && isNum(r.in) && r.in >= 0);
-    if (!isBool(c.muted)) c.muted = false;
-    for (const f of ['audioAssetId', 'audioKey', 'voice']) optional(c, f, isStr);
-    for (const f of ['denoise', 'enhance', 'keepPitch', 'guide']) optional(c, f, isBool);
-    optional(c, 'duck', (d) => isNum(d) && d >= 0 && d <= 1);
+    for (const repair of repairSoundFields) repair(c);
   }
   if (k === 'text') {
     for (const f of ['animIn', 'animOut']) {
@@ -148,7 +182,7 @@ function repairClip(c: Loose): boolean {
     }
     optional(c, 'loop', (l) => isObj(l) && among(TEXT_LOOP_TYPES)(l.type) && isNum(l.period) && l.period > 0);
   }
-  if (k === 'text' || k === 'caption') fixStyle(c.style as Loose);
+  if (k === 'text' || k === 'caption') for (const repair of repairStyleFields) repair(c.style as Loose);
   if (k === 'caption') {
     const words = keepWhole<Loose>(c, 'words', (w) => isObj(w) && isNum(w.t0) && isNum(w.t1) && w.t1 >= w.t0 && isStr(w.text));
     if (!words.length) return false;
@@ -171,7 +205,7 @@ function damaged(c: unknown): boolean {
   if ((k === 'video' || k === 'image') && typeof c.assetId !== 'string') return true;
   if (k === 'video' || k === 'audio') {
     if (typeof c.assetId !== 'string' || !isNum(c.in) || c.in < 0 || !isNum(c.speed) || c.speed <= 0) return true;
-    if (!isNum(c.volume) || !isNum(c.fadeIn) || !isNum(c.fadeOut)) return true;
+    if (!soundNumberChecks.every((check) => check(c))) return true;
   }
   if ((k === 'video' || k === 'image') && !(isObj(c.adjust) && ADJUST_KEYS.every((a) => isNum((c.adjust as Loose)[a])) && isObj(c.chroma))) return true;
   if (k === 'text' && (typeof c.text !== 'string' || !isStyle(c.style) || !isObj(c.animIn) || !isObj(c.animOut))) return true;
@@ -228,6 +262,22 @@ function goodLut(l: unknown): boolean {
   }
 }
 
+const REPAIR_SETTINGS: Record<keyof ProjectSettings, (s: Loose, aspect: AspectId) => void> = {
+  aspect: (s, aspect) => { s.aspect = aspect; },
+  width: (s, aspect) => { s.width = ASPECTS[aspect][0]; },
+  height: (s, aspect) => { s.height = ASPECTS[aspect][1]; },
+  fps(s) { if (!FPS.includes(s.fps as number)) s.fps = 30; },
+  fpsSet: (s) => optional(s, 'fpsSet', isBool),
+  background(s) {
+    const bg = isObj(s.background) ? s.background : {};
+    s.background = {
+      mode: bg.mode === 'blur' ? 'blur' : 'color',
+      color: typeof bg.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(bg.color) ? bg.color : '#000000',
+    } satisfies ProjectSettings['background'];
+  },
+};
+const repairSettingsFields = Object.values(REPAIR_SETTINGS);
+
 /**
  * Makes a restored project safe to open: the canvas is one the app can make, media with impossible numbers, LUTs that
  * do not decode, fonts without a file and damaged clips are left out. Returns how many clips and LUTs were left out;
@@ -237,11 +287,7 @@ export function repairBackup(p: Project): number {
   migrateProject(p); // what an older version did not write is not damage
   const s = p.settings as unknown as Loose;
   const aspect = (typeof s.aspect === 'string' && Object.keys(ASPECTS).includes(s.aspect) ? s.aspect : '9:16') as AspectId;
-  const bg = isObj(s.background) ? s.background : {};
-  Object.assign(s, {
-    aspect, width: ASPECTS[aspect][0], height: ASPECTS[aspect][1], fps: FPS.includes(s.fps as number) ? s.fps : 30,
-    background: { mode: bg.mode === 'blur' ? 'blur' : 'color', color: typeof bg.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(bg.color) ? bg.color : '#000000' },
-  });
+  for (const repair of repairSettingsFields) repair(s, aspect);
   if (typeof p.name !== 'string') p.name = 'Kadr';
   for (const k of ['createdAt', 'updatedAt'] as const) if (!isNum(p[k])) p[k] = Date.now();
   for (const [id, a] of Object.entries(p.assets)) if (!goodAsset(a, id)) delete p.assets[id]; else repairAsset(a as unknown as Loose);

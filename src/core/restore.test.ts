@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createImageClip, createProject, createTextClip } from './defaults';
+import { createAudioClip, createImageClip, createProject, createTextClip } from './defaults';
 import { toBase64 } from './lut';
 import { dropDamagedClips, repairBackup } from './restore';
 import type { Asset, Project } from './types';
@@ -54,6 +54,34 @@ describe('repairBackup (the rest of a backup is not trusted either)', () => {
     const before = JSON.stringify(p);
     expect(repairBackup(p)).toBe(0);
     expect(JSON.stringify(p)).toBe(before);
+  });
+
+  it('keeps the audio when a restored voice effect is unknown', () => {
+    const p = project();
+    const audio: Asset = { ...photo, id: 'audio', kind: 'audio', width: 0, height: 0, duration: 8, hasAudio: true };
+    p.assets[audio.id] = audio;
+    const known = createAudioClip(audio);
+    const unknown = createAudioClip(audio);
+    known.voice = 'robot';
+    Object.assign(unknown, { voice: 'unrecognized-effect' });
+    p.tracks.push({ id: 'sound', kind: 'audio', clips: [known, unknown] });
+
+    expect(repairBackup(p)).toBe(0);
+    expect(p.tracks.at(-1)?.clips).toEqual([known, unknown]);
+    expect(known.voice).toBe('robot');
+    expect(unknown).not.toHaveProperty('voice');
+  });
+
+  it('preserves an explicit frame-rate choice and discards a malformed flag', () => {
+    const valid = project();
+    Object.assign(valid.settings, { fps: 30, fpsSet: true });
+    repairBackup(valid);
+    expect(valid.settings.fpsSet).toBe(true);
+
+    const malformed = project();
+    Object.assign(malformed.settings, { fps: 30, fpsSet: 'true' });
+    repairBackup(malformed);
+    expect(malformed.settings).not.toHaveProperty('fpsSet');
   });
 
   it('makes the canvas one the app can make', () => {

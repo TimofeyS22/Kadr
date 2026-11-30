@@ -1,4 +1,4 @@
-// Compile a temporary new Look field even after freeze has been taught to copy it (V-205).
+// Compile temporary model fields after teaching the existing copy paths about them (V-205).
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -27,15 +27,26 @@ try {
 
   replace(join(temp, 'src/core/types.ts'), /export interface Look \{/, '$&\n  auditLookFlag?: boolean;');
   replace(join(temp, 'src/core/timeline.ts'), /const LOOK_FIELDS: Record<keyof Look, 1> = \{/, '$& auditLookFlag: 1,');
+  replace(join(temp, 'src/core/types.ts'), /export interface Sound \{/, '$&\n  auditSoundFlag?: boolean;');
+  replace(join(temp, 'src/core/timeline.ts'), /const SOUND_FIELDS: Record<keyof Sound, 1> = \{/, '$& auditSoundFlag: 1,');
+  replace(join(temp, 'src/core/types.ts'), /export interface TextStyle \{/, '$&\n  auditTextStyleFlag?: boolean;');
+  replace(join(temp, 'src/core/types.ts'), /export interface ProjectSettings \{/, '$&\n  auditSettingsFlag?: boolean;');
+  const expected = [
+    ['src/core/frame.ts', 'auditLookFlag'],
+    ['src/core/restore.ts', 'auditLookFlag'],
+    ['src/core/restore.ts', 'auditSoundFlag'],
+    ['src/core/restore.ts', 'auditTextStyleFlag'],
+    ['src/core/restore.ts', 'auditSettingsFlag'],
+  ];
   const result = spawnSync(process.execPath, args, run);
   if (result.error) throw result.error;
   const diagnostics = (result.stdout + result.stderr).split('\n').filter((line) => line.includes('error TS'));
-  assert.notEqual(result.status, 0, 'the new field must require restore and frame rules');
-  assert.equal(diagnostics.length, files.length, diagnostics.join('\n'));
-  for (const file of files) {
-    assert.ok(diagnostics.some((line) => line.startsWith(file) && line.includes('TS2741') && line.includes('auditLookFlag')), diagnostics.join('\n'));
+  assert.notEqual(result.status, 0, 'the new fields must require restore and frame rules');
+  assert.equal(diagnostics.length, expected.length, diagnostics.join('\n'));
+  for (const [file, field] of expected) {
+    assert.ok(diagnostics.some((line) => line.startsWith(file) && line.includes('TS2741') && line.includes(field)), diagnostics.join('\n'));
   }
-  console.log('Look: both restore and frame compilation reject a missing rule.');
+  console.log('Look, Sound, TextStyle and ProjectSettings: compilation rejects missing rules.');
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
