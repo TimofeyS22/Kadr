@@ -1,0 +1,82 @@
+
+[load] excerpt
+ 6:51  up 12 days, 19:34, 2 users, load averages: 1.90 1.97 1.88
+
+[red] excerpt
+Running 4 tests using 1 worker
+  ✘  1 [iphone-webkit] › e2e/qa-ui-rows.spec.ts:411:3 › SW-U-17: the first playback update preserves a pending scrub from zero (2.6s)
+  ✘  2 [iphone-webkit] › e2e/qa-ui-rows.spec.ts:411:3 › SW-U-17: the first playback update preserves a pending scrub after another scrub (2.2s)
+  ✘  3 [android-chromium] › e2e/qa-ui-rows.spec.ts:411:3 › SW-U-17: the first playback update preserves a pending scrub from zero (2.7s)
+  ✘  4 [android-chromium] › e2e/qa-ui-rows.spec.ts:411:3 › SW-U-17: the first playback update preserves a pending scrub after another scrub (2.7s)
+    Error: playback keeps the user scroll until its event arrives
+    Expected: 335
+    Received: 16
+    Error: playback keeps the user scroll until its event arrives
+    Expected: 335
+    Received: 136
+    Error: playback keeps the user scroll until its event arrives
+    Expected: 336
+    Received: 14
+    Error: playback keeps the user scroll until its event arrives
+    Expected: 336
+    Received: 130
+  4 failed
+
+[green-range-fill] excerpt
+Running 8 tests using 1 worker
+  ✓  1 [iphone-webkit] › e2e/qa-ui-rows.spec.ts:373:1 › SW-U-17: a jump of the timeline during playback is a scrub even when its scroll event comes after a frame of playback (8.2s)
+  ✓  2 [iphone-webkit] › e2e/qa-ui-rows.spec.ts:411:3 › SW-U-17: the first playback update preserves a pending scrub from zero (2.1s)
+  ✘  3 [iphone-webkit] › e2e/qa-ui-rows.spec.ts:411:3 › SW-U-17: the first playback update preserves a pending scrub after another scrub (2.2s)
+  ✓  4 [iphone-webkit] › e2e/qa-ui-rows.spec.ts:476:1 › SW-U-17: while a finger holds the timeline during playback, the playhead does not move its scroll; after it lets go, it does again (3.3s)
+  ✓  5 [android-chromium] › e2e/qa-ui-rows.spec.ts:373:1 › SW-U-17: a jump of the timeline during playback is a scrub even when its scroll event comes after a frame of playback (8.5s)
+  ✓  6 [android-chromium] › e2e/qa-ui-rows.spec.ts:411:3 › SW-U-17: the first playback update preserves a pending scrub from zero (2.2s)
+  ✘  7 [android-chromium] › e2e/qa-ui-rows.spec.ts:411:3 › SW-U-17: the first playback update preserves a pending scrub after another scrub (2.5s)
+  ✓  8 [android-chromium] › e2e/qa-ui-rows.spec.ts:476:1 › SW-U-17: while a finger holds the timeline during playback, the playhead does not move its scroll; after it lets go, it does again (3.4s)
+    Error: locator.fill: Error: Malformed value
+    Error: locator.fill: Error: Malformed value
+  2 failed
+  6 passed (34.7s)
+
+[green-rounded-width] excerpt
+Running 2 tests using 1 worker
+  ✘  1 [iphone-webkit] › e2e/qa-ui-rows.spec.ts:411:3 › SW-U-17: the first playback update preserves a pending scrub after another scrub (21.9s)
+  ✓  2 [android-chromium] › e2e/qa-ui-rows.spec.ts:411:3 › SW-U-17: the first playback update preserves a pending scrub after another scrub (2.7s)
+    Error: expect(received).toBe(expected) // Object.is equality
+    Expected: 446
+    Received: 445
+  1 failed
+  1 passed (25.9s)
+
+[green-dom-overflow] excerpt
+Running 2 tests using 1 worker
+  ✘  1 [iphone-webkit] › e2e/qa-ui-rows.spec.ts:411:3 › SW-U-17: the first playback update preserves a pending scrub after another scrub (2.4s)
+  ✓  2 [android-chromium] › e2e/qa-ui-rows.spec.ts:411:3 › SW-U-17: the first playback update preserves a pending scrub after another scrub (2.7s)
+    Error: expect(received).toBe(expected) // Object.is equality
+    Expected: 446
+    Received: 445
+  1 failed
+  1 passed (6.2s)
+
+[green-resume] excerpt
+Running 2 tests using 1 worker
+  ✓  1 [iphone-webkit] › e2e/qa-ui-rows.spec.ts:411:3 › SW-U-17: the first playback update preserves a pending scrub after another scrub (2.3s)
+  ✓  2 [android-chromium] › e2e/qa-ui-rows.spec.ts:411:3 › SW-U-17: the first playback update preserves a pending scrub after another scrub (2.7s)
+  2 passed (6.1s)
+
+[related] excerpt
+Running 10 tests using 1 worker
+  ✓   1 [iphone-webkit] › e2e/editor.spec.ts:1075:1 › scrolling the timeline by hand still scrubs the playhead (1.6s)
+  ✓   2 [iphone-webkit] › e2e/editor.spec.ts:1217:1 › timeline: trim, reorder main clips and move an overlay by dragging (2.3s)
+  ✓   3 [iphone-webkit] › e2e/editor.spec.ts:1589:1 › trimming the start of a main clip: the left edge follows the finger; on release the gap closes and the playhead stands on the cut (1.9s)
+  ✓   4 [iphone-webkit] › e2e/editor.spec.ts:1623:1 › dragging a clip to the edge of the timeline scrolls it (3.4s)
+  ✓   5 [iphone-webkit] › e2e/editor.spec.ts:5704:1 › the timeline works from the keyboard: a clip is chosen and trimmed, Space on a button is that button (audit V-186) (1.8s)
+  ✓   6 [android-chromium] › e2e/editor.spec.ts:1075:1 › scrolling the timeline by hand still scrubs the playhead (1.8s)
+  ✓   7 [android-chromium] › e2e/editor.spec.ts:1217:1 › timeline: trim, reorder main clips and move an overlay by dragging (2.3s)
+  ✓   8 [android-chromium] › e2e/editor.spec.ts:1589:1 › trimming the start of a main clip: the left edge follows the finger; on release the gap closes and the playhead stands on the cut (1.9s)
+  ✓   9 [android-chromium] › e2e/editor.spec.ts:1623:1 › dragging a clip to the edge of the timeline scrolls it (3.2s)
+  ✓  10 [android-chromium] › e2e/editor.spec.ts:5704:1 › the timeline works from the keyboard: a clip is chosen and trimmed, Space on a button is that button (audit V-186) (1.4s)
+  10 passed (23.9s)
+
+[unit] excerpt
+ Test Files  2 passed (2)
+      Tests  8 passed | 2 skipped (10)

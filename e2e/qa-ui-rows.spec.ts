@@ -407,6 +407,82 @@ test('SW-U-17: a jump of the timeline during playback is a scrub even when its s
   expect(lost, 'every jump during playback seeks there and pauses, as a scrub does').toEqual([]);
 });
 
+for (const [context, start] of [['from zero', 0], ['after another scrub', 120]] as const) {
+  test(`SW-U-17: the first playback update preserves a pending scrub ${context}`, async ({ page }) => {
+    await sampleEditor(page, 'ru');
+    const play = page.locator('.transport .play-btn');
+    const timeline = page.locator('.tl-scroll');
+    const position = page.locator('.tl-position');
+
+    if (start) {
+      await timeline.evaluate((el, x) => { el.scrollLeft = x; }, start);
+      await expect(position).toHaveValue('2'); // the preceding scrub is acknowledged before Play
+    }
+    await expect(play).toHaveAttribute('aria-label', 'Воспроизвести');
+    const jump = await page.evaluateHandle(() => {
+      const el = document.querySelector<HTMLElement>('.tl-scroll')!;
+      const range = document.querySelector<HTMLInputElement>('.tl-position')!;
+      const play = document.querySelector('.transport .play-btn')!;
+      let max = 0, target = 0, from = 0, playingAtJump = false, armed = false, delayed = false;
+      const hold = (event: Event) => {
+        if (!armed || !event.isTrusted || event.target !== el) return;
+        delayed = true;
+        event.stopImmediatePropagation();
+      };
+      window.addEventListener('scroll', hold, { capture: true });
+      const beforePlay = (event: Event) => {
+        if (!event.composedPath().includes(play)) return;
+        window.removeEventListener('click', beforePlay, true);
+        // Register before the player's first frame, then jump while playback is active and hold the native event.
+        requestAnimationFrame(() => {
+          max = el.scrollWidth - el.clientWidth;
+          target = Math.round(0.75 * max);
+          from = Number(range.value);
+          playingAtJump = play.getAttribute('aria-label') === 'Пауза';
+          armed = true;
+          el.scrollLeft = target;
+        });
+      };
+      window.addEventListener('click', beforePlay, { capture: true });
+      return {
+        ready: () => delayed && Number(range.value) > from + 0.05,
+        release: () => {
+          window.removeEventListener('scroll', hold, true);
+          const beforeReplay = el.scrollLeft;
+          el.dispatchEvent(new Event('scroll'));
+          return { playingAtJump, beforeReplay, target, time: (target / max) * Number(range.max) };
+        },
+      };
+    });
+    await play.click();
+    await expect.poll(() => jump.evaluate((j) => j.ready()), { message: 'a native scroll is held across a real playback update' }).toBe(true);
+    const result = await jump.evaluate((j) => j.release());
+    await jump.dispose();
+    expect(result.playingAtJump, 'the jump was made during playback').toBe(true);
+    expect(result.beforeReplay, 'playback keeps the user scroll until its event arrives').toBe(result.target);
+    await expect(play).toHaveAttribute('aria-label', 'Воспроизвести');
+    await expect.poll(async () => Math.abs(Number(await position.inputValue()) - result.time)).toBeLessThanOrEqual(0.25);
+
+    if (start) {
+      await play.focus();
+      await page.keyboard.press('Shift+ArrowRight');
+      await page.keyboard.press('Shift+ArrowRight'); // the editor clamps a seek beyond the duration
+      const duration = (await position.getAttribute('max'))!;
+      await expect(position).toHaveAttribute('value', duration);
+      const edge = await timeline.evaluate((el, requested) => {
+        const reached = el.scrollLeft;
+        el.scrollLeft = requested;
+        const applied = el.scrollLeft;
+        el.scrollLeft = reached;
+        return { reached, applied };
+      }, Number(duration) * 60); // the sample's default zoom, in CSS pixels per second
+      expect(edge.reached).toBe(edge.applied);
+      await position.fill('0');
+      await expect.poll(() => timeline.evaluate((el) => el.scrollLeft)).toBe(0);
+    }
+  });
+}
+
 test('SW-U-17: while a finger holds the timeline during playback, the playhead does not move its scroll; after it lets go, it does again', async ({ page }) => {
   await sampleEditor(page, 'ru');
   const play = page.locator('.transport .play-btn');

@@ -1,0 +1,43 @@
+Stock a0b/4144267
+  webkit bootstrap, viewport width 375, max 446
+    start (t=0.000000, x=0, Пауза) → target x=335
+    first held trusted event x=335, held events=4
+    app write before replay: requested=0.740000, landed=0, stack=['set@', 'n@http://127.0.0.1:4691/assets/Editor-Du70JyYZ.js:2:38073', '@http://127.0.0.1:4691/assets/Editor-Du70JyYZ.js:2:38181', 'forEach@[native code]', 'r@http://127.0.0.1:4691/assets/db-BHBEW3Af.js:1:282']
+    release (t=0.062000, x=3) → Пауза; final: t=0.079000, x=4, Пауза
+  webkit resume, viewport width 375, max 446
+    start (t=2.000000, x=120, Пауза) → target x=335
+    first held trusted event x=335, held events=4
+    app write before replay: requested=120.580000, landed=120, stack=['set@', 'n@http://127.0.0.1:4691/assets/Editor-Du70JyYZ.js:2:38073', '@http://127.0.0.1:4691/assets/Editor-Du70JyYZ.js:2:38181', 'forEach@[native code]', 'r@http://127.0.0.1:4691/assets/db-BHBEW3Af.js:1:282']
+    release (t=2.060333, x=123) → Пауза; final: t=2.077333, x=124, Пауза
+  chromium bootstrap, viewport width 375, max 448
+    start (t=0.000000, x=0, Пауза) → target x=336
+    first held trusted event x=336, held events=4
+    app write before replay: requested=0.032880, landed=0, stack=['Error', '    at HTMLDivElement.set (eval at evaluate (:311:30), <anonymous>:16:78)', '    at n (http://127.0.0.1:4691/assets/Editor-Du70JyYZ.js:2:38084)', '    at http://127.0.0.1:4691/assets/Editor-Du70JyYZ.js:2:38180', '    at http://127.0.0.1:4691/assets/db-BHBEW3Af.js:1:286']
+    release (t=0.050582, x=3) → Пауза; final: t=0.065429, x=4, Пауза
+  chromium resume, viewport width 375, max 448
+    start (t=2.000000, x=120, Пауза) → target x=336
+    first held trusted event x=336, held events=4
+    app write before replay: requested=120.382820, landed=120, stack=['Error', '    at HTMLDivElement.set (eval at evaluate (:311:30), <anonymous>:16:78)', '    at n (http://127.0.0.1:4691/assets/Editor-Du70JyYZ.js:2:38084)', '    at http://127.0.0.1:4691/assets/Editor-Du70JyYZ.js:2:38180', '    at http://127.0.0.1:4691/assets/db-BHBEW3Af.js:1:286']
+    release (t=2.056001, x=123) → Пауза; final: t=2.072498, x=124, Пауза
+
+Candidate
+  webkit bootstrap, viewport width 375, max 446
+    start (t=0.000000, x=0, Пауза) → target x=335
+    first held trusted event x=335, held events=1
+    app writes before replay: 0
+    release (t=0.063000, x=335) → Пауза; final: t=5.583333, x=335, Воспроизвести
+  webkit resume, viewport width 375, max 446
+    start (t=2.000000, x=120, Пауза) → target x=335
+    first held trusted event x=335, held events=1
+    app writes before replay: 0
+    release (t=2.064667, x=335) → Пауза; final: t=5.583333, x=335, Воспроизвести
+  chromium bootstrap, viewport width 375, max 448
+    start (t=0.000000, x=0, Пауза) → target x=336
+    first held trusted event x=336, held events=1
+    app writes before replay: 0
+    release (t=0.052263, x=336) → Пауза; final: t=5.600000, x=336, Воспроизвести
+  chromium resume, viewport width 375, max 448
+    start (t=2.000000, x=120, Пауза) → target x=336
+    first held trusted event x=336, held events=1
+    app writes before replay: 0
+    release (t=2.057597, x=336) → Пауза; final: t=5.600000, x=336, Воспроизвести

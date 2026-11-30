@@ -1,0 +1,18 @@
+GitHub Actions run 46340952155, job 141592529341, failures-5 artifact 15344713211.
+Trace from qa-ui-rows-SW-U-17-a-jump--db248-s-after-a-frame-of-playback-android-chromium.
+Archive members extracted by HTTP Range with member CRC checks.
+trace.zip SHA-256 3e3680a276195c79e1d0f6e58f20dba275615a3e86fd33de6c5079fec736690a.
+
+1-trace.trace, reconstructed Chromium frame snapshots (monotonic ms)
+2688408.460  Play call@18531 input: scrollLeft=0, range value=0, transport 0:00.0 / 0:07.5.
+2688421.190  Play finishes: aria-label=Пауза, range value=0, scrollLeft=0.
+2688430.890  At start of the 500 ms wait: range value=0, scrollLeft=0.
+2688934.940  After that wait: range value=0, scrollLeft=0.
+2688936.812  Before jump call@18537: range value=0, scrollLeft=0, playing.
+2688939.086  After jump call@18537: range value=0, scrollLeft=336, playing. evaluate result x=336 max=448.
+2689453.730  After the observation: range value=0.433333333333333, raw attribute=0.43053766666675974, scrollLeft=26, playing.
+2689461.790  Transport text returned 0:00.4 / 0:07.5.
+2689467.650  Play button returns Пауза (still playing).
+
+Other four jumps paused around 1.5, 4.5, 1.1, and 6.4 s. Error only lists the first jump at 5.6 s.
+The original trace has no timestamps for the held native scroll and synthetic replay, and no scrollLeft setter stack.

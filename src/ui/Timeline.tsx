@@ -89,6 +89,8 @@ export function Timeline() {
   const dragRef = useRef<Drag | null>(null);
   const press = useRef<Press | null>(null);
   const ignoreScroll = useRef(Number.NaN);
+  /** The last handled DOM position, even before playback has written a scroll of its own. */
+  const acknowledgedScroll = useRef(0);
   /** Until when the person holds the timeline: a finger or a button on it, a wheel, and the glide after them. */
   const heldUntil = useRef(0);
   const duration = projectDuration(project);
@@ -118,12 +120,17 @@ export function Timeline() {
       // move it under their finger, whatever the order of events (the lead, SW-U-17). Both hold only for playback: a
       // time set by the app on a pause (a trim let go, an undo) moves the scroll at once, as before.
       if (!settle && player.playing && el.clientWidth) {
-        if (!Number.isNaN(ignoreScroll.current) && Math.abs(el.scrollLeft - ignoreScroll.current) >= 1.5) return;
+        if (Math.abs(el.scrollLeft - acknowledgedScroll.current) >= 1.5) return;
         if (performance.now() < heldUntil.current) return;
       }
       const x = t * zoom;
       // What the browser made of it (rounded to a device pixel, held in range) is what its scroll event will carry.
-      if (Math.abs(el.scrollLeft - x) > 0.5) { el.scrollLeft = x; ignoreScroll.current = el.scrollLeft; }
+      if (Math.abs(el.scrollLeft - x) > 0.5) {
+        el.scrollLeft = x;
+        const applied = el.scrollLeft;
+        ignoreScroll.current = applied;
+        acknowledgedScroll.current = applied;
+      } else if (settle) acknowledgedScroll.current = el.scrollLeft;
     };
     apply(useEditor.getState().time, true);
     return useEditor.subscribe((s, prev) => { if (s.time !== prev.time) apply(s.time); });
@@ -158,9 +165,11 @@ export function Timeline() {
     // Hidden behind an open sheet (display: none) the browser resets scrollLeft to 0; that is not a scrub.
     // Used to throw the playhead back to 0:00 after every export. Showing the timeline again re-applies the time.
     if (!el.clientWidth) return;
-    if (Math.abs(el.scrollLeft - ignoreScroll.current) < 1.5) return;
+    const x = el.scrollLeft;
+    if (Math.abs(x - ignoreScroll.current) < 1.5) return;
     ignoreScroll.current = Number.NaN;
-    const t = Math.min(duration, Math.max(0, el.scrollLeft / zoom));
+    acknowledgedScroll.current = x;
+    const t = Math.min(duration, Math.max(0, x / zoom));
     if (player.playing) player.pause();
     if (dragRef.current?.mode !== 'trim') player.seek(t); // while trimming, the preview shows the trimmed edge
     useEditor.setState({ time: t });
