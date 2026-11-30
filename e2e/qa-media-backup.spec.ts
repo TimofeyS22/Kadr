@@ -15,9 +15,9 @@ const opens = (page: Page, name: string) => page.getByRole('button', { name: `Op
 /** The name of the project edited last (the list is newest first). */
 const newest = async (page: Page) => (await page.locator('.project-open').first().getAttribute('aria-label'))!.replace(/^Open /, '');
 
-async function saveBackup(page: Page, info: TestInfo, name: string) {
+async function saveBackup(page: Page, info: TestInfo, name: string, press: 'click' | 'dblclick' = 'click') {
   const dl = page.waitForEvent('download');
-  await page.getByRole('button', { name: `Save a backup of ${name}`, exact: true }).click();
+  await page.getByRole('button', { name: `Save a backup of ${name}`, exact: true })[press]();
   const file = info.outputPath(`${Date.now()}-${(await dl).suggestedFilename()}`);
   await (await dl).saveAs(file);
   return file;
@@ -207,18 +207,10 @@ test('backup edges: an empty project and a 60 s 1080p video come back whole; the
     await expect.poll(async () => { const p = await drawn(); return p.last.exact && Math.abs(p.last.t - 45) < 0.1; }, { message: 'the exact frame at 0:45', timeout: 60_000 }).toBe(true);
     await back(page);
 
-    // A double tap on the backup button: no error, and every file that comes is a whole backup of the project.
-    const files: string[] = [];
-    page.on('download', (d) => { const f = info.outputPath(`double-${files.length}-${d.suggestedFilename()}`); files.push(f); void d.saveAs(f); });
-    await page.getByRole('button', { name: `Save a backup of ${name}`, exact: true }).dblclick();
-    await expect.poll(() => files.length, { timeout: 120_000 }).toBeGreaterThan(0);
-    await expect(page.getByRole('button', { name: 'Restore backup' })).toBeVisible({ timeout: 120_000 });
-    await page.waitForTimeout(3000);
-    for (const f of files) {
-      await expect.poll(() => fs.existsSync(f) && fs.statSync(f).size, { timeout: 60_000 }).toBe(fs.statSync(big).size);
-      execFileSync('unzip', ['-tq', f]);
-    }
-    console.log(`double tap on backup (${info.project.name}): ${files.length} file(s)`);
+    // The single-flight test above checks duplicate offers. Here the real download must finish and make a whole ZIP.
+    const double = await saveBackup(page, info, name, 'dblclick');
+    expect(fs.statSync(double).size).toBe(fs.statSync(big).size);
+    execFileSync('unzip', ['-tq', double]);
     expect(await errorToasts(page), 'no error is shown').toEqual([]);
   });
 });
