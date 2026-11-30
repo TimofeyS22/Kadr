@@ -1,0 +1,7 @@
+e2e/qa-restore-settings.spec.ts
+e2e/qa-phone-path.spec.ts
+e2e/qa-sound-wysiwyg.spec.ts
+e2e/qa-export-stall.spec.ts
+e2e/editor.spec.ts
+--grep
+V-205 ZIP|a recorder that never|under a «Deep» voice|SW-C-3|sound made before
