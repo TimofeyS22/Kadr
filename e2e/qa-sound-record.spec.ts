@@ -254,3 +254,72 @@ mediaTest('Q-24: microphone denial can be retried, and the voice and effect surv
     await network.close();
   }
 });
+
+test('Q-24: the Russian voice recorder fits a 375 px touch viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await fakeMicrophone(page, true);
+  await page.goto('./');
+  await page.getByRole('radio', { name: 'RU', exact: true }).click();
+  await tool(page, 'Новый проект').click();
+  const format = page.getByRole('dialog', { name: 'Формат кадра', exact: true });
+  await expect(format).toBeVisible();
+  await format.evaluate(async (panel) => {
+    const animations = panel.getAnimations().filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime));
+    await Promise.all(animations.map((animation) => animation.finished));
+  });
+  await format.locator('.aspect-card', { hasText: '9:16' }).click();
+  await importFiles(page, 'Медиа', ['silent.mp4']);
+  await expect(page.locator('.tl-row.main .clip')).toHaveCount(1);
+  await tool(page, 'Назад: закрыть инструменты').click();
+
+  const record = tool(page, 'Запись');
+  const done = tool(page, 'Готово');
+  const start = tool(page, 'Начать запись');
+  const stop = tool(page, 'Остановить запись');
+  const expectTouchTarget = async (button: ReturnType<typeof tool>) => {
+    await expect(button).toBeVisible();
+    const box = await button.boundingBox();
+    expect(Math.min(box?.width ?? 0, box?.height ?? 0), await button.getAttribute('aria-label') ?? await button.innerText()).toBeGreaterThanOrEqual(44);
+  };
+
+  await expectTouchTarget(record);
+  await record.tap();
+  await expectTouchTarget(start);
+  await expectTouchTarget(done);
+  await start.tap();
+
+  const toast = page.locator('.toast.error');
+  const text = toast.locator('.toast-text');
+  const message = 'Доступ к микрофону запрещён. Разрешите его в настройках браузера и попробуйте снова.';
+  await expect(text).toBeVisible();
+  await expect(text).toHaveText(message);
+  await expect.poll(() => text.evaluate((button) => {
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    const { left, top, right, bottom } = button.getBoundingClientRect();
+    const lines = Array.from(range.getClientRects());
+    return lines.length > 0 && lines.every((rect) =>
+      rect.left >= Math.max(0, left) && rect.top >= Math.max(0, top)
+      && rect.right <= Math.min(innerWidth, right) && rect.bottom <= Math.min(innerHeight, bottom)
+    );
+  }), 'all lines of the Russian message fit the visible toast').toBe(true);
+  const close = toast.getByRole('button', { name: 'Закрыть', exact: true });
+  await expectTouchTarget(close);
+  await close.tap();
+  const shown = await toastErrors(page);
+  expect(shown.length).toBeGreaterThan(0);
+  expect(shown.every((entry) => entry.startsWith(message))).toBe(true);
+  await done.tap();
+  await expect(done).toHaveCount(0);
+  await record.tap();
+  await start.tap();
+  await expectTouchTarget(stop);
+  await expect.poll(() => page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    page: document.documentElement.scrollWidth,
+    sheet: document.querySelector('.sheet-body')?.scrollWidth === document.querySelector('.sheet-body')?.clientWidth,
+  }))).toEqual({ viewport: 375, page: 375, sheet: true });
+  await expect.poll(async () => Number((await page.locator('.rec-time').textContent())?.split(':').at(-1))).toBeGreaterThanOrEqual(1.5);
+  await stop.tap();
+  await expect(page.locator('.tl-row.audio .clip')).toHaveCount(1);
+});
