@@ -48,3 +48,5 @@ Privacy recorder исправлен в 4144267: чтение raw metadata зав
 CI4: fixture Q27 интегрирована 637e11b (источник 8ddec03), 6/6 и отрицательные контроли подтверждены. Новые отказы того же run: shard1 WebKit editor camera frame75 preview9/export0; shard5 Chromium backup seek45→0. Export исследует первый, speech_review второй, registry независимо проверяет второй. Shard4 green, shard3 ещё выполняется. Причины пока не установлены; новый полный CI до разбора не запускается.
 
 Дополнительно shard1: WebKit photo export slide1.3 полностью чёрный, console сообщает превышение WebGL contexts и позднее Shader:null. Registry исследует GPU resources после независимого ревью backup. Точечный cloud camera run46358528429 запущен на637e11b, без retries. Typecheck/lint интеграции прошли.
+
+Облачный targeted camera run46358528429 завершён: **10 passed / 0 failed / 0 skipped**, оба движка; проверен PCM последнего дубля. Summary artifact15349857133 sha256653bfadc52e23b7df5778479eb27f22f93f92e86c86436efebe65e450ea287f1 проверен. Это не физический микрофон и не закрытие неизвестной причины первоначального empty-save.
