@@ -31,3 +31,9 @@ L2, 2026-11-30, Mac, production preview на `3a078f7`. В браузерных 
 E2E_SLOTS=1 E2E_URL=http://localhost:4379/ sh scripts/e2e-slot.sh npx playwright test e2e/qa-sound-wysiwyg.spec.ts --project=iphone-webkit --workers=1 --retries=0
 E2E_SLOTS=1 E2E_URL=http://localhost:4379/ sh scripts/e2e-slot.sh npx playwright test e2e/qa-sound-edges.spec.ts e2e/qa-offline-ai.spec.ts e2e/qa-sound-music.spec.ts --workers=1 --retries=0
 ```
+
+## Контрольный прогон Chromium
+
+Один запуск без пропуска теста для «Улучшение голоса + Deep» на `3a078f7`, headless Android Chromium, один worker, без повторов и дополнительного замедления CPU. Тот же тап AudioWorklet и те же пороги. Результат 1 из 1 за 15,8 с: 0 мс провалов, сдвиг 0,000 мс, коэффициент 1,0000–1,0008, остаток 1,2–1,7%. Контроль без обработки дал остаток 152,0–155,9%.
+
+Замер превью начался 2026-11-30 12:41:24.844 UTC и закончился в 12:41:35.235 UTC. PCM снят при 48 кГц, 425 984 сэмпла, 104 блока по 4096 с началом первого блока на кадре 213 248. Сырые PCM и счётчики кадров сохранены в локальном каталоге `/tmp/kadr-audio-chromium-probe`. Это положительный результат для проверенного сценария на headless Chromium. Вариант с отдельным шумоподавлением на Chromium и устойчивость повторных прогонов пока не проверены.
