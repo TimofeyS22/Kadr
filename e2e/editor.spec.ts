@@ -3520,12 +3520,8 @@ test.describe(() => {
   // requests, so it takes a blob, which the app's CSP (enforced in every other test) refuses.
   test.use({ bypassCSP: true, serviceWorkers: 'block' });
 
-test('WYSIWYG for sound: what the preview plays matches the exported mix — volume, fades, music ducked under speech', async ({ page, browserName }, info) => {
+test('WYSIWYG for sound: what the preview plays matches the exported mix — volume, fades, music ducked under speech', async ({ page }, info) => {
   test.setTimeout(300_000);
-  // Headless Chromium decodes the video in software on this thread pool; on a busy Mac it decoded AAC at ~0.3× real
-  // time while playing (0.5 s of sound took 1.7 s), so its preview dropped seconds that no buffering can save. The
-  // mix code is the same for both engines; WebKit (hardware decoding, as on the iPhone) measures it.
-  test.skip(browserName === 'chromium', 'realtime sound in headless Chromium measures the machine, not the mix');
   await tapPreviewSound(page);
   await newProject(page);
   // 12 s of beat, on under the speech and after it: added first, on an empty project, it keeps its length (a sound
