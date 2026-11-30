@@ -9,6 +9,7 @@ import { Limiter, limitedGain, voiceChain } from '../core/dsp';
 import { VOICE_LABEL, VOICE_PITCH, voiceStages, type VoiceId } from '../core/voicefx';
 import { SOUND_SYNC, expectedAudioKey, keepsPitch } from '../core/timeline';
 import type { Asset, AudioClip, Project, SoundClip } from '../core/types';
+import { deleteBlob } from '../storage/db';
 import { abandon } from './abandon';
 import { renderAudioWindow } from './audio';
 import { importFile } from './importer';
@@ -42,6 +43,7 @@ async function eachWindow(
       if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
       const j = Math.min(total, i + SR * WINDOW_S);
       const mix = await renderAudioWindow(solo, pool, i / SR, j / SR, SR);
+      signal.throwIfAborted();
       const l = mix.getChannelData(0), r = mix.getChannelData(1);
       let input: Float32Array[];
       if (channels === 2) input = [l.slice(), r.slice()];
@@ -57,17 +59,31 @@ async function eachWindow(
 async function processAssetAudio(
   p: Project, assetId: string, name: string, proc: Processor, onProgress: (f: number) => void, signal: AbortSignal,
 ): Promise<Asset> {
+  // The caller has already allocated the processor, even if encoder setup fails.
+  try {
+    return await encodeAssetAudio(p, assetId, name, proc, onProgress, signal);
+  } finally {
+    proc.dispose();
+  }
+}
+
+async function encodeAssetAudio(
+  p: Project, assetId: string, name: string, proc: Processor, onProgress: (f: number) => void, signal: AbortSignal,
+): Promise<Asset> {
+  signal.throwIfAborted();
   const src = p.assets[assetId];
   if (!src?.hasAudio) throw new MediaError('This clip has no sound');
   const codec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: proc.channels, sampleRate: SR });
   if (!codec) throw new MediaError('This browser cannot encode audio');
   const mp4 = codec === 'aac';
-  const output = new Output({ format: mp4 ? new Mp4OutputFormat({ fastStart: 'in-memory' }) : new WebMOutputFormat(), target: new MemoryTarget() });
-  const source = new AudioBufferSource({ codec, quality: await soundQuality(codec, proc.channels, SR) });
-  output.addAudioTrack(source);
+  const quality = await soundQuality(codec, proc.channels, SR);
   // The encoder puts its priming ahead of the sound: that many samples are dropped here, and the decoded result
   // lines up with the source to the sample (before v1.2 every processed sound was ~44 ms late, see encoderDelay).
   let skip = await encoderDelay(codec, proc.channels, SR);
+  signal.throwIfAborted();
+  // Nothing to abandon during async encoder setup: make the output only after setup succeeds.
+  const source = new AudioBufferSource({ codec, quality });
+  const output = new Output({ format: mp4 ? new Mp4OutputFormat({ fastStart: 'in-memory' }) : new WebMOutputFormat(), target: new MemoryTarget() });
   const total = Math.round(src.duration * SR) - skip;
   let emitted = 0;
   const emit = async (chans: Float32Array[]) => {
@@ -89,8 +105,10 @@ async function processAssetAudio(
     }
   };
   try {
+    output.addAudioTrack(source);
     await output.start();
     await eachWindow(p, assetId, proc.channels, async (input, done) => { await emit(proc.process(input)); onProgress(done); }, signal);
+    signal.throwIfAborted();
     await emit(proc.flush());
     if (emitted < total) await emit(Array.from({ length: proc.channels }, () => new Float32Array(total - emitted))); // keep exact length
     await toEncoder(frames.flush());
@@ -101,8 +119,6 @@ async function processAssetAudio(
   } catch (e) {
     await abandon(output, signal, [source]);
     throw e;
-  } finally {
-    proc.dispose();
   }
 }
 
@@ -312,7 +328,11 @@ export async function prepareClipSound(p: Project, clip: SoundClip, onProgress: 
   // screen recording asked for a pitch-kept copy of nothing, so its export failed with "This clip has no sound" (SW-D-1).
   if (!key || !src?.hasAudio) return { key, assetId: null, created, derived };
   let proj = p;
-  const add = (a: Asset) => { created.push(a); proj = { ...proj, assets: { ...proj.assets, [a.id]: a } }; };
+  const add = (a: Asset) => {
+    created.push(a);
+    signal.throwIfAborted();
+    proj = { ...proj, assets: { ...proj.assets, [a.id]: a } };
+  };
   const needPitch = keepsPitch(clip) && clip.speed !== 1;
   const clean = !!clip.denoise || !!clip.enhance;
   const ck = clip.enhance ? 'e' : clip.denoise ? 'd' : '';
@@ -323,41 +343,51 @@ export async function prepareClipSound(p: Project, clip: SoundClip, onProgress: 
   const steps = [clean && !has(derived.denoise), !!clip.enhance && !has(derived.enhance), !!clip.voice && !has(derived.voice[vk]), needPitch && !has(derived.pitch[pk])].filter(Boolean).length;
   let step = 0;
   const progress = (f: number) => onProgress(Math.min(1, (step + f) / Math.max(1, steps)));
-  let base = clip.assetId;
-  if (clean) {
-    if (!has(derived.denoise)) {
-      const a = await denoiseAsset(proj, clip.assetId, progress, signal);
-      add(a);
-      derived.denoise = a.id;
-      step++;
+  try {
+    signal.throwIfAborted();
+    let base = clip.assetId;
+    if (clean) {
+      if (!has(derived.denoise)) {
+        const a = await denoiseAsset(proj, clip.assetId, progress, signal);
+        add(a);
+        derived.denoise = a.id;
+        step++;
+      }
+      base = derived.denoise!;
     }
-    base = derived.denoise!;
-  }
-  if (clip.enhance) {
-    if (!has(derived.enhance)) {
-      const a = await enhanceAsset(proj, base, progress, signal);
-      add(a);
-      derived.enhance = a.id;
-      step++;
+    if (clip.enhance) {
+      if (!has(derived.enhance)) {
+        const a = await enhanceAsset(proj, base, progress, signal);
+        add(a);
+        derived.enhance = a.id;
+        step++;
+      }
+      base = derived.enhance!;
     }
-    base = derived.enhance!;
-  }
-  if (clip.voice) {
-    if (!has(derived.voice[vk])) {
-      const a = await voiceAsset(proj, base, clip.voice, progress, signal);
-      add(a);
-      derived.voice[vk] = a.id;
-      step++;
+    if (clip.voice) {
+      if (!has(derived.voice[vk])) {
+        const a = await voiceAsset(proj, base, clip.voice, progress, signal);
+        add(a);
+        derived.voice[vk] = a.id;
+        step++;
+      }
+      base = derived.voice[vk];
     }
-    base = derived.voice[vk];
-  }
-  if (needPitch) {
-    if (!has(derived.pitch[pk])) {
-      const a = await pitchCompensatedAsset(proj, base, clip.speed, progress, signal);
-      add(a);
-      derived.pitch[pk] = a.id;
+    if (needPitch) {
+      if (!has(derived.pitch[pk])) {
+        const a = await pitchCompensatedAsset(proj, base, clip.speed, progress, signal);
+        add(a);
+        derived.pitch[pk] = a.id;
+      }
+      base = derived.pitch[pk];
     }
-    base = derived.pitch[pk];
+    return { key, assetId: base, created, derived };
+  } catch (error) {
+    // Nothing reached the project. Only this job's new files can be removed.
+    const cleanup = await Promise.allSettled(created.map((a) => deleteBlob(a.id)));
+    for (const result of cleanup) {
+      if (result.status === 'rejected') console.warn('Could not remove an incomplete audio result', result.reason);
+    }
+    throw error;
   }
-  return { key, assetId: base, created, derived };
 }
