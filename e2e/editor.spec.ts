@@ -3561,6 +3561,65 @@ test('WYSIWYG for sound: what the preview plays matches the exported mix — vol
   }
 });
 
+test('a library track matches the exported mix and releases its decoders on leaving (Q-21)', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const codecs = await countCodecs(page);
+  await tapPreviewSound(page);
+  await newProject(page);
+  const before = await codecs();
+  // Two silent stills give the catalog track six seconds and keep video decoding out of the measurement.
+  await importFiles(page, 'Media', ['photo.png', 'person.jpg']);
+  await expect(page.locator('.tl-row.main .clip')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Close tools' }).click();
+  await tool(page, 'Music').click();
+  const entry = page.locator('.music-row').filter({ hasText: '2nd Dimension' });
+  await entry.getByRole('button', { name: /^Add .* at the playhead$/ }).click();
+  const track = page.locator('.tl-row.audio .clip').first();
+  await expect(track).toBeVisible();
+  const done = page.getByRole('button', { name: 'Done', exact: true });
+  if (await done.isVisible()) await done.click();
+  const close = page.getByRole('button', { name: 'Close tools' });
+  if (await close.isVisible()) await close.click();
+
+  const { played, rate } = await playPreviewSound(page);
+  const exportSound = async () => exportedSound(await exportAs(page, info, 'Audio', 'Export audio', { loudness: false }), rate);
+  const normal = await exportSound();
+  const windows = [['library track', 0.25, 3], ['library track and fade', 3, 5.8]] as const;
+  const same = compareSound(played, normal, rate, windows);
+  expect(played.length - same.best, 'the preview played to the end').toBeGreaterThan(normal.length - rate / 2);
+  expect.soft(same.drops, 'the library track plays through without gaps').toEqual([]);
+  for (const { name, gain, rest } of same.stats) {
+    expect.soft(Math.abs(gain - 1), `level, ${name}`).toBeLessThan(0.03);
+    expect.soft(rest, `left over, ${name}`).toBeLessThan(0.06);
+  }
+
+  // Changing only the file must fail the same gain comparison.
+  await selectClip(page, track);
+  await tool(page, 'Volume').click();
+  await setValue(page, 'Volume', 0.5);
+  await done.click();
+  const half = await exportSound();
+  expect(half.length).toBe(normal.length);
+  // Keep the alignment of the actual mix. A deliberately quieter file gives the RMS search a different objective.
+  const control = windows.map(([name, from, to]) => {
+    let product = 0, energy = 0;
+    for (let i = Math.round(from * rate); i < Math.round(to * rate); i++) {
+      product += played[i + same.best] * half[i];
+      energy += half[i] ** 2;
+    }
+    const gain = product / energy;
+    expect(Math.abs(gain - 1), `control, ${name}`).toBeGreaterThanOrEqual(0.03);
+    return gain;
+  });
+
+  await page.getByRole('button', { name: 'Back to projects' }).click();
+  await expect(page.getByRole('button', { name: 'New project' })).toBeVisible();
+  await expect.poll(async () => (await codecs()).open.AudioDecoder ?? 0, { message: 'leaving the editor releases the track’s decoders' }).toBe(before.open.AudioDecoder ?? 0);
+  const released = await codecs();
+  expect(released.made.AudioDecoder ?? 0, 'the check observed a decoder').toBeGreaterThan(before.made.AudioDecoder ?? 0);
+  console.log(`Library track (${info.project.name}): ${same.header}; ${same.rows.join(' | ')}; control gain ${control.map((gain) => gain.toFixed(3)).join(', ')}; decoders created ${released.made.AudioDecoder}, left open ${released.open.AudioDecoder ?? 0}`);
+});
+
 test('WYSIWYG for a sound effect and a voice-over: what the preview plays is in the export, at its time and level (QA matrix: sound, Q-24)', async ({ page }, info) => {
   test.setTimeout(300_000);
   await tapPreviewSound(page);
