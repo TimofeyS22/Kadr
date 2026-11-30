@@ -3,6 +3,7 @@
 // export failed: the delete the person confirmed was undone without a word.
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
+import type { Project } from '../src/core/types';
 
 const fx = (n: string) => path.join(import.meta.dirname, '..', 'fixtures', n);
 
@@ -24,6 +25,21 @@ const storedKeys = (page: Page) => page.evaluate(() => new Promise<string[]>((ok
   };
 }));
 
+const storedMainVideo = (page: Page, projectId: string, clipId: string) => page.evaluate(({ key, clipId }) => new Promise<boolean>((ok, ko) => {
+  const open = indexedDB.open('kadr');
+  open.onerror = () => ko(open.error);
+  open.onsuccess = () => {
+    const req = open.result.transaction('kv').objectStore('kv').get(key);
+    req.onsuccess = () => {
+      const project = req.result as Project | undefined;
+      ok(project?.tracks.some((track) => track.kind === 'main'
+        && track.clips.some((clip) => clip.kind === 'video' && clip.id === clipId)) ?? false);
+    };
+    req.onerror = () => ko(req.error);
+    open.result.close();
+  };
+}), { key: `p:${projectId}`, clipId });
+
 async function projectWithClip(page: Page) {
   await page.goto('./');
   await page.getByRole('button', { name: 'New project' }).click();
@@ -32,10 +48,15 @@ async function projectWithClip(page: Page) {
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Media', exact: true }).click();
   await (await chooser).setFiles([fx('landscape.mp4')]);
-  await expect(page.locator('.tl-row.main .clip')).toHaveCount(1);
+  const clip = page.locator('.tl-row.main .clip');
+  await expect(clip).toHaveCount(1);
+  const clipId = await clip.getAttribute('data-clip');
+  if (!clipId) throw new Error('The imported clip has no id');
   const id = decodeURIComponent(new URL(page.url()).hash.replace(/^#\/p\//, ''));
   await expect.poll(async () => (await storedKeys(page)).filter((k) => k.startsWith('b:') || k.startsWith('c:')).length, 'the media is stored').toBeGreaterThan(0);
-  await expect.poll(async () => (await storedKeys(page)).includes(`p:${id}`), 'the project is stored').toBe(true);
+  // The empty project already has a key, and the header can say saved while the import is still pending.
+  await expect.poll(() => storedMainVideo(page, id, clipId), 'the imported clip is saved in this project').toBe(true);
+  await expect(page.locator('.ck-editor-saved')).toHaveAttribute('data-state', 'saved');
   return id;
 }
 
