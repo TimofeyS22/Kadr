@@ -13,11 +13,11 @@
 - На `a0b233b`: TypeScript, lint, build; 123 unit-файла, 818 passed / 2 skipped. [Лог](reports/team/integration/final-checks-20261130.txt).
 - На той же сборке суфлёр: 4/4 сценария WebKit/Chromium, передняя/задняя камера; сигнал есть в raw и экспорте. Источник синтетический. [Лог](reports/team/integration/final-teleprompter-20261130.txt).
 
-## Сейчас
+## Контрольная точка
 
 | Исполнитель | Работа | Состояние |
 |---|---|---|
-| Ведущий | Полный CI итогового кода | Первый [run](https://github.com/TimofeyS22/Kadr/actions/runs/46322351547): 1109 passed / 2 failed / 53 skipped. Исправления: [targeted CI](https://github.com/TimofeyS22/Kadr/actions/runs/46330891713) 4/4, 0 skip/retry. Повторный [полный CI](https://github.com/TimofeyS22/Kadr/actions/runs/46331396325) на 459ae77: shard4 выявил ещё одну model-preflight race в qa-chetko-screens:852; прежние 2 исправления прошли, другие shards ещё выполняются |
+| Ведущий | Полный CI общей ветки | [Run 46340952155](https://github.com/TimofeyS22/Kadr/actions/runs/46340952155) на 4144267 выполняется. Предыдущие два полных прогона: по 1109/2/53; все 4 обнаруженные причины тестовых отказов исправлены и независимо проверены |
 | Ведущий + registry | Бюджеты производительности | Первый suite 9/2/1 сохранён. Quiet styles A/B: 1.98/2.10 ms <16; candidate person tools 42.1 s <54. Независимая сверка принята; причина прежних выбросов не установлена |
 | Агент speech_review | Совместимость live 3e08c48 и candidate a0b233b | Exact live/candidate: 3 pass / 3 fail; legacy SW подменяет /next/. Отдельный origin L2 прошёл на обоих движках, независимое ревью принято |
 | Агент registry | CI: повторный импорт субтитров | Исправлено в 31cd6b9, 6/6 штатных + old/new delayed control, независимое ревью |
@@ -37,3 +37,5 @@ V-234 повторно воспроизведён: текущий live service w
 Сайт не публиковался. Исходная папка `/Users/timofejsemikin/Developer/kadr` сохранена; разработка ведётся в отдельных worktrees. Это контрольная точка, обновляемая ведущим при переходе этапов.
 
 Дополнительный цикл завершён: e837e64 исправляет три model-preflight теста в двух файлах. Old delayed 6/6 red, corrected controlled 6/6 green, обычные 6/6 green; независимое ревью принято. Остальные shards текущего CI ожидаются. Runtime остаётся a0b233b.
+
+Privacy recorder исправлен в 4144267: чтение raw metadata завершается после закрытия контекста; строго ограниченный pre-input bootstrap отмечается явно, остальные неполные заголовки — failure. Нормальные проверки 2/2, положительные Cookie/body/worker и отрицательные late/malformed/leak контроли прошли; независимое ревью принято. Это не исправление доказанной утечки приложения. [Отчёт](reports/team/privacy-canary-ci.md).

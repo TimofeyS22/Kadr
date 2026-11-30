@@ -63,3 +63,11 @@ Speed стартовал при load 3.22: WebKit прошёл, Chromium styles 
 `e837e64` (источник afe306f): три сценария в двух e2e-файлах явно ждут запрос модели в свежем профиле с AAC. Контроль Cache.match: прежние 6/6 красные, исправленные 6/6 зелёные; штатные 6/6. Видимость Language после отказа и 60-секундный бюджет сохранены. Независимый export reviewer одобрил exact source. [Отчёт](model-consent-ci.md). Runtime/config/lockfile по-прежнему соответствуют a0b233b; targeted lint/diff check интеграции прошли.
 
 Аналогичные helper в qa-verify-sheet-swipe/editor и optional consent при partial/warm retry qa-speech-download-stall прошли только статический аудит; их сбой не доказан и они не менялись. Три photo-only caller editor не должны принудительно ждать аудиомодель. Остальные shards полного run пока выполняются.
+
+## Второй полный прогон и проверка общего кандидата
+
+Run 46331396325 завершён за 90 минут, все 5 reports: **1109 passed / 2 failed / 53 skipped**. [Сводка](integration/ci-second-summary-20261130.md), artifact 15341662180 SHA256 `c3e53439f761bda49bba020e2c1edde890159af00126b34a242884c143e63eb5` проверен. Кроме model-consent race выше, privacy canary завис на `Promise.all(pending)` из-за raw headers раннего browser-owned /sw.js; ошибка line109 возникла уже при teardown, до planted HTTP. Причина отсутствия ответа/метаданных в CI не доказана, утечка продукта не обнаружена.
+
+`4144267` (источник1015211), test-only: закрытие контекста завершает чтение метаданных, все реальные запросы продолжают сканироваться; неполные raw headers допустимы только для строго классифицированного bodyless bootstrap до появления canaries в свежем браузере, с явным отчётом. Late/unknown/malformed incomplete metadata — failure. Новые реальные Cookie/POST controls дополняют URL/base64/worker. Обычные 2/2, held initial Chromium positive, old drain red, поздний bootstrap red, malformed POST red оба, quiet Cookie+body leak red оба. Независимое ревью exact принято. [Отчёт](privacy-canary-ci.md). Runtime/public/config/lockfile по сравнению с a0b233b не менялись.
+
+Полный [run 46340952155](https://github.com/TimofeyS22/Kadr/actions/runs/46340952155) на общем 4144267, wrapper 9c3d308234036b59a9191d343afcae686ae46ddc, запущен без дополнительных args/retries/deploy. Итог ожидается.

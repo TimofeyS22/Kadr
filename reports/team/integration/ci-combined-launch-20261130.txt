@@ -1,0 +1,3 @@
+ci-e2e: 4144267 test: drain privacy canary metadata after closing the context
+ci-e2e: pushed 9c3d308234036b59a9191d343afcae686ae46ddc to ci/e2e
+ci-e2e: run https://github.com/TimofeyS22/Kadr/actions/runs/46340952155 (if this shell dies: sh scripts/ci-e2e.sh --run 46340952155)
