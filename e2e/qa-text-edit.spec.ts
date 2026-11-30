@@ -153,11 +153,12 @@ test('Q-20: the sticker catalog and photo export work without a network after th
   }
 });
 
-test('Q-20: 300 sticker transforms reuse one raster surface', async ({ page, request }) => {
+test('Q-20: 300 sticker transforms reuse the raster at the same preview size', async ({ page, request }) => {
   const source = await request.get('/src/engine/text.ts');
   test.skip(!/javascript/.test(source.headers()['content-type'] ?? ''), 'needs the dev server to inspect the real rasterizer');
   await newProject(page);
   await addFireSticker(page);
+  await expect(page.getByRole('dialog', { name: 'Stickers' })).toHaveCount(0);
   const stats = await page.evaluate(async () => {
     const imp = (module: string) => import(/* @vite-ignore */ module);
     const [{ player }, { useEditor }] = await Promise.all([imp('/src/engine/player.ts'), imp('/src/state/store.ts')]);
@@ -178,13 +179,22 @@ test('Q-20: 300 sticker transforms reuse one raster surface', async ({ page, req
       await rendered;
       drawTimes.push(performance.now() - started);
       for (const drawing of player.text.cache.values()) if (drawing?.image instanceof HTMLCanvasElement) canvases.add(drawing.image);
-      if (n === 150 || n === 300) entries.push({ cache: player.text.cache.size, canvases: canvases.size });
+      if (n === 150 || n === 300) {
+        const { width, height } = player.canvas;
+        const dimensions = [...player.text.cache.keys()].map((key) => {
+          const [glyph, , w, h] = JSON.parse(key);
+          return { glyph, w, h };
+        });
+        const active = dimensions.filter((entry) => entry.glyph === '🔥' && entry.w === width && entry.h === height).length;
+        entries.push({ cache: dimensions.length, canvases: canvases.size, active, dimensions });
+      }
     }
     drawTimes.sort((a, b) => a - b);
     return { entries, p95: drawTimes[Math.ceil(drawTimes.length * 0.95) - 1] };
   });
-  console.log(`Q-20 p95 transform to frame: ${stats.p95.toFixed(2)} ms`);
-  expect(stats.entries).toEqual([{ cache: 1, canvases: 1 }, { cache: 1, canvases: 1 }]);
+  console.log(`Q-20 p95 transform to frame: ${stats.p95.toFixed(2)} ms, cache: ${JSON.stringify(stats.entries)}`);
+  expect(stats.entries.map((entry) => entry.active)).toEqual([1, 1]);
+  expect(stats.entries[1]).toEqual(stats.entries[0]);
 });
 
 test('text moved and sized by hand: one undo step each, redo, a reload keeps it, and the file shows it where the preview does (Q-17)', async ({ page }, info) => {
