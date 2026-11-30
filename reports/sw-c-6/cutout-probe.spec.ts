@@ -3,44 +3,48 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { audited, closeTools, exportPhoto, exportVideo, fx, importFiles, mainClips, meanAbsDiff, newProject, previewAt, probe, rgbAt, selectClip, tool, toastsSeen } from '../../e2e/qa-video-kit';
 
-audited();
+test.describe('Product path', () => {
+  audited();
 
-test('Measure the visible and exported impact of SW-C-6', async ({ page }, info) => {
-  test.setTimeout(240_000);
-  const clips = mainClips(page);
-  const cutout = tool(page, 'Cutout');
-  await newProject(page);
-  await importFiles(page, 'Media', ['photo.png']);
-  await expect(clips).toHaveCount(1);
-  const capture = async () => {
-    await closeTools(page);
-    const preview = rgbAt(await previewAt(page, info, 1.5));
-    const photo = rgbAt(await exportPhoto(page, info));
-    const path = await exportVideo(page, info);
-    return { preview, photo, video: rgbAt(path, 45), media: probe(path) };
-  };
-  const plain = await capture();
-  await selectClip(page, clips.first());
-  await cutout.click();
-  await expect(cutout).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
-  expect(await toastsSeen(page)).toContain('Background removed. Works best with people in the frame.');
-  const after = await capture();
-  const differences = {
-    preview: meanAbsDiff(plain.preview, after.preview),
-    photo: meanAbsDiff(plain.photo, after.photo),
-    video: meanAbsDiff(plain.video, after.video),
-    afterPreviewVsPhoto: meanAbsDiff(after.preview, after.photo),
-    afterPreviewVsVideo: meanAbsDiff(after.preview, after.video),
-  };
-  console.log(info.project.name, JSON.stringify({ differences, media: after.media }));
-  expect(differences.preview).toBeGreaterThan(5);
-  expect(differences.photo).toBeGreaterThan(5);
-  expect(differences.video).toBeGreaterThan(5);
+  test('Measure the visible and exported impact of SW-C-6', async ({ page }, info) => {
+    test.setTimeout(240_000);
+    const clips = mainClips(page);
+    const cutout = tool(page, 'Cutout');
+    await newProject(page);
+    await importFiles(page, 'Media', ['photo.png']);
+    await expect(clips).toHaveCount(1);
+    const capture = async () => {
+      await closeTools(page);
+      const preview = rgbAt(await previewAt(page, info, 1.5));
+      const photo = rgbAt(await exportPhoto(page, info));
+      const path = await exportVideo(page, info);
+      return { preview, photo, video: rgbAt(path, 45), media: probe(path) };
+    };
+    const plain = await capture();
+    await selectClip(page, clips.first());
+    await cutout.click();
+    await expect(cutout).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+    expect(await toastsSeen(page)).toContain('Background removed. Works best with people in the frame.');
+    const after = await capture();
+    const differences = {
+      preview: meanAbsDiff(plain.preview, after.preview),
+      photo: meanAbsDiff(plain.photo, after.photo),
+      video: meanAbsDiff(plain.video, after.video),
+      afterPreviewVsPhoto: meanAbsDiff(after.preview, after.photo),
+      afterPreviewVsVideo: meanAbsDiff(after.preview, after.video),
+    };
+    console.log(info.project.name, JSON.stringify({ differences, media: after.media }));
+    expect(differences.preview).toBeGreaterThan(5);
+    expect(differences.photo).toBeGreaterThan(5);
+    expect(differences.video).toBeGreaterThan(5);
+  });
 });
 
 test('Measure raw selfie masks', async ({ page }, info) => {
   const walk = info.outputPath('walk.png');
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', '0.5', '-i', fx('walk.mp4'), '-frames:v', '1', walk]);
+  const origin = new URL(info.project.use.baseURL!).origin;
+  await page.route(url => url.origin !== origin, route => route.abort());
   await page.route('**/__mask-probe', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Probe</title>' }));
   for (const file of [fx('photo.png'), fx('person.jpg'), walk, fx('crowd.png')]) {
     await page.route('**/probe-' + file.split('/').at(-1), route => route.fulfill({path: file}));
