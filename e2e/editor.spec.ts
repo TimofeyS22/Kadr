@@ -15,6 +15,8 @@ const pageErrors: string[] = [];
 const ALLOWED_HOSTS = [/^localhost$/, /^127\.0\.0\.1$/, /^timofeys22\.github\.io$/, /^huggingface\.co$/, /\.huggingface\.co$/, /\.hf\.co$/];
 const network: { method: string; url: string; body: number }[] = [];
 const consoleErrors: string[] = [];
+const consoleLog = path.join(import.meta.dirname, '..', 'test-results', 'console-errors.txt');
+let consoleRecorderStarted = false;
 // Connections the CSP blocked (they never reach the network log above). MediaPipe's own telemetry tries Google's
 // ODML logging endpoint; the CSP stops it. Any other blocked destination is a new attempt to phone home: it fails.
 const KNOWN_BLOCKED = [/^odml\.pa\.googleapis\.com$/];
@@ -35,6 +37,12 @@ test.beforeEach(async ({ page }) => {
     if (csp) blocked.push(csp[1]);
   });
   page.context().on('response', (r) => { if (r.status() >= 400) consoleErrors.push(`HTTP ${r.status()} ${r.url().slice(0, 200)}`); });
+  if (!consoleRecorderStarted) {
+    fs.mkdirSync(path.dirname(consoleLog), { recursive: true });
+    // Workers may share this file. Opening in append mode records activation without erasing another worker's messages.
+    fs.closeSync(fs.openSync(consoleLog, 'a'));
+    consoleRecorderStarted = true;
+  }
   await page.addInitScript(() => {
     localStorage.setItem('kadr.tips', '99'); localStorage.setItem('kadr.iosFormatCard.v1', '1');
     localStorage.setItem('kadr.undoMoved.v1', '1'); // the move of Undo is seen (Chetko Ч4 release 3): its row would narrow the frame
@@ -62,9 +70,7 @@ test.afterEach(async ({ page }, info) => {
   expect(sent.map((r) => `${r.method} ${r.url} (${r.body} bytes)`), 'requests that send data').toEqual([]);
   expect(blocked.filter((u) => !KNOWN_BLOCKED.some((h) => h.test(new URL(u).hostname))), 'connections the CSP had to block').toEqual([]);
   // Console errors are collected for triage (docs/11), not failed on: some come from the browser itself.
-  // The folder is missing in a fresh checkout and when --output points elsewhere: the notes must not fail the test.
-  if (consoleErrors.length) fs.mkdirSync(path.join(import.meta.dirname, '..', 'test-results'), { recursive: true });
-  if (consoleErrors.length) fs.appendFileSync(path.join(import.meta.dirname, '..', 'test-results', 'console-errors.txt'), `## ${info.project.name} › ${info.title}\n${[...new Set(consoleErrors)].join('\n')}\n\n`);
+  if (consoleErrors.length) fs.appendFileSync(consoleLog, `## ${info.project.name} › ${info.title}\n${[...new Set(consoleErrors)].join('\n')}\n\n`);
   expect(pageErrors, 'uncaught errors in the page').toEqual([]);
   expect(await page.evaluate(() => (window as unknown as { __toastErrors: string[] }).__toastErrors) ?? [], 'error toasts').toEqual([]);
 });

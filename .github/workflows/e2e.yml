@@ -173,6 +173,7 @@ jobs:
           for _ in $(seq 60); do curl -sf http://127.0.0.1:4191/ > /dev/null && exit 0; sleep 1; done
           cat "$RUNNER_TEMP/preview.log"; exit 1
       - name: Playwright
+        id: playwright
         env:
           E2E_URL: http://127.0.0.1:4191/
           NEW_DIST: ${{ runner.temp }}/dist
@@ -195,6 +196,31 @@ jobs:
           name: blob-${{ matrix.shard }}
           path: blob-report
           retention-days: 7
+      - name: Record console audit coverage
+        if: ${{ !cancelled() }}
+        env:
+          PLAYWRIGHT_OUTCOME: ${{ steps.playwright.outcome }}
+        run: |
+          node --input-type=module <<'JS'
+          import { existsSync, statSync, writeFileSync } from 'node:fs';
+          const log = 'test-results/console-errors.txt';
+          const recorderStarted = existsSync(log);
+          const coverage = {
+            playwrightStep: process.env.PLAYWRIGHT_OUTCOME || 'not-run',
+            editorConsoleRecorderStarted: recorderStarted,
+            consoleLogBytes: recorderStarted ? statSync(log).size : null,
+          };
+          writeFileSync('console-audit.json', JSON.stringify(coverage, null, 2) + '\n');
+          JS
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: console-audit-${{ matrix.shard }}
+          path: |
+            console-audit.json
+            test-results/console-errors.txt
+          retention-days: 7
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
