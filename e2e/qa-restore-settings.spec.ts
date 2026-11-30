@@ -4,7 +4,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
 import { createAudioClip, createProject, createTextClip } from '../src/core/defaults';
 import type { Asset, Project } from '../src/core/types';
-import { audits, exportAs, probe, rmsDb, samples, selectClip, storedProject, tool } from './qa-platform-kit';
+import { audits, exportAs, probe, rmsDb, samples, selectClip, storedProject, toastErrors, tool } from './qa-platform-kit';
 
 audits({ quick: false });
 
@@ -90,7 +90,7 @@ test('V-205 ZIP repairs an old attachment using its existing processing cache', 
   expect(rmsDb(samples(file), 0.2, 0.8), 'the corrected cached tone plays instead of the old attachment').toBeGreaterThan(-30);
 });
 
-test('V-205 speed curve switches its cached sound in the same Undo step', async ({ page }, info) => {
+async function restoreCurveSound(page: Page, info: TestInfo) {
   const p = createProject('Curve sound', '16:9');
   const audio: Asset = { id: 'source', kind: 'audio', name: 'source.wav', mime: 'audio/wav', duration: 1, size: 96_000, width: 0, height: 0, hasAudio: true };
   p.assets.source = { ...audio, derived: { sync: 2, denoise: 'clean', pitch: { dp2: 'pitched' } } };
@@ -104,6 +104,10 @@ test('V-205 speed curve switches its cached sound in the same Undo step', async 
     'media/clean': wave(info, 'clean', 'sine=frequency=440:sample_rate=48000'),
     'media/pitched': wave(info, 'pitched', 'sine=frequency=880:sample_rate=48000'),
   });
+}
+
+test('V-205 speed curve switches its cached sound in the same Undo step', async ({ page }, info) => {
+  await restoreCurveSound(page, info);
   const check = async (curve: boolean) => {
     await expect.poll(async () => {
       const saved = await storedProject<Project>(page);
@@ -137,4 +141,45 @@ test('V-205 speed curve switches its cached sound in the same Undo step', async 
   await check(true);
   await history('Redo');
   await check(false);
+});
+
+test.describe('sound job error presentation', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('a late sound error after Cancel stays silent and a current failure is shown', async ({ page }, info) => {
+    let release!: () => void;
+    let requested!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const request = new Promise<void>((resolve) => { requested = resolve; });
+    await page.route(/\/audiofx(?:-[^/?]+\.js|\.ts)(?:\?.*)?$/, async (route) => {
+      requested();
+      await held;
+      await route.fulfill({
+        contentType: 'text/javascript',
+        body: 'export async function prepareClipSound() { throw new Error("held sound failure"); }',
+      });
+    }, { times: 1 });
+    try {
+      await restoreCurveSound(page, info);
+      await selectClip(page, page.locator('.tl-row.audio .clip').first());
+      await tool(page, 'Speed').click();
+      const curve = page.getByRole('radio', { name: 'Curve', exact: true });
+      await curve.click();
+      await request;
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+      release();
+
+      // The mode buttons return when the rejected promise has passed through the job's catch and finally.
+      await expect(curve).toBeVisible();
+      await expect(page.getByRole('radio', { name: 'Normal', exact: true })).toBeChecked();
+      expect(await toastErrors(page), 'the cancelled job did not show its error').toEqual([]);
+
+      await curve.click();
+      await expect(page.locator('.toast.error')).toContainText('Sound processing failed');
+      expect(await toastErrors(page)).toHaveLength(1);
+      await expect(page.getByRole('radio', { name: 'Normal', exact: true })).toBeChecked();
+    } finally {
+      release();
+    }
+  });
 });

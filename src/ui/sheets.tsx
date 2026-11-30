@@ -383,11 +383,14 @@ function useSoundJob(clipId: string) {
     abort.current?.abort();
     const ac = new AbortController();
     abort.current = ac;
+    const session = editor().session;
     setBusy(0);
     try {
       await job((f) => { if (abort.current === ac) setBusy(f); }, ac.signal);
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') editor().toast(t('Sound processing failed: {error}', { error: errorMessage(e) }), 'error');
+      if (!ac.signal.aborted && abort.current === ac && editor().session === session && (e as Error).name !== 'AbortError') {
+        editor().toast(t('Sound processing failed: {error}', { error: errorMessage(e) }), 'error');
+      }
     } finally {
       if (abort.current === ac) setBusy(null);
     }
