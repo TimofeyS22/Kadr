@@ -106,3 +106,45 @@ test.describe(() => {
     await net.close();
   });
 });
+
+test('Music opens on the next visible sheet frame within the tap budget (Q-21)', async ({ page, context, browserName }, info) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.locator('.aspect-card', { hasText: '9:16' }).click();
+  await expect(page.locator('.preview-canvas')).toBeVisible();
+  const cdp = browserName === 'chromium' ? await context.newCDPSession(page) : undefined;
+  await cdp?.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  const taps: number[] = [];
+  try {
+    for (let i = 0; i < 3; i++) {
+      await page.evaluate(() => {
+        const w = window as unknown as { musicTapMs?: number };
+        w.musicTapMs = undefined;
+        const music = [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Music');
+        if (!music) throw new Error('Music tool is missing');
+        music.addEventListener('click', (event) => {
+          const start = event.timeStamp;
+          const check = (now: number) => {
+            const r = document.querySelector('.sheet')?.getBoundingClientRect();
+            if (r && r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight) w.musicTapMs = now - start;
+            else requestAnimationFrame(check);
+          };
+          requestAnimationFrame(check);
+        }, { once: true });
+      });
+      await tool(page, 'Music').click();
+      const latency = () => page.evaluate(() => (window as unknown as { musicTapMs?: number }).musicTapMs);
+      await expect.poll(latency).toBeGreaterThanOrEqual(0);
+      taps.push((await latency())!);
+      await expect(sheet(page)).toBeVisible();
+      await page.getByRole('button', { name: 'Done' }).click();
+      await expect(sheet(page)).toHaveCount(0);
+    }
+  } finally {
+    await cdp?.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await cdp?.detach();
+  }
+  console.log(`Music sheet (${info.project.name}${cdp ? ', CPU 4× slowed' : ''}): ${taps.map((ms) => ms.toFixed(1)).join(', ')} ms`);
+  const median = [...taps].sort((a, b) => a - b)[1];
+  if (cdp) expect(median, 'median tap to first animation frame with Music visible').toBeLessThanOrEqual(100);
+});
