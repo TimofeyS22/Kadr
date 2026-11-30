@@ -75,6 +75,18 @@ describe('repairBackup (the rest of a backup is not trusted either)', () => {
     expect(b.lut).toBeUndefined();
   });
 
+  it('discards a damaged beat grid while retaining the audio and other valid beat grids', () => {
+    const p = project();
+    const audio = { ...photo, kind: 'audio' as const, width: 0, height: 0, duration: 8, hasAudio: true };
+    p.assets.valid = { ...audio, id: 'valid', beats: { bpm: 120, times: [0.5, 1] } };
+    p.assets.damaged = { ...audio, id: 'damaged', beats: { bpm: 120, times: [0.5, null] as never } };
+
+    expect(repairBackup(p)).toBe(0);
+    expect(p.assets.valid.beats).toEqual({ bpm: 120, times: [0.5, 1] });
+    expect(p.assets.damaged).toMatchObject({ id: 'damaged', kind: 'audio', duration: 8 });
+    expect(p.assets.damaged.beats).toBeUndefined();
+  });
+
   it('leaves out media with impossible numbers (their clips go with them later) and fonts without a file', () => {
     const p = project();
     p.assets.v = { ...photo, id: 'v', kind: 'video', duration: -1 };
