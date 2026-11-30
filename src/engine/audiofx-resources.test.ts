@@ -1,3 +1,4 @@
+import { SOUND_SYNC } from '../core/timeline';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Rnnoise } from '@shiguredo/rnnoise-wasm';
 import { getFirstEncodableAudioCodec } from 'mediabunny';
@@ -123,4 +124,22 @@ it('reuses the completed effect on repeat without allocating another decoder or 
   expect(importFile).toHaveBeenCalledTimes(1);
   expect(io.finalize).toHaveBeenCalledTimes(1);
   expect(deleteBlob).not.toHaveBeenCalled();
+});
+
+it('keeps the previously stored clean track and deletes only the new enhancement after an effect failure', async () => {
+  const p = project();
+  const cached = { ...source, id: 'cached-before-this-job' };
+  const made = { ...source, id: 'new-enhancement' };
+  p.assets[cached.id] = cached;
+  p.assets[source.id].derived = { sync: SOUND_SYNC, denoise: cached.id, pitch: {}, voice: {} };
+  const before = structuredClone(p.assets);
+  vi.mocked(getFirstEncodableAudioCodec).mockResolvedValueOnce('aac').mockResolvedValueOnce(null);
+  vi.mocked(importFile).mockResolvedValueOnce(made);
+
+  await expect(prepareClipSound(p, { ...clip, enhance: true, voice: 'robot' }, ignoreProgress, new AbortController().signal)).rejects.toThrow('cannot encode audio');
+
+  expect(Rnnoise.load).not.toHaveBeenCalled();
+  expect(importFile).toHaveBeenCalledTimes(1);
+  expect(p.assets).toEqual(before);
+  expect(deleteBlob).toHaveBeenCalledExactlyOnceWith(made.id);
 });
