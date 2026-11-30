@@ -17,7 +17,7 @@ import {
 } from '../core/types';
 import { errorMessage, track } from '../lib/telemetry';
 import { editor, useEditor, type SheetId } from '../state/store';
-import { detachSelectedAudio, editClip, updateClipSound, toggleFlip } from './actions';
+import { detachSelectedAudio, editClip, updateClipSound, updateClipCurve, toggleFlip } from './actions';
 import { Chips, ClipScrub, KeyHint, Sheet, Slider, Swatches, Toggle, Values, num, pct, secs, signed, useSheetGuard } from './controls';
 import { StylePicker, type TileDraw } from './picker';
 import { FontPicker } from './FontPicker';
@@ -101,14 +101,19 @@ const toPos = (s: number) => Math.log(s / 0.1) / Math.log(100);
 const fromPos = (p: number) => Math.round(0.1 * 100 ** p * 100) / 100;
 
 function SpeedBody({ clip }: { clip: Clip }) {
+  const { runJob, progress } = useSoundJob(clip.id);
   if (clip.kind !== 'video' && clip.kind !== 'audio') return null;
   const set = (v: number) => useEditor.getState().commit((d) => setSpeed(d, clip.id, v), `speed:${clip.id}`);
   const curve = (points: number[] | null, key?: string) => useEditor.getState().commit((d) => setCurve(d, clip.id, points), key);
+  if (progress) return progress;
   const preset = clip.curve && CURVE_PRESETS.find((p) => p.points.join() === clip.curve!.join())?.id;
   return (
     <>
       <Chips even options={['normal', 'curve'] as const} value={clip.curve ? 'curve' : 'normal'} render={(m) => (m === 'normal' ? t('Normal') : t('Curve'))}
-        onChange={(m) => curve(m === 'curve' ? CURVE_PRESETS[0].points : null)} />
+        onChange={(m) => {
+          if ((m === 'curve') === !!clip.curve) return;
+          void runJob((report, signal) => updateClipCurve(clip.id, m === 'curve' ? CURVE_PRESETS[0].points : null, report, signal));
+        }} />
       {/* The sheet is named «Скорость»: the Scale needs its own name only as the base of a curve. */}
       <Values label={t('Speed')} named={!!clip.curve}>
         <Slider label={clip.curve ? t('Base speed') : t('Speed')} value={toPos(clip.speed)} min={0} max={1} step={0.001} format={(p) => `${num(fromPos(p))}×`} onChange={(p) => set(fromPos(p))} reset={toPos(1)} marks={[0.25, 0.5, 1, 2, 4].map(toPos)} />
@@ -374,13 +379,13 @@ function useSoundJob(clipId: string) {
   useSheetGuard(busy !== null ? t('This is still running. Tap again to stop it.') : null);
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
-  const run = async (change: (c: SoundClip) => void) => {
+  const runJob = async (job: (report: (f: number) => void, signal: AbortSignal) => Promise<void>) => {
     abort.current?.abort();
     const ac = new AbortController();
     abort.current = ac;
     setBusy(0);
     try {
-      await updateClipSound(clipId, change, setBusy, ac.signal);
+      await job((f) => { if (abort.current === ac) setBusy(f); }, ac.signal);
     } catch (e) {
       if ((e as Error).name !== 'AbortError') editor().toast(t('Sound processing failed: {error}', { error: errorMessage(e) }), 'error');
     } finally {
@@ -393,7 +398,7 @@ function useSoundJob(clipId: string) {
       <Button onClick={() => abort.current?.abort()}>{t('Cancel')}</Button>
     </div>
   );
-  return { run, progress };
+  return { run: (change: (c: SoundClip) => void) => runJob((report, signal) => updateClipSound(clipId, change, report, signal)), runJob, progress };
 }
 
 /** Copies the license proof of a library track (for a Content ID dispute or a video description). */

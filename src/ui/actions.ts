@@ -1,4 +1,5 @@
 // User-level editing actions shared by the toolbar, sheets and keyboard shortcuts.
+import { produce } from 'immer';
 import { clipWordsOnTimeline, mergeCaptionWords, parseSubtitles, setCaptionLayout, setClipWords, toSrt, type CaptionLayout } from '../core/captions';
 import { anim, createAudioClip, createCaptionClip, createImageClip, createTextClip, createVideoClip, uid } from '../core/defaults';
 import { MAX_CUBE_BYTES, parseCube, toBase64 } from '../core/lut';
@@ -6,7 +7,7 @@ import { endWithVideo, fitTrack, type LibraryTrack, type MusicManifest } from '.
 import { CAPTION_ACCENT, CAPTION_PRESETS } from '../core/presets';
 import {
   clipEnd, deleteClip, deleteClips, endWithContent, detachAudio, duplicateClip, duplicateClips, moveClipsBy, expectedAudioKey, findClip, insertFreezeFrame, forwardIn, insertMain, isSound, mainTrack, mirrorPrivacyKeys, placeClip, projectDuration,
-  needsSoundJob, reversedSpan, sourceTime, splitClip, clone,
+  needsSoundJob, reversedSpan, sourceTime, splitClip, setCurve,
 } from '../core/timeline';
 import type { Asset, CaptionClip, CaptionWord, Clip, ImageClip, Project, SoundClip, VideoClip } from '../core/types';
 import { deleteBlob, getBlob } from '../storage/db';
@@ -418,36 +419,54 @@ export async function exportSubtitles(): Promise<void> {
  * Changes a clip's sound settings (noise reduction, keep pitch) and builds the processed sound on device if
  * needed. Until processing finishes the clip plays its source sound.
  */
-export async function updateClipSound(clipId: string, change: (c: SoundClip) => void, onProgress: (f: number) => void, signal: AbortSignal): Promise<void> {
-  const p = editor().project;
-  const f = p ? findClip(p, clipId) : null;
-  if (!p || !f || !isSound(f.clip)) return;
-  // The settings change together with their sound, never before it: a Cancel or a failure midway left the switch on,
-  // the preview playing the plain sound and the export making the processed one — a file unlike the preview (SW-D-6).
-  const clip = clone(f.clip);
-  change(clip);
-  const changed = JSON.stringify(clip) !== JSON.stringify(f.clip);
+export function updateClipSound(clipId: string, change: (c: SoundClip) => void, onProgress: (f: number) => void, signal: AbortSignal): Promise<void> {
+  return updateSoundEdit(clipId, (p) => {
+    const clip = findClip(p, clipId)?.clip;
+    if (clip && isSound(clip)) change(clip);
+  }, onProgress, signal);
+}
+
+/** Changing speed mode also changes which processed stages the clip plays. */
+export function updateClipCurve(clipId: string, points: number[] | null, onProgress: (f: number) => void, signal: AbortSignal): Promise<void> {
+  return updateSoundEdit(clipId, (p) => setCurve(p, clipId, points), onProgress, signal);
+}
+
+async function updateSoundEdit(
+  clipId: string, edit: (p: Project) => void, onProgress: (f: number) => void, signal: AbortSignal,
+): Promise<void> {
+  signal.throwIfAborted();
+  const { project: p, session } = editor();
+  const original = p && findClip(p, clipId)?.clip;
+  if (!p || !original || !isSound(original)) return;
+  // Prepare the target sound before applying the edit, so Cancel leaves both the clip and its sound in place.
+  const next = produce(p, edit);
+  const clip = findClip(next, clipId)?.clip;
+  if (!clip || !isSound(clip)) return;
   const key = expectedAudioKey(clip);
   const ready = !!key && clip.audioKey === key && !!clip.audioAssetId && !!p.assets[clip.audioAssetId];
-  // Only a clip whose file has sound gets a job (SW-C-4); the change of settings still goes in, with nothing to attach.
-  const r = key && !ready && needsSoundJob(p, clip) ? await (await import('../engine/audiofx')).prepareClipSound(p, clip, onProgress, signal) : null;
+  const r = !ready && needsSoundJob(p, clip) ? await (await import('../engine/audiofx')).prepareClipSound(p, clip, onProgress, signal) : null;
+  const current = editor();
+  if (signal.aborted || current.session !== session || !current.project
+    || findClip(current.project, clipId)?.clip !== original || current.project.assets[clip.assetId] !== p.assets[clip.assetId]) {
+    if (r) await Promise.allSettled(r.created.map((a) => deleteBlob(a.id)));
+    signal.throwIfAborted();
+    return;
+  }
   const apply = (d: Project) => {
+    if (next !== p) edit(d);
     if (r) {
       for (const a of r.created) d.assets[a.id] = a;
       const src = d.assets[clip.assetId];
       if (src) src.derived = r.derived;
     }
     const g = findClip(d, clipId);
-    if (!g || !isSound(g.clip)) return;
-    if (changed) change(g.clip);
-    if (ready || expectedAudioKey(g.clip) !== key) return; // settings changed meanwhile
+    if (!g || !isSound(g.clip) || ready) return;
     if (r?.assetId) { g.clip.audioAssetId = r.assetId; g.clip.audioKey = key; }
     else { delete g.clip.audioAssetId; delete g.clip.audioKey; }
   };
-  // A change of settings is one undo step with its sound. A sound made for settings already there (natural pitch after
-  // a speed change, the export's preparation) is no edit of its own: undo goes straight back to the previous settings.
-  if (changed) editor().commit(apply);
-  else editor().amend(apply);
+  // One history step applies the edit and its sound. Preparing already-set options stays outside history.
+  if (next !== p) current.commit(apply);
+  else current.amend(apply);
 }
 
 /** Clips whose processed sound (natural pitch, noise reduction, voice enhance) is missing or out of date. */

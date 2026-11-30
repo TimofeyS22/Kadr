@@ -4,7 +4,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
 import { createAudioClip, createProject, createTextClip } from '../src/core/defaults';
 import type { Asset, Project } from '../src/core/types';
-import { audits, exportAs, probe, rmsDb, samples, storedProject } from './qa-platform-kit';
+import { audits, exportAs, probe, rmsDb, samples, selectClip, storedProject, tool } from './qa-platform-kit';
 
 audits({ quick: false });
 
@@ -88,4 +88,53 @@ test('V-205 ZIP repairs an old attachment using its existing processing cache', 
   }, { timeout: 5_000 }).toEqual({ key: 'd~3', cleanReused: true, sync: 2, oldPitchKept: true, files: 3 });
   const file = await exportAs(page, info, 'Audio', { loudness: false });
   expect(rmsDb(samples(file), 0.2, 0.8), 'the corrected cached tone plays instead of the old attachment').toBeGreaterThan(-30);
+});
+
+test('V-205 speed curve switches its cached sound in the same Undo step', async ({ page }, info) => {
+  const p = createProject('Curve sound', '16:9');
+  const audio: Asset = { id: 'source', kind: 'audio', name: 'source.wav', mime: 'audio/wav', duration: 1, size: 96_000, width: 0, height: 0, hasAudio: true };
+  p.assets.source = { ...audio, derived: { sync: 2, denoise: 'clean', pitch: { dp2: 'pitched' } } };
+  p.assets.clean = { ...audio, id: 'clean', name: 'clean.wav' };
+  p.assets.pitched = { ...audio, id: 'pitched', name: 'pitched.wav' };
+  const clip = createAudioClip(audio);
+  Object.assign(clip, { speed: 2, duration: 0.5, denoise: true, audioAssetId: 'pitched', audioKey: 'dp2~2' });
+  p.tracks.push({ id: 'audio', kind: 'audio', clips: [clip] });
+  await restore(page, info, p, {
+    'media/source': wave(info, 'source', 'anullsrc=r=48000:cl=mono'),
+    'media/clean': wave(info, 'clean', 'sine=frequency=440:sample_rate=48000'),
+    'media/pitched': wave(info, 'pitched', 'sine=frequency=880:sample_rate=48000'),
+  });
+  const check = async (curve: boolean) => {
+    await expect.poll(async () => {
+      const saved = await storedProject<Project>(page);
+      const sound = saved.tracks.find((t) => t.kind === 'audio')?.clips[0];
+      if (sound?.kind !== 'audio') return null;
+      return { curve: !!sound.curve, key: sound.audioKey, asset: saved.assets[sound.audioAssetId ?? '']?.name, files: Object.keys(saved.assets).length };
+    }, { timeout: 5_000 }).toEqual({
+      curve, key: curve ? 'd~3' : 'dp2~2', asset: curve ? 'clean.wav' : 'pitched.wav', files: 3,
+    });
+  };
+  const openSpeed = async () => {
+    await selectClip(page, page.locator('.tl-row.audio .clip').first());
+    await tool(page, 'Speed').click();
+  };
+  const done = () => page.getByRole('button', { name: 'Done', exact: true }).click();
+  const history = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await check(false);
+  await openSpeed();
+  await page.getByRole('radio', { name: 'Curve', exact: true }).click();
+  await check(true);
+  await done();
+  await history('Undo');
+  await check(false);
+  await history('Redo');
+  await check(true);
+  await openSpeed();
+  await page.getByRole('radio', { name: 'Normal', exact: true }).click();
+  await check(false);
+  await done();
+  await history('Undo');
+  await check(true);
+  await history('Redo');
+  await check(false);
 });
