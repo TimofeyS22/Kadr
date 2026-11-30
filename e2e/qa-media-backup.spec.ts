@@ -109,7 +109,13 @@ test('backup edges: an empty project and a 60 s 1080p video come back whole; the
     await opens(page, `${name} (restored)`).click();
     await expect(page.locator('.tl-row.main .clip')).toHaveCount(2, { timeout: 60_000 });
     const drawn = () => page.evaluate(() => (window as unknown as { __kadrPerf: { drawn: number; last: { t: number; exact: boolean } } }).__kadrPerf);
-    await page.locator('.tl-scroll').evaluate((el) => { el.scrollLeft = 45 * 60; });
+    const timeline = page.locator('.tl-scroll');
+    // The clips attach before the viewport measurement places the first clip under the playhead.
+    await expect.poll(() => timeline.evaluate((el) => {
+      const first = el.querySelector<HTMLElement>('.tl-row.main .clip');
+      return el.clientWidth > 0 && first?.offsetLeft === Math.round(el.clientWidth / 2);
+    }), { message: 'the restored timeline has measured its viewport' }).toBe(true);
+    await timeline.evaluate((el) => { el.scrollLeft = 45 * 60; });
     await expect.poll(() => time(page)).toBe('0:45.0');
     await expect.poll(async () => { const p = await drawn(); return p.last.exact && Math.abs(p.last.t - 45) < 0.1; }, { message: 'the exact frame at 0:45', timeout: 60_000 }).toBe(true);
     await back(page);

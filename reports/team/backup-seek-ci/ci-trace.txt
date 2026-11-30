@@ -1,0 +1,12 @@
+GitHub Actions run 46350416440, job 141622744737, failures-5 artifact 15348842142.
+Members read with HTTP Range, verified by zipfile member CRC.
+trace.zip CRC 8a97f1c1 / SHA-256 7a4a1aa77ce7f231c21304bcc81f164fffa9bccbe3a2f63cb5a8ff63b859c928
+error-context.md CRC 78e10b78
+CI Project 1.kadr 62,559,120 bytes, CRC 6d0baca6 / SHA-256 2304689d4dbc50a1cd91eb2d9537d0f7d4e3c1839e79fb6849f81988fa3d2fce
+
+1-trace.trace, reconstructed snapshots, browser monotonic ms
+40506.435  After assertion that reopened project has 2 main clips. x0, time0, Play, content CSS width3780, first clip left0.
+40559.497  Locator .tl-scroll resolved for the seek. Same unmeasured geometry, x0, time0, Play.
+40583.272  scrollLeft=45*60 evaluation finishes. Original test has no readback, setter stack or captured native scroll event.
+41284.438  First clock polling snapshot. CSS width4192, first clip left206, x0, time0, Play.
+           Every clock sample stayed 0:00.0. Exact-frame assertion at 45 s was not reached.

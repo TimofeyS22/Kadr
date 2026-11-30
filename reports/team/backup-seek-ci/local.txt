@@ -1,0 +1,12 @@
+Initial uninstrumented run of the patched backup test
+Chromium: after both 0:45.0 and exact-frame polls passed, saving the second new backup copy failed with ENOSPC.
+WebKit: full case passed, including two complete duplicate downloads.
+Local cleanup: two byte-identical generated WebKit double-download copies (62,531,198 bytes each) removed.
+SHA-256 of each: 9fd31491815b597d20a6b079c2fc4374ce80e40820280ffcc20c9ebc66d419e7.
+CI input, local original generated archives, original Playwright log, and failed Chromium trace retained.
+Free space observed after cleanup and APFS reclamation: 1.1 GiB.
+
+Chromium rerun, exact same test source and build, workers=1 retries=0.
+double tap on backup (android-chromium): 2 file(s)
+  ✓  1 [android-chromium] › e2e/qa-media-backup.spec.ts:59:1 › backup edges: an empty project and a 60 s 1080p video come back whole; the same backup twice gives two projects with their own media; a cancelled pick and a double tap change nothing (QA matrix Q-4) (15.8s)
+  1 passed (16.1s)

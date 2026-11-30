@@ -1,0 +1,60 @@
+pre-e51 chromium early
+  setter: requested 2700, applied 2700, pad 0, viewport 412
+  scroll event: trusted True, held True, x 2700, t 0:00.0
+  deliver ResizeObserver: x 2700, pad 0, t 0:00.0
+  setter: requested 0, applied 0, pad 206, viewport 412
+  app stack: ['Error', '    at HTMLDivElement.set (eval at evaluate (:311:30), <anonymous>:16:22)', '    at n (http://127.0.0.1:4693/assets/Editor-Du70JyYZ.js:2:38084)', '    at http://127.0.0.1:4693/assets/Editor-Du70JyYZ.js:2:38119', '    at Cl (http://127.0.0.1:4693/assets/index-Bv30A4Si.js:9:95040)']
+  scroll event: trusted True, held True, x 0, t 0:00.0
+  before replay: x 0, pad 206, t 0:00.0
+  scroll event: trusted False, held False, x 0, t 0:00.0
+  paused final x 0, t 0:00.0, exact frame 0 (True)
+pre-e51 chromium ready
+  deliver ResizeObserver: x 0, pad 0, t 0:00.0
+  setter: requested 2700, applied 2700, pad 206, viewport 412
+  scroll event: trusted True, held False, x 2700, t 0:00.0
+  paused final x 2700, t 0:45.0, exact frame 45 (True)
+pre-e51 webkit early
+  setter: requested 2700, applied 2700, pad 0, viewport 393
+  scroll event: trusted True, held True, x 2700, t 0:00.0
+  deliver ResizeObserver: x 2700, pad 0, t 0:00.0
+  setter: requested 0, applied 0, pad 197, viewport 393
+  app stack: ['set@', 'n@http://127.0.0.1:4693/assets/Editor-Du70JyYZ.js:2:38073', '@http://127.0.0.1:4693/assets/Editor-Du70JyYZ.js:2:38120', 'Cl@http://127.0.0.1:4693/assets/index-Bv30A4Si.js:9:95041', '_u@http://127.0.0.1:4693/assets/index-Bv30A4Si.js:9:104511']
+  scroll event: trusted True, held True, x 0, t 0:00.0
+  before replay: x 0, pad 197, t 0:00.0
+  scroll event: trusted False, held False, x 0, t 0:00.0
+  paused final x 0, t 0:00.0, exact frame 0 (True)
+pre-e51 webkit ready
+  deliver ResizeObserver: x 0, pad 0, t 0:00.0
+  setter: requested 2700, applied 2700, pad 197, viewport 393
+  scroll event: trusted True, held False, x 2700, t 0:00.0
+  paused final x 2700, t 0:45.0, exact frame 45 (True)
+current chromium early
+  setter: requested 2700, applied 2700, pad 0, viewport 412
+  scroll event: trusted True, held True, x 2700, t 0:00.0
+  deliver ResizeObserver: x 2700, pad 0, t 0:00.0
+  setter: requested 0, applied 0, pad 206, viewport 412
+  app stack: ['Error', '    at HTMLDivElement.set (eval at evaluate (:311:30), <anonymous>:16:22)', '    at n (http://127.0.0.1:4693/assets/Editor-DI1tOJxs.js:2:38088)', '    at http://127.0.0.1:4693/assets/Editor-DI1tOJxs.js:2:38175', '    at Cl (http://127.0.0.1:4693/assets/index-Doxfq7Fs.js:9:95040)']
+  scroll event: trusted True, held True, x 0, t 0:00.0
+  before replay: x 0, pad 206, t 0:00.0
+  scroll event: trusted False, held False, x 0, t 0:00.0
+  paused final x 0, t 0:00.0, exact frame 0 (True)
+current chromium ready
+  deliver ResizeObserver: x 0, pad 0, t 0:00.0
+  setter: requested 2700, applied 2700, pad 206, viewport 412
+  scroll event: trusted True, held False, x 2700, t 0:00.0
+  paused final x 2700, t 0:45.0, exact frame 45 (True)
+current webkit early
+  setter: requested 2700, applied 2700, pad 0, viewport 393
+  scroll event: trusted True, held True, x 2700, t 0:00.0
+  deliver ResizeObserver: x 2700, pad 0, t 0:00.0
+  setter: requested 0, applied 0, pad 197, viewport 393
+  app stack: ['set@', 'n@http://127.0.0.1:4693/assets/Editor-DI1tOJxs.js:2:38077', '@http://127.0.0.1:4693/assets/Editor-DI1tOJxs.js:2:38176', 'Cl@http://127.0.0.1:4693/assets/index-Doxfq7Fs.js:9:95041', '_u@http://127.0.0.1:4693/assets/index-Doxfq7Fs.js:9:104511']
+  scroll event: trusted True, held True, x 0, t 0:00.0
+  before replay: x 0, pad 197, t 0:00.0
+  scroll event: trusted False, held False, x 0, t 0:00.0
+  paused final x 0, t 0:00.0, exact frame 0 (True)
+current webkit ready
+  deliver ResizeObserver: x 0, pad 0, t 0:00.0
+  setter: requested 2700, applied 2700, pad 197, viewport 393
+  scroll event: trusted True, held False, x 2700, t 0:00.0
+  paused final x 2700, t 0:45.0, exact frame 45 (True)
