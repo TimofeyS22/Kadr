@@ -169,7 +169,7 @@ test('a recorder that never says it stopped: the voice-over is still added', asy
       this.addEventListener('stop', () => { probe.stops++; });
       start.call(this, timeslice);
     };
-    // Stops handing over data and never fires "stop", as a stuck WebKit recorder does.
+    // Withhold the stop response until release of the source track may make the browser stop on its own.
     MediaRecorder.prototype.stop = function (this: MediaRecorder) { probe.pauseCalls++; this.pause(); };
   });
   const probe = () => page.evaluate(() => {
@@ -205,10 +205,15 @@ test('a recorder that never says it stopped: the voice-over is still added', asy
     const published = expectTone(await exportAs(page, info, 'Audio', { loudness: false }), 'published voice-over', 440, [0.05]);
     console.log(JSON.stringify({ ...state, native, published }));
   } finally {
-    await page.evaluate(async () => {
-      const { mic } = (window as unknown as { missingStopProbe: RecorderProbe }).missingStopProbe;
-      await mic?.close();
-    });
+    if (!page.isClosed()) {
+      await probe().then((state) => info.attach('voice-missing-stop.json', {
+        body: JSON.stringify(state, null, 2), contentType: 'application/json',
+      })).catch(() => undefined);
+      await page.evaluate(async () => {
+        const { mic } = (window as unknown as { missingStopProbe: RecorderProbe }).missingStopProbe;
+        await mic?.close();
+      }).catch(() => undefined);
+    }
   }
 });
 
