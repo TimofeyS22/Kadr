@@ -69,6 +69,15 @@ describe('tokens: contrast', () => {
     expect(broken).not.toBe(TOKENS);
     expect(failingPairs(broken).some((f) => f.startsWith('--text-secondary on --surface-panel'))).toBe(true);
   });
+  it('control: the separator color is too dim for the quiet button on each surface', () => {
+    const broken = TOKENS.replace(/--action-quiet-border: [^;]+;/, '--action-quiet-border: var(--border-subtle);');
+    const failures = failingPairs(broken).filter((f) => f.startsWith('--action-quiet-border'));
+    expect(failures).toEqual([
+      expect.stringMatching(/^--action-quiet-border on --surface-field: .* < 3/),
+      expect.stringMatching(/^--action-quiet-border on --surface-panel: .* < 3/),
+      expect.stringMatching(/^--action-quiet-border on --surface-raised: .* < 3/),
+    ]);
+  });
 });
 
 describe('tokens: scales do not grow', () => {

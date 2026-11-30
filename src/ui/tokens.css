@@ -14,6 +14,7 @@
   --ink-30: oklch(29.5% 0.006 270);    /* #2b2c30 */
   --ink-42: oklch(42% 0.008 270);      /* #4a4c52 */
   --ink-50: oklch(50% 0.008 270);      /* #62646b */
+  --ink-53: oklch(53% 0.008 270);
   --ink-65: oklch(65.5% 0.008 270);    /* #8d9097 */
   --ink-97: oklch(97% 0 0);            /* #f5f5f5 */
   --yellow: oklch(88.5% 0.181 95);     /* #ffd60a, the focus box of the iPhone camera */
@@ -30,6 +31,7 @@
   --surface-panel: var(--ink-18);
   --surface-raised: var(--ink-23);
   --border-subtle: var(--ink-30);
+  --action-quiet-border: var(--ink-53);
   --text-primary: var(--ink-97);
   --text-secondary: var(--ink-65);
   --text-disabled: var(--ink-42);

@@ -26,6 +26,23 @@ test('the gallery of tokens: contrast as the browser computes it, both alphabets
   expect(sizes.button).toBeGreaterThanOrEqual(44);
   expect(sizes.sideways, 'no sideways scroll at 375 px').toBe(false);
   expect(sizes.marks, 'the marks of the wordmark and the digit of a value share the signal colour').toBe(true);
+
+  const quiet = page.getByRole('button', { name: 'Готово', exact: true }).filter({ visible: true }).first();
+  const outline = () => quiet.evaluate((button) => {
+    const actual = getComputedStyle(button).boxShadow;
+    const probe = document.createElement('span');
+    probe.style.boxShadow = 'inset 0 0 0 var(--hairline) var(--action-quiet-border)';
+    button.append(probe);
+    const expected = getComputedStyle(probe).boxShadow;
+    probe.remove();
+    return { actual, expected, hovered: button.matches(':hover') };
+  });
+  const rest = await outline();
+  expect(rest.actual).toBe(rest.expected);
+  await quiet.hover();
+  const hover = await outline();
+  expect(hover.hovered).toBe(true);
+  expect(hover.actual).toBe(hover.expected);
 });
 
 test('a value in motion loses its sharpness and weight, and gets them back', async ({ page }) => {
