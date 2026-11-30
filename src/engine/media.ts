@@ -680,9 +680,12 @@ export interface Thumb { t: number; bmp: ImageBitmap }
 const thumbCache = new Map<string, Promise<Thumb[]>>();
 /** One clip's thumbnails get this long (a decoder that hangs in the worker must not hold them forever, docs/12 G2). */
 const THUMBS_MS = 60_000;
+let thumbGeneration = 0;
 
-/** Thumbnails of the project just left: they held bitmaps for the whole session (audit V-137). */
+/** The project just left owns both its bitmaps and the worker's pending reads. */
 export function forgetThumbs(): void {
+  thumbGeneration++;
+  if (thumbWorker) stopThumbWorker(thumbWorker, new Error('The thumbnail project was closed'));
   for (const p of thumbCache.values()) void p.then((list) => { for (const x of list) x.bmp.close(); }, () => undefined);
   thumbCache.clear();
 }
@@ -691,13 +694,27 @@ let thumbWorker: Worker | null | undefined;
 let nextJob = 0;
 const waiting = new Map<number, { out: Thumb[]; media: ChunkedMedia; failed?: unknown; resolve: (t: Thumb[]) => void; reject: (e: unknown) => void }>();
 
+function stopThumbWorker(wk: Worker, error: Error): void {
+  wk.onmessage = null;
+  wk.onerror = null;
+  wk.terminate();
+  thumbWorker = undefined;
+  for (const job of waiting.values()) {
+    for (const thumb of job.out) thumb.bmp.close();
+    job.reject(error);
+  }
+  waiting.clear();
+}
+
 /** The shared thumbnail worker, or null where workers can't decode (then thumbnails render on this thread). */
 function worker(): Worker | null {
   if (thumbWorker !== undefined) return thumbWorker;
   try {
     if (typeof OffscreenCanvas === 'undefined' || typeof VideoDecoder === 'undefined') throw new Error('no worker decoding');
     const wk = (thumbWorker = new Worker(new URL('./thumbs.worker.ts', import.meta.url), { type: 'module' }));
-    const answer = (m: ThumbIn, transfer: Transferable[] = []) => wk.postMessage(m, transfer);
+    const answer = (m: ThumbIn, transfer: Transferable[] = []) => {
+      if (thumbWorker === wk) wk.postMessage(m, transfer);
+    };
     wk.onmessage = (e: MessageEvent<ThumbReply>) => {
       const r = e.data, w = waiting.get(r.id);
       if ('read' in r) {
@@ -711,7 +728,11 @@ function worker(): Worker | null {
       if ('bmp' in r) w.out.push({ t: r.t, bmp: r.bmp });
       else { waiting.delete(r.id); if (r.error) w.reject(w.failed ?? new Error(r.error)); else w.resolve(w.out); }
     };
-    wk.onerror = () => { thumbWorker = null; for (const w of waiting.values()) w.reject(new Error('thumbnail worker failed')); waiting.clear(); };
+    wk.onerror = () => {
+      if (thumbWorker !== wk) return;
+      stopThumbWorker(wk, new Error('thumbnail worker failed'));
+      thumbWorker = null;
+    };
   } catch {
     thumbWorker = null;
   }
@@ -738,10 +759,12 @@ async function again<T>(make: () => Promise<T>): Promise<T> {
 export function thumbnails(assetId: string, duration: number, height = 96): Promise<Thumb[]> {
   let p = thumbCache.get(assetId);
   if (!p) {
+    const generation = thumbGeneration;
     p = again(async () => {
+      if (generation !== thumbGeneration) return [];
       // By the asset's id through the door, on this thread: a Blob that stops reading is replaced (S-1-13).
       const media = await openReader(assetId);
-      if (!media) return [];
+      if (!media || generation !== thumbGeneration) return [];
       if (media.type.startsWith('image/')) {
         const blob = await getBlob(assetId); // a photo is decoded from a whole Blob
         if (!blob) return [];
@@ -757,16 +780,15 @@ export function thumbnails(assetId: string, duration: number, height = 96): Prom
       const out = w
         ? await within(new Promise<Thumb[]>((resolve, reject) => { waiting.set(job.id, { out: [], media, resolve, reject }); w.postMessage({ job: post } satisfies ThumbIn); }), THUMBS_MS, () => {
           // A decoder in the worker hung: the worker goes (with what it holds), the strip retries on its next showing.
-          if (thumbWorker === w) { w.terminate(); thumbWorker = undefined; }
-          for (const x of waiting.values()) x.reject(new Error('thumbnails took too long'));
-          waiting.clear();
-          throw new Error('thumbnails took too long');
+          const error = new Error('thumbnails took too long');
+          if (thumbWorker === w) stopThumbWorker(w, error);
+          throw error;
         })
         : await (async () => { const { renderThumbs } = await import('./thumbs.worker'); const list: Thumb[] = []; await renderThumbs(job, (t, bmp) => list.push({ t, bmp }), document.createElement('canvas')); return list; })();
       mark(`thumbs:${assetId}`);
       return out;
     });
-    p.catch(() => thumbCache.delete(assetId));
+    p.catch(() => { if (thumbCache.get(assetId) === p) thumbCache.delete(assetId); });
     thumbCache.set(assetId, p);
   }
   return p;

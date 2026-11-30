@@ -263,3 +263,55 @@ test('every project goes from Safari to the Home Screen app in one file: saved f
     expect(await errorToasts(page)).toEqual([]);
   });
 });
+
+test('leaving the editor stops queued thumbnail reads before a page reload', async ({ playwright }, info) => {
+  await withKadr(playwright, info, async (page) => {
+    await newProject(page);
+    await importFiles(page, 'Media', ['long_1.mp4']);
+    await expect.poll(() => page.evaluate(() => window.__lateThumbRead?.held === true)).toBe(true);
+    await back(page);
+    await expect(opens(page, 'Project 1')).toBeVisible();
+    expect(await page.evaluate(() => window.__lateThumbRead?.release()), 'the old thumbnail worker starts no new blob reads').toBe(0);
+    await opens(page, 'Project 1').click();
+    await expect.poll(() => page.evaluate(() => {
+      const perf = (window as unknown as { __kadrPerf: { marks: Record<string, number> } }).__kadrPerf;
+      return Object.keys(perf.marks).some((mark) => mark.startsWith('thumbs:'));
+    }), { message: 'the reopened project renders its film strip' }).toBe(true);
+  }, () => {
+    const NativeWorker = Worker;
+    window.Worker = class extends NativeWorker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (!/thumbs\.worker/.test(String(url))) return;
+        this.addEventListener('message', (event) => {
+          if (!event.isTrusted || !('read' in event.data) || window.__lateThumbRead) return;
+          // Deliver a real worker request after the project closes, when WebKit was still opening its stored Blob.
+          event.stopImmediatePropagation();
+          window.__lateThumbRead = {
+            held: true,
+            release: () => {
+              let reads = 0;
+              const arrayBuffer = Blob.prototype.arrayBuffer;
+              Blob.prototype.arrayBuffer = function () {
+                reads++;
+                return arrayBuffer.call(this);
+              };
+              try {
+                this.dispatchEvent(new MessageEvent('message', { data: event.data }));
+                return reads;
+              } finally {
+                Blob.prototype.arrayBuffer = arrayBuffer;
+              }
+            },
+          };
+        });
+      }
+    };
+  });
+});
+
+declare global {
+  interface Window {
+    __lateThumbRead?: { held: boolean; release(): number };
+  }
+}
