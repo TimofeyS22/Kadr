@@ -134,12 +134,17 @@ test('Q-20: the sticker catalog and photo export work without a network after th
   const net = await switchableNetwork(baseURL!);
   try {
     await page.goto(net.url);
-    await page.waitForFunction(() => navigator.serviceWorker.getRegistration().then((registration) =>
-      registration?.active?.state === 'activated'), undefined, { timeout: 30_000 });
+    await expect.poll(() => page.evaluate(async () =>
+      (await navigator.serviceWorker.getRegistration())?.active?.state ?? null), {
+      message: 'the first visit installs and activates the service worker', timeout: 30_000,
+    }).toBe('activated');
+    await page.reload(); // The newly installed worker controls the next navigation.
+    await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state ?? null), {
+      message: 'the reloaded page is controlled by the activated service worker', timeout: 30_000,
+    }).toBe('activated');
     await page.getByRole('button', { name: 'New project' }).click();
     await page.locator('.aspect-card', { hasText: '9:16' }).click();
     await expect(page.locator('.preview-canvas')).toBeVisible();
-    await page.reload();
     net.off();
     if (browserName === 'chromium') await context.setOffline(true);
     await page.reload();
