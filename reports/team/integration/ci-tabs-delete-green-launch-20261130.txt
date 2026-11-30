@@ -1,0 +1,3 @@
+ci-e2e: 0d31464 Exercise S-1-1 with a delayed import autosave
+ci-e2e: pushed ffacb0f8cd68d38c5976a20b42014fa9f08f2428 to ci/e2e, arguments: e2e/qa-tabs-delete.spec.ts e2e/qa-tabs-delete-ready-control.spec.ts
+ci-e2e: run https://github.com/TimofeyS22/Kadr/actions/runs/46362215225 (if this shell dies: sh scripts/ci-e2e.sh --run 46362215225)

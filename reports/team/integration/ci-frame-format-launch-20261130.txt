@@ -1,0 +1,3 @@
+ci-e2e: c48a8d2 Add a paired native pointer control for frame format entry
+ci-e2e: pushed 8680b0c0442ad545a31b704048764293421d3843 to ci/e2e, arguments: e2e/qa-frame-format-entry-control.spec.ts e2e/editor.spec.ts -g Frame format entry control|sound effects and a voice-over from the Record sheet
+ci-e2e: run https://github.com/TimofeyS22/Kadr/actions/runs/46361959366 (if this shell dies: sh scripts/ci-e2e.sh --run 46361959366)
