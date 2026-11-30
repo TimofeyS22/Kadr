@@ -1,0 +1,38 @@
+3:27  up 12 days, 16:10, 2 users, load averages: 3.11 2.58 3.98
+
+official (Playwright list reporter, selected output)
+Running 2 tests using 1 worker
+  ✓  1 [iphone-webkit] › e2e/qa-chetko-screens.spec.ts:427:1 › sheets: «Готово» is a word; a short sheet gives the frame what it leaves, and the frame does not jump while it is open (4.7s)
+  ✓  2 [android-chromium] › e2e/qa-chetko-screens.spec.ts:427:1 › sheets: «Готово» is a word; a short sheet gives the frame what it leaves, and the frame does not jump while it is open (4.5s)
+  2 passed (11.0s)
+
+probes (Playwright list reporter, selected output)
+Running 6 tests using 1 worker
+  ✘  1 [iphone-webkit] › e2e/qa-chetko-sheet-probe-new-frame-jump.spec.ts:427:1 › sheets: «Готово» is a word; a short sheet gives the frame what it leaves, and the frame does not jump while it is open (3.3s)
+SHEET-PROBE {"event":"curve DOM, reservation still pending","panel":373.515625,"reservation":"368px","frame":396}
+SHEET-PROBE {"event":"delayed observer delivered while Curve remains selected","panel":374,"reservation":"374px","frame":390}
+  ✓  2 [iphone-webkit] › e2e/qa-chetko-sheet-probe-new-lagged.spec.ts:427:1 › sheets: «Готово» is a word; a short sheet gives the frame what it leaves, and the frame does not jump while it is open (5.7s)
+SHEET-PROBE {"event":"curve DOM, reservation still pending","panel":373.515625,"reservation":"368px","frame":396}
+SHEET-PROBE {"event":"delayed observer delivered on Normal click before React","panel":374,"reservation":"374px","frame":390}
+  ✘  3 [iphone-webkit] › e2e/qa-chetko-sheet-probe-old-lagged.spec.ts:427:1 › sheets: «Готово» is a word; a short sheet gives the frame what it leaves, and the frame does not jump while it is open (3.4s)
+  ✘  4 [android-chromium] › e2e/qa-chetko-sheet-probe-new-frame-jump.spec.ts:427:1 › sheets: «Готово» is a word; a short sheet gives the frame what it leaves, and the frame does not jump while it is open (4.0s)
+SHEET-PROBE {"event":"curve DOM, reservation still pending","panel":373.515625,"reservation":"368px","frame":396}
+SHEET-PROBE {"event":"delayed observer delivered while Curve remains selected","panel":374,"reservation":"374px","frame":390}
+  ✓  5 [android-chromium] › e2e/qa-chetko-sheet-probe-new-lagged.spec.ts:427:1 › sheets: «Готово» is a word; a short sheet gives the frame what it leaves, and the frame does not jump while it is open (6.2s)
+SHEET-PROBE {"event":"curve DOM, reservation still pending","panel":373.515625,"reservation":"368px","frame":396}
+SHEET-PROBE {"event":"delayed observer delivered on Normal click before React","panel":374,"reservation":"374px","frame":390}
+  ✘  6 [android-chromium] › e2e/qa-chetko-sheet-probe-old-lagged.spec.ts:427:1 › sheets: «Готово» is a word; a short sheet gives the frame what it leaves, and the frame does not jump while it is open (3.7s)
+    Expected: 390
+    Received: 384
+    > 481 |   expect(normalLayout.frameHeight).toBeCloseTo(curveLayout.frameHeight, 0);
+    Expected: 396
+    Received: 390
+    > 505 |   expect(await frame()).toBeCloseTo(f1, 0);
+    Expected: 390
+    Received: 384
+    > 481 |   expect(normalLayout.frameHeight).toBeCloseTo(curveLayout.frameHeight, 0);
+    Expected: 396
+    Received: 390
+    > 505 |   expect(await frame()).toBeCloseTo(f1, 0);
+  4 failed
+  2 passed (29.3s)

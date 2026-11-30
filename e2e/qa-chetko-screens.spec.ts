@@ -446,15 +446,35 @@ test('sheets: «Готово» is a word; a short sheet gives the frame what it 
   // Speed: «Кривая» makes the sheet taller; back to «Обычная», the sheet keeps its height, so the frame does not jump.
   await done.click();
   await openTool(page, 'Скорость');
-  const h0 = await panel(page).evaluate((e) => e.getBoundingClientRect().height);
+  const speedLayout = () => panel(page).evaluate((element) => {
+    const sheet = element as HTMLElement;
+    const editor = sheet.closest('.ck-editor')!;
+    return {
+      sheetHeight: sheet.getBoundingClientRect().height,
+      sheetPixels: sheet.offsetHeight,
+      reserved: parseFloat(getComputedStyle(editor).paddingBottom),
+      gap: sheet.getBoundingClientRect().top - editor.querySelector('.transport')!.getBoundingClientRect().bottom,
+      frameHeight: editor.querySelector('.preview')!.getBoundingClientRect().height,
+    };
+  });
+  let layout = await speedLayout();
+  const h0 = layout.sheetHeight;
   await panel(page).getByRole('radio', { name: 'Кривая' }).click();
-  await expect.poll(() => panel(page).evaluate((e) => e.getBoundingClientRect().height)).toBeGreaterThanOrEqual(h0);
-  const h1 = await panel(page).evaluate((e) => e.getBoundingClientRect().height);
-  const f1 = await frame();
+  // The sheet grows before its ResizeObserver gives the new height to the editor on the next animation frame.
+  await expect.poll(async () => {
+    layout = await speedLayout();
+    return {
+      taller: layout.sheetHeight > h0,
+      reserved: layout.reserved === layout.sheetPixels,
+      flush: Math.abs(layout.gap) <= 1,
+    };
+  }, { message: 'the taller curve sheet has resized the editor' }).toEqual({ taller: true, reserved: true, flush: true });
+  const curveLayout = layout;
   await panel(page).getByRole('radio', { name: 'Обычная' }).click();
   await page.waitForTimeout(200);
-  expect(await panel(page).evaluate((e) => e.getBoundingClientRect().height)).toBeCloseTo(h1, 0);
-  expect(await frame()).toBeCloseTo(f1, 0);
+  const normalLayout = await speedLayout();
+  expect(normalLayout.sheetHeight).toBeCloseTo(curveLayout.sheetHeight, 0);
+  expect(normalLayout.frameHeight).toBeCloseTo(curveLayout.frameHeight, 0);
   // Inside a sheet the only white button is its main action, and «Применить ко всем» is not one.
   await panel(page).getByRole('button', { name: 'Готово' }).click();
   await openTool(page, 'Фильтры');

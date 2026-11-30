@@ -1,0 +1,21 @@
+GitHub Actions run 46322351547, job 141533412241, failures-4 artifact 15336154214.
+ZIP SHA-256 8dbcf4c91c4b3c7291a7df545774f3e87a441232ede268da371afa571c7be7cb verified.
+Archive member qa-chetko-screens-sheets-«-29536-s-not-jump-while-it-is-open-android-chromium/trace.zip.
+
+1-trace.trace, monotonic ms
+1905256.864  Curve click after snapshot, call@877. Host --sheet-h: 368px. Sheet min-height: 368px.
+1905260.437  Curve panel evaluation before snapshot, call@879. Host --sheet-h: 368px. Sheet min-height: 368px.
+1905278.830  Curve frame evaluation starts, call@887.
+1905293.023  Normal click resolves locator with aria-checked="false", call@891.
+1905393.419  Normal input snapshot, call@891. Host --sheet-h: 374px. Sheet min-height: 374px.
+1905398.878  Normal click dispatch starts, call@891.
+1905432.287  Normal click after snapshot, call@891. Host --sheet-h: 374px. Sheet min-height: 374px.
+
+test.trace, monotonic ms
+1905257.655  expect@56 polls panel height >= 368px.
+1905693.000  expect@64 compares Normal panel to expected 373.515625px with precision 0, passed.
+1905707.000  expect@66 compares Normal frame to expected 396px with precision 0, received 390px, failed.
+
+1-trace.network, last Geologica GETs before capture
+1900237.861  geologica-latin-shrp-normal-OfWH8DQM.woff2, 200
+1900241.411  geologica-cyrillic-shrp-normal-4zI1yfsv.woff2, 200
