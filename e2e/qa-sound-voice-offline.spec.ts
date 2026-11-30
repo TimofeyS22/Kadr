@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { unzipSync } from 'fflate';
 import type { Project } from '../src/core/types';
 import { switchableNetwork } from './network';
 import { audits, decodeErrors, expectedConsole, exportAs, importFiles, probe, rmsDb, samples, selectClip, sheet, storedProject, tool } from './qa-platform-kit';
@@ -6,7 +8,7 @@ import { audits, decodeErrors, expectedConsole, exportAs, importFiles, probe, rm
 audits();
 test.use({ serviceWorkers: 'allow' });
 
-test('a saved Deep voice exports the same audio after an offline reload (Q-23)', async ({ page, context, baseURL, browserName }, info) => {
+test('Deep voice survives undo, redo and offline backup restore (Q-23)', async ({ page, context, baseURL, browserName }, info) => {
   test.setTimeout(120_000);
   test.skip(!baseURL?.startsWith('http://'), 'the network is taken away through a local proxy (e2e/network.ts)');
   expectedConsole(/Failed to load resource|ERR_INTERNET_DISCONNECTED|net::ERR_FAILED|WebKit encountered an internal error|Load failed|FetchEvent/);
@@ -30,11 +32,15 @@ test('a saved Deep voice exports the same audio after an offline reload (Q-23)',
     await deep.click();
     await expect(deep).toHaveAttribute('aria-checked', 'true');
     await page.getByRole('button', { name: 'Done' }).click();
-    await expect.poll(async () => {
-      const saved = await storedProject<Project>(page);
-      const audio = saved?.tracks.flatMap((t) => t.clips).find((c) => c.kind === 'audio');
-      return { effect: audio?.voice, derived: !!audio?.audioAssetId };
-    }).toEqual({ effect: 'deep', derived: true });
+    const savedAudio = async () => (await storedProject<Project>(page))?.tracks.flatMap((t) => t.clips).find((c) => c.kind === 'audio');
+    const soundSettings = async () => {
+      const audio = await savedAudio();
+      return { voice: audio?.voice, derived: audio?.audioAssetId, key: audio?.audioKey };
+    };
+    await expect.poll(async () => (await soundSettings()).derived).toBeTruthy();
+    const original = (await savedAudio())!;
+    const processed = { voice: 'deep', derived: original.audioAssetId, key: original.audioKey };
+    expect(await soundSettings()).toEqual(processed);
 
     const onlineFile = await exportAudio();
     const online = samples(onlineFile);
@@ -49,8 +55,36 @@ test('a saved Deep voice exports the same audio after an offline reload (Q-23)',
     const plainResidual = Math.sqrt(difference / energy);
     expect(plainResidual, 'the stated effect changes the exported PCM').toBeGreaterThan(0.2);
 
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(soundSettings).toEqual({ voice: undefined, derived: undefined, key: undefined });
+    const undone = samples(await exportAudio());
+    expect(undone.length).toBe(plain.length);
+    expect(undone.reduce((n, value, i) => n + Number(value !== plain[i]), 0), 'Undo restores the original PCM').toBe(0);
+    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    await expect.poll(soundSettings).toEqual(processed);
+
+    const name = await page.getByRole('textbox', { name: 'Project name' }).inputValue();
+    await page.getByRole('button', { name: 'Back to projects' }).click();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: `Save a backup of ${name}`, exact: true }).click();
+    const archive = info.outputPath('deep.kadr');
+    await (await download).saveAs(archive);
+    const entries = unzipSync(readFileSync(archive));
+    expect(entries[`media/${original.assetId}`]?.byteLength).toBeGreaterThan(0);
+    expect(entries[`media/${original.audioAssetId}`]?.byteLength).toBeGreaterThan(0);
+
     net.off();
     if (browserName === 'chromium') await context.setOffline(true);
+    await page.reload();
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Restore backup' }).click();
+    await (await chooser).setFiles(archive);
+    await expect(clip).toBeVisible();
+    await expect.poll(async () => {
+      const restored = await savedAudio();
+      return restored?.voice === 'deep' && restored.audioKey === original.audioKey && !!restored.audioAssetId
+        && restored.assetId !== original.assetId && restored.audioAssetId !== original.audioAssetId;
+    }).toBe(true);
     await page.reload();
     await expect(clip).toBeVisible();
     await selectClip(page, clip);
