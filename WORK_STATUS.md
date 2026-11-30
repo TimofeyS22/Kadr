@@ -71,3 +71,12 @@ Tabs-delete: pending import save мог обнаружить удаление р
 ## Работа возобновлена
 
 30 ноября: camera_resume (sol6.2) завершает детерминированный контроль native-stop на кандидате8602d18; backup_resume (sol6.2) исследует pageerror резервного копирования WebKit. После перезагрузки host нагрузка3.55, свободно18GiB. Общий npm run check текущей интеграции5ca5177 прошёл: TypeScript,824passed/2skipped,123unitfiles; лог reports/team/integration/resume-check-20261130.txt. iPhone отложен, публикация не выполняется.
+
+## Итог возобновлённой разработки
+
+- Runtime d1de2ad:5839a49 камераearlystop,3284d3a точный byte-control, d1de2ad остановкаthumbnailworker уходящего проекта. Независимое ревью ведущим принято.
+- Камера: candidatecloud46373369913 18/18, old1269b403 cloud46373385816 2expectedred, одинаковые testbytes.
+- Backup+worker lifecycle:13passed/1existingplatformskip, stalequeuedread oldred и lateoldreply/newworker/fallback обаgreen; exactCIerror локально не воспроизведён, воспроизведено нарушенное владение. Контроль сохранён3ed48a9.
+- Общая интеграция: npm run check (824passed/2skipped), lint, build прошли. Лог resume-final-check-20261130.txt.
+- Полный CI **46374270764** наd1de2ad wrapper36445d18f94c9b4db211c81c9a2bc20bf02b5e5f запущен, итог ещё не получен. https://github.com/TimofeyS22/Kadr/actions/runs/46374270764 . Следующий обязательный шаг — дождаться результата и разобрать любой отказ, не объявлять productionготовность до этого.
+- iPhone/L5 по-прежнему отложен. main/сайт не публиковались.

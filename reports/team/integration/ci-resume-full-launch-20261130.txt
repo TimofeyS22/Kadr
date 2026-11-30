@@ -1,0 +1,3 @@
+ci-e2e: d1de2ad Cancel thumbnail jobs when leaving an editor project
+ci-e2e: pushed 36445d18f94c9b4db211c81c9a2bc20bf02b5e5f to ci/e2e
+ci-e2e: run https://github.com/TimofeyS22/Kadr/actions/runs/46374270764 (if this shell dies: sh scripts/ci-e2e.sh --run 46374270764)
