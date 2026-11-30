@@ -1027,6 +1027,136 @@ test('an empty camera take is reported after Escape closes a saving dialog', asy
   expect(errors).toHaveLength(1);
 });
 
+const stoppedCameraNote = 'The camera stopped recording early. The recorded part was added to the project.';
+type NativeCameraStop = { bytes: number; heldBytes: number; stops: number; stop: () => boolean; release: () => void; saveStartedWhileHeld: boolean };
+declare global { interface Window { nativeCameraStop: NativeCameraStop } }
+
+async function nativeCameraStop(page: Page, mode: 'partial' | 'empty' | 'queued') {
+  await fakeCamera(page);
+  await page.addInitScript((scenario) => {
+    const Native = window.MediaRecorder;
+    window.MediaRecorder = class extends Native {
+      constructor(stream: MediaStream, options?: MediaRecorderOptions) {
+        super(stream, options);
+        const held: Blob[] = [];
+        let waiting = false, replaying = false;
+        const control: NativeCameraStop = window.nativeCameraStop = {
+          bytes: 0, heldBytes: 0, stops: 0, saveStartedWhileHeld: false,
+          stop: () => {
+            waiting = scenario === 'queued';
+            this.stop();
+            return this.state === 'inactive';
+          },
+          release: () => undefined,
+        };
+        if (scenario === 'queued') {
+          const estimate = navigator.storage.estimate.bind(navigator.storage);
+          navigator.storage.estimate = () => {
+            if (waiting) control.saveStartedWhileHeld = true;
+            return estimate();
+          };
+        }
+        this.addEventListener('dataavailable', (event) => {
+          if (replaying) return;
+          control.bytes += event.data.size;
+          if (scenario !== 'empty' && !waiting) return;
+          event.stopImmediatePropagation();
+          if (scenario === 'queued' && event.data.size) {
+            held.push(event.data);
+            control.heldBytes += event.data.size;
+          }
+        });
+        this.addEventListener('stop', (event) => {
+          if (replaying) return;
+          control.stops++;
+          if (scenario !== 'queued') return;
+          event.stopImmediatePropagation();
+          control.release = () => {
+            waiting = false;
+            replaying = true;
+            for (const data of held) this.dispatchEvent(Object.assign(new Event('dataavailable'), { data }));
+            this.dispatchEvent(new Event('stop'));
+          };
+        });
+      }
+    };
+  }, mode);
+}
+
+async function stopCameraWithMedia(page: Page) {
+  const camera = page.getByRole('dialog', { name: 'Camera' });
+  await tool(page, 'Camera').click();
+  await camera.getByRole('button', { name: 'Start recording' }).click();
+  await expect(camera.getByRole('button', { name: 'Stop recording' })).toBeVisible({ timeout: 10_000 });
+  // Wait for actual media rather than the MP4 header some recorders deliver first.
+  await expect.poll(() => page.evaluate(() => window.nativeCameraStop.bytes)).toBeGreaterThan(4096);
+  return camera;
+}
+
+async function expectStoredCameraBytes(page: Page) {
+  const bytes = await page.evaluate(() => window.nativeCameraStop.bytes);
+  await expect.poll(async () => {
+    const project = await storedProject(page);
+    return Object.values(project?.assets ?? {}).map((asset) => (asset as { size?: number }).size);
+  }).toEqual([bytes]);
+}
+
+for (const empty of [false, true]) {
+  test(`the camera reacts when the native recorder stops early ${empty ? 'without usable data' : 'with a partial take'}`, async ({ page }) => {
+    await nativeCameraStop(page, empty ? 'empty' : 'partial');
+    await newProject(page);
+    const camera = await stopCameraWithMedia(page);
+    const stop = camera.getByRole('button', { name: 'Stop recording' });
+    await page.evaluate(() => window.nativeCameraStop.stop());
+    await expect.poll(() => page.evaluate(() => window.nativeCameraStop.stops)).toBe(1);
+    await expect(stop).toHaveCount(0, { timeout: 4000 });
+
+    const main = page.locator('.tl-row.main .clip-video');
+    const note = page.getByText(stoppedCameraNote, { exact: true });
+    if (empty) {
+      await expect(camera.getByRole('alert')).toHaveText('The recording came out empty: the browser gave no video. Record again.', { timeout: 4000 });
+      await expect(camera.getByRole('button', { name: 'Start recording' })).toBeEnabled();
+      await expect(main).toHaveCount(0);
+      await expect(note).toHaveCount(0);
+      await camera.getByRole('button', { name: 'Close camera' }).click();
+    } else {
+      await expect(main).toHaveCount(1, { timeout: 30_000 });
+      await expect(note).toBeVisible();
+      await expectStoredCameraBytes(page);
+    }
+    await expect(camera).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __tracks: MediaStreamTrack[] }).__tracks.every((track) => track.readyState === 'ended'))).toBe(true);
+  });
+}
+
+test('a camera Stop click waits for queued recorder data even after it becomes inactive', async ({ page }) => {
+  await nativeCameraStop(page, 'queued');
+  await newProject(page);
+  const camera = await stopCameraWithMedia(page);
+  const preview = camera.locator('.camera-video');
+  const before = await preview.evaluate((element: HTMLVideoElement) => element.currentTime);
+  await expect.poll(() => preview.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(before + 0.35);
+  const inactive = await camera.getByRole('button', { name: 'Stop recording' }).evaluate((button: HTMLButtonElement) => {
+    // The same task: the recorder inactivates, the app receives Stop, and the browser has yet to dispatch its events.
+    const state = window.nativeCameraStop.stop();
+    button.click();
+    return state;
+  });
+  expect(inactive, 'the native recorder was inactive at the app Stop').toBe(true);
+  await expect.poll(() => page.evaluate(() => window.nativeCameraStop.stops), { timeout: 2000 }).toBe(1);
+  const pending = await page.evaluate(() => ({
+    bytes: window.nativeCameraStop.heldBytes,
+    saving: window.nativeCameraStop.saveStartedWhileHeld,
+  }));
+  expect(pending.saving, 'saving waits for the recorder events').toBe(false);
+  expect(pending.bytes, 'a real final chunk was held').toBeGreaterThan(0);
+  await page.evaluate(() => window.nativeCameraStop.release());
+  await expect(camera).toHaveCount(0);
+  await expect(page.locator('.tl-row.main .clip-video')).toHaveCount(1);
+  await expectStoredCameraBytes(page);
+  await expect(page.getByText(stoppedCameraNote, { exact: true })).toHaveCount(0);
+});
+
 test('camera with teleprompter scrolls the script, records a mirrored clip onto the main track and releases the camera', async ({ page }, info) => {
   test.setTimeout(120_000);
   await fakeCamera(page);
@@ -1041,6 +1171,7 @@ test('camera with teleprompter scrolls the script, records a mirrored clip onto 
   expect(await page.getByLabel('Teleprompter').evaluate((el) => el.scrollTop), 'the script scrolls while recording').toBeGreaterThan(20);
   await page.getByRole('button', { name: 'Stop recording' }).click();
   await expect(page.locator('.tl-row.main .clip-video')).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.getByText(stoppedCameraNote, { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { __tracks: MediaStreamTrack[] }).__tracks.every((tr) => tr.readyState === 'ended'))).toBe(true);
   const file = await exportAs(page, info, 'Video', 'Export video');
   const pr = await probe(file);

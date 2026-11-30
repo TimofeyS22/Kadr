@@ -641,6 +641,7 @@ export const RU: Record<string, string> = {
   'Recording': 'Идёт запись',
   'The recording did not start: the browser gave no video. Record again.': 'Запись не пошла: браузер не отдал видео. Запишите ещё раз.',
   'The recording came out empty: the browser gave no video. Record again.': 'Запись получилась пустой: браузер не отдал видео. Запишите ещё раз.',
+  'The camera stopped recording early. The recorded part was added to the project.': 'Камера остановила запись раньше времени. Записанная часть добавлена в проект.',
   'Paste or type what you want to say': 'Вставьте или напишите, что хотите сказать',
   'Scroll speed': 'Скорость прокрутки',
   'Text size': 'Размер текста',

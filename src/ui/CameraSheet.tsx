@@ -24,7 +24,7 @@ const SCRIPT_KEY = 'kadr.script';
 type State = 'starting' | 'ready' | 'countdown' | 'recording' | 'saving' | 'error';
 type WakeLock = { release(): Promise<void> };
 /** A take being recorded: `owner` is the project it is for, `t0` when it started. */
-type Take = { recorder: MediaRecorder; take: TakeWriter; lock: WakeLock | null; mirror: { stop: () => void } | null; watch: number[]; owner: string; script: string; t0: number };
+type Take = { recorder: MediaRecorder; stopped: Promise<void>; take: TakeWriter; lock: WakeLock | null; mirror: { stop: () => void } | null; watch: number[]; owner: string; script: string; t0: number };
 /** The recorder gets this long to hand over its last chunk after stop (docs/12 G2). */
 const STOP_MS = 3000;
 /**
@@ -73,13 +73,12 @@ function mirrored(s: MediaStream, v: HTMLVideoElement): { stream: MediaStream; s
  * cannot be filmed again; a take not wanted goes with one Undo. `close` shuts the screen before the import (Stop).
  * 'empty': the recorder gave nothing (S-1-12), for the caller to say.
  */
-async function keepTake(r: Take, close: () => void): Promise<'done' | 'empty'> {
+async function keepTake(r: Take, close: () => void): Promise<'added' | 'empty' | 'not-added'> {
   r.watch.forEach(clearTimeout);
   // A recorder that never reports its stop (seen in WebKit) keeps what it has: the 1 s pieces are already stored.
-  await within(new Promise<void>((res) => {
-    r.recorder.onstop = () => res();
-    if (r.recorder.state === 'inactive') res(); else r.recorder.stop();
-  }), STOP_MS, () => undefined);
+  // Inactive can mean the last data and stop event are still queued.
+  if (r.recorder.state !== 'inactive') r.recorder.stop();
+  await within(r.stopped, STOP_MS, () => undefined);
   r.mirror?.stop();
   void r.lock?.release().catch(() => undefined);
   const type = r.recorder.mimeType || 'video/webm';
@@ -96,19 +95,23 @@ async function keepTake(r: Take, close: () => void): Promise<'done' | 'empty'> {
     // No room or no storage: the pieces stay, and the take comes back when the project opens again.
     void r.take.release();
     close();
-    editor().toast(t('Could not add {name}: {error}', { name, error: errorMessage(e) }), 'error');
-    return 'done';
+    if (editor().project?.id === r.owner) editor().toast(t('Could not add {name}: {error}', { name, error: errorMessage(e) }), 'error');
+    return 'not-added';
   }
   // Nothing came out of the recorder: said as it is, not as a file "in an unsupported format" (S-1-12).
   if (!size) return 'empty';
   track('camera_recording_saved', { seconds: Math.round((performance.now() - r.t0) / 1000), mb: Math.round(size / 1e6) });
   close(); // closes this screen (stops the camera) before the import overlay
   // The project was left meanwhile: the pieces stay, and the take comes back when that project opens (unfinishedTakes).
-  if (editor().project?.id !== r.owner) { await deleteBlob(assetId); void r.take.release(); return 'done'; }
+  if (editor().project?.id !== r.owner) { await deleteBlob(assetId); void r.take.release(); return 'not-added'; }
   // Only once it is in the project does the take leave storage: a full disk at this moment no longer loses the recording.
   // Not put in: the pieces stay, its lock goes, and it comes back when the project opens (SW-A-17).
-  if (await addStored(assetId, name, 'main', { script: r.script || undefined })) void r.take.discard(); else void r.take.release();
-  return 'done';
+  if (await addStored(assetId, name, 'main', { script: r.script || undefined })) {
+    void r.take.discard();
+    return 'added';
+  }
+  void r.take.release();
+  return 'not-added';
 }
 
 export function CameraSheet() {
@@ -155,7 +158,7 @@ export function CameraSheet() {
     if (r) void keepTake(r, () => undefined).then((got) => {
       if (got !== 'empty') return;
       void r.take.discard();
-      editor().toast(t('The recording came out empty: the browser gave no video. Record again.'), 'error');
+      if (editor().project?.id === r.owner) editor().toast(t('The recording came out empty: the browser gave no video. Record again.'), 'error');
     });
   }, []);
 
@@ -252,11 +255,16 @@ export function CameraSheet() {
       const take = new TakeWriter(editor().project!.id);
       let got = false;
       recorder.ondataavailable = (e) => { if (e.data.size) { got = true; take.add(e.data); } };
+      const stopped = new Promise<void>((resolve) => recorder.addEventListener('stop', () => {
+        resolve();
+        // The browser may stop on its own. A stop we requested has already released this take's ownership.
+        if (rec.current?.recorder === recorder) void stop(true);
+      }, { once: true }));
       recorder.start(1000); // 1 s pieces, each to storage: memory stays flat and a crash loses at most a second
       const watch = [window.setTimeout(() => { if (!got && rec.current?.recorder === recorder) gaveNothing(); }, SILENT_MS)];
-      rec.current = { recorder, take, lock: null, mirror, watch, owner: editor().project!.id, script: script.trim(), t0: performance.now() };
+      rec.current = { recorder, stopped, take, lock: null, mirror, watch, owner: editor().project!.id, script: script.trim(), t0: performance.now() };
       const wl = (navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<WakeLock> } }).wakeLock;
-      void wl?.request('screen').then((l) => { if (rec.current) rec.current.lock = l; else void l.release(); }, () => undefined);
+      void wl?.request('screen').then((l) => { if (rec.current?.recorder === recorder) rec.current.lock = l; else void l.release(); }, () => undefined);
       setElapsed(0);
       setState('recording');
       track('camera_recording_started', { facing, mirrored: !!mirror, script: script.length > 0 });
@@ -268,14 +276,15 @@ export function CameraSheet() {
 
   /** Ends a take that holds nothing: the person hears it now, and the camera stays ready for the next one (S-1-12). */
   function dropEmpty(r: NonNullable<typeof rec.current>, said: string) {
+    if (rec.current === r) rec.current = null;
     r.watch.forEach(clearTimeout);
     r.recorder.ondataavailable = null;
     if (r.recorder.state !== 'inactive') r.recorder.stop();
     r.mirror?.stop();
     void r.lock?.release().catch(() => undefined);
     void r.take.discard();
-    rec.current = null;
     track('camera_recording_empty', { seconds: Math.round(elapsed) });
+    if (editor().project?.id !== r.owner) return;
     if (!dialog.current?.open) {
       editor().toast(said, 'error');
       return;
@@ -290,12 +299,19 @@ export function CameraSheet() {
     if (r) dropEmpty(r, t('The recording did not start: the browser gave no video. Record again.'));
   }
 
-  async function stop() {
+  async function stop(interrupted = false) {
     const r = rec.current;
     if (!r) return;
     rec.current = null; // the take is Stop's now: a close while it is saved does not take it a second time
     setState('saving');
-    if (await keepTake(r, () => editor().openSheet(null)) === 'empty') dropEmpty(r, t('The recording came out empty: the browser gave no video. Record again.'));
+    const got = await keepTake(r, () => {
+      const s = editor();
+      if (dialog.current?.open && s.sheet === 'camera' && s.project?.id === r.owner) s.openSheet(null);
+    });
+    if (got === 'empty') dropEmpty(r, t('The recording came out empty: the browser gave no video. Record again.'));
+    if (got === 'added' && interrupted && editor().project?.id === r.owner) {
+      editor().toast(t('The camera stopped recording early. The recorded part was added to the project.'), 'info', 8000);
+    }
   }
 
   const close = () => editor().openSheet(null);
