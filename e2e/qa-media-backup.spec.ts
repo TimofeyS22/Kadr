@@ -84,6 +84,7 @@ test('a double tap packs the project once and another backup can start after the
     return state;
   });
   await backup.evaluate((button) => {
+    if (!(button instanceof HTMLButtonElement)) throw new Error('Backup action is not a button');
     button.click();
     button.click();
   });
@@ -114,7 +115,7 @@ test('declining or refusing the all-projects share leaves no saved marker or suc
     };
     navigator.canShare = () => true;
     navigator.share = (data) => new Promise<void>((_resolve, reject) => {
-      const name = data.files?.[0].name ?? '';
+      const name = data?.files?.[0]?.name ?? '';
       state.offers.push(name);
       if (name === allFilename) state.refuse = (reason) => reject(new DOMException('Share did not complete', reason));
     });
