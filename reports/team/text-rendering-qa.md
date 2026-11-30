@@ -32,10 +32,11 @@
 
 ## Повтор
 
-Первой командой запустить dev-сервер. Тесты импортируют исходный модуль и пропускаются на production preview.
+Сначала подготовить локальные ресурсы и запустить dev-сервер. Он привязан к loopback и разрешает Vite читать фактический каталог зависимостей при работе через ссылки. Тесты импортируют исходный модуль и пропускаются на production preview.
 
 ```sh
-npm run dev -- --host 127.0.0.1 --port 4232
+npm run predev
+node scripts/text-qa-server.mjs
 E2E_SLOTS=1 sh scripts/e2e-slot.sh env E2E_URL=http://127.0.0.1:4232/ \
   npx playwright test e2e/qa-text-resources.spec.ts --workers=1 --retries=0
 npx vitest run src/engine/player-text-lifecycle.test.ts
