@@ -17,7 +17,7 @@
 
 | Исполнитель | Работа | Состояние |
 |---|---|---|
-| Ведущий | Полный CI итогового кода | Первый [run](https://github.com/TimofeyS22/Kadr/actions/runs/46322351547): 1109 passed / 2 failed / 53 skipped. Исправления: [targeted CI](https://github.com/TimofeyS22/Kadr/actions/runs/46330891713) 4/4, 0 skip/retry. Итоговый [полный CI](https://github.com/TimofeyS22/Kadr/actions/runs/46331396325) на 459ae77 запущен |
+| Ведущий | Полный CI итогового кода | Первый [run](https://github.com/TimofeyS22/Kadr/actions/runs/46322351547): 1109 passed / 2 failed / 53 skipped. Исправления: [targeted CI](https://github.com/TimofeyS22/Kadr/actions/runs/46330891713) 4/4, 0 skip/retry. Повторный [полный CI](https://github.com/TimofeyS22/Kadr/actions/runs/46331396325) на 459ae77: shard4 выявил ещё одну model-preflight race в qa-chetko-screens:852; прежние 2 исправления прошли, другие shards ещё выполняются |
 | Ведущий + registry | Бюджеты производительности | Первый suite 9/2/1 сохранён. Quiet styles A/B: 1.98/2.10 ms <16; candidate person tools 42.1 s <54. Независимая сверка принята; причина прежних выбросов не установлена |
 | Агент speech_review | Совместимость live 3e08c48 и candidate a0b233b | Exact live/candidate: 3 pass / 3 fail; legacy SW подменяет /next/. Отдельный origin L2 прошёл на обоих движках, независимое ревью принято |
 | Агент registry | CI: повторный импорт субтитров | Исправлено в 31cd6b9, 6/6 штатных + old/new delayed control, независимое ревью |
@@ -35,3 +35,5 @@
 V-234 повторно воспроизведён: текущий live service worker отдаёт старую страницу под адресом `/next/`. Для prerelease рекомендуется отдельный HTTPS origin, с проверкой SHA, своего контроллера и доставки моделей на размещённой версии. Локальный отдельный origin прошёл L2, но не доказывает HTTPS deployment/L5. Переход старого worker на новый в существующем профиле пока не проверен. [Отчёт](reports/team/stage-review.md).
 
 Сайт не публиковался. Исходная папка `/Users/timofejsemikin/Developer/kadr` сохранена; разработка ведётся в отдельных worktrees. Это контрольная точка, обновляемая ведущим при переходе этапов.
+
+Дополнительный цикл завершён: e837e64 исправляет три model-preflight теста в двух файлах. Old delayed 6/6 red, corrected controlled 6/6 green, обычные 6/6 green; независимое ревью принято. Остальные shards текущего CI ожидаются. Runtime остаётся a0b233b.

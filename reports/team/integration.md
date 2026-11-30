@@ -55,3 +55,11 @@ Speed стартовал при load 3.22: WebKit прошёл, Chromium styles 
 Целевой облачный run [46330891713](https://github.com/TimofeyS22/Kadr/actions/runs/46330891713) на 459ae77, wrapper db95403f6a0f11dd87b3496079cabac5a5e97620: **4 passed / 0 failed / 0 skipped**, оба движка, retries 0. [Сводка](integration/ci-targeted-summary-20261130.md). ZIP 15337368745 сверён SHA256 `77aa5d448ea11c0e0c8e6178ab1f43ef584224b2555790cb58142d61905f9003`.
 
 Для единого полного результата запущен [46331396325](https://github.com/TimofeyS22/Kadr/actions/runs/46331396325), исходный commit 459ae77, wrapper aa45e4851da526164ab9500fc8605d1e99849736. Без дополнительных аргументов/ретраев, без публикации. Runtime соответствует a0b233b; изменены два теста. Итог пока ожидается.
+
+## Дополнительная гонка model preflight
+
+В полном run 46331396325 shard4: 220 passed / 1 failed / 12 skipped. Прежние два исправления прошли; новый отказ qa-chetko-screens:852 вызван моментальным `ask.isVisible()` перед удаляемой кнопкой Make. Трасса подтверждает настоящий consent вместо формы. Аудит нашёл ещё два доказанных случая того же класса в qa-verify-states (V-251/V-186): quiet-окно не гарантирует завершение preflight.
+
+`e837e64` (источник afe306f): три сценария в двух e2e-файлах явно ждут запрос модели в свежем профиле с AAC. Контроль Cache.match: прежние 6/6 красные, исправленные 6/6 зелёные; штатные 6/6. Видимость Language после отказа и 60-секундный бюджет сохранены. Независимый export reviewer одобрил exact source. [Отчёт](model-consent-ci.md). Runtime/config/lockfile по-прежнему соответствуют a0b233b; targeted lint/diff check интеграции прошли.
+
+Аналогичные helper в qa-verify-sheet-swipe/editor и optional consent при partial/warm retry qa-speech-download-stall прошли только статический аудит; их сбой не доказан и они не менялись. Три photo-only caller editor не должны принудительно ждать аудиомодель. Остальные shards полного run пока выполняются.
