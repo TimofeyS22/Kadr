@@ -1,4 +1,7 @@
 // A backup says when it is not whole (audit V-236).
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../storage/db', () => ({
@@ -9,10 +12,10 @@ vi.mock('./importer', () => ({ ensureRoom: vi.fn() }));
 vi.mock('./media', () => ({ MediaError: class extends Error {} }));
 vi.mock('./opfs', () => ({ diskFile: async () => null }));
 
-import { Zip, ZipPassThrough, strToU8 } from 'fflate';
+import { Zip, ZipPassThrough, strToU8, zipSync } from 'fflate';
 import { createProject, createVideoClip } from '../core/defaults';
 import { insertMain } from '../core/timeline';
-import type { Asset } from '../core/types';
+import { SCHEMA_VERSION, type Asset } from '../core/types';
 import { putBlob, putCopy } from '../storage/db';
 import { exportAllBackup, exportBackup, importBackup, importBackups } from './backup';
 import { saveProject } from '../storage/db';
@@ -48,6 +51,31 @@ describe('importBackup', () => {
     const copies = await Promise.all(vi.mocked(putCopy).mock.calls.map(async ([id, blob, type]) => [project.assets[id]?.name, await blob.text(), type]));
     expect(copies).toEqual([['one', 'the bytes of the first video', 'video/mp4'], ['two', 'and those of the second one', 'video/mp4']]);
   });
+});
+
+it('restores archives with invalid schema numbers within a bounded worker run', async () => {
+  // A synchronous migration loop cannot be interrupted by Vitest's own test timeout.
+  const cli = fileURLToPath(new URL('../../node_modules/vitest/vitest.mjs', import.meta.url));
+  const { stdout } = await promisify(execFile)(process.execPath, [
+    cli, 'run', 'src/engine/backup.test.ts', '--pool=threads', '--maxWorkers=1',
+    '--testNamePattern', '^version guard worker checks actual archives$',
+  ], { timeout: 12_000, env: { ...process.env, KADR_BACKUP_VERSION_WORKER: '1' } });
+  expect(stdout).toMatch(/1 passed/);
+}, 15_000);
+
+it.skipIf(process.env.KADR_BACKUP_VERSION_WORKER !== '1')('version guard worker checks actual archives', async () => {
+  const project = createProject('Legacy schema', '9:16');
+  const backup = (version: string) => {
+    // Keep the JSON spelling: JSON.stringify maps non-finite values to null.
+    const json = JSON.stringify({ ...project, version: null }).replace('"version":null', `"version":${version}`);
+    return new Blob([zipSync({ 'project.json': strToU8(json) })]);
+  };
+  for (const version of ['1', '0', '-1e309', '-1e12']) {
+    const { project: restored } = await importBackup(backup(version));
+    expect(restored.version).toBe(SCHEMA_VERSION);
+    expect(restored.name).toBe('Legacy schema (restored)');
+  }
+  await expect(importBackup(backup(String(SCHEMA_VERSION + 1)))).rejects.toThrow(/newer version/);
 });
 
 // A Kadr on the Home Screen keeps its own storage, apart from Safari's: its projects get there through one file with

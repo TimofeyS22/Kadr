@@ -50,8 +50,10 @@ export class ProjectTooNew extends Error {
  * newer format is refused untouched (`ProjectTooNew`), never written down to this one.
  */
 export function migrateProject(p: Project): void {
-  const from = typeof p.version === 'number' ? p.version : 1;
-  if (from > SCHEMA_VERSION) throw new ProjectTooNew();
+  const version = p.version;
+  if (typeof version === 'number' && version > SCHEMA_VERSION) throw new ProjectTooNew();
+  // Invalid legacy versions must not become the start of an unbounded migration loop.
+  const from = Number.isSafeInteger(version) && version >= 1 ? version : 1;
   for (let v = from; v < SCHEMA_VERSION; v++) STEPS[v]?.(p);
   if (Array.isArray(p.tracks)) for (const t of p.tracks as unknown[]) if (isObj(t) && Array.isArray(t.clips)) for (const c of t.clips) if (isObj(c)) migrateClip(c);
   p.version = SCHEMA_VERSION;
