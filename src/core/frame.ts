@@ -6,7 +6,7 @@ import { effectCode, punchScale, seedOf, shake } from './effects';
 import { resolveAdjust } from './filters';
 import { clamp, clipEnd, mainTrack, sourceTime } from './timeline';
 import type {
-  Adjustments, BlendMode, CaptionClip, ChromaKey, Clip, LutData, Mask, Project, Rect, TextAnim, TextClip, TextLoop, TransitionType, VisualClip,
+  Adjustments, BlendMode, CaptionClip, ChromaKey, Clip, Look, LutData, Mask, Project, Rect, TextAnim, TextClip, TextLoop, TransitionType, VisualClip,
 } from './types';
 
 export type LayerSource =
@@ -103,6 +103,49 @@ function textLoop(loop: TextLoop, local: number, layer: Layer): void {
   }
 }
 
+function resolveColor(layer: Layer, c: Look): void {
+  layer.adjust = resolveAdjust(c.adjust, c.filter);
+}
+
+/** A Look field must have a frame rule for preview and export, even when several fields share one rule. */
+const FRAME_LOOK: Record<keyof Look, (layer: Layer, c: Look & { id: string }, p: Project, local: number) => void> = {
+  adjust: resolveColor,
+  filter: resolveColor,
+  chroma(layer, c) { layer.chroma = c.chroma.enabled ? c.chroma : null; },
+  crop(layer, c) { layer.crop = c.crop ?? null; },
+  mask(layer, c) { layer.mask = c.mask ?? null; },
+  removeBg(layer, c) { layer.removeBg = !!c.removeBg; },
+  flipX(layer, c) { layer.flip[0] = c.flipX ? 1 : 0; },
+  flipY(layer, c) { layer.flip[1] = c.flipY ? 1 : 0; },
+  effect(layer, c, _p, local) {
+    const ef = c.effect;
+    if (!(ef && ef.amount > 0)) return;
+    const seed = seedOf(c.id);
+    if (ef.id === 'shake') {
+      const s = shake(local, ef.amount, seed);
+      layer.x += s.dx; layer.y += s.dy; layer.rotation += s.rot;
+      layer.scale *= 1 + 0.05 * ef.amount; // hide the moving edges
+    } else if (ef.id === 'zoomPunch') layer.scale *= punchScale(local, ef.amount);
+    else layer.fx = { code: effectCode(ef.id), amount: ef.amount, time: local, seed };
+  },
+  lut(layer, c, p) {
+    const ref = c.lut;
+    const lut = ref && p.luts?.[ref.id];
+    if (lut && ref.intensity > 0) layer.lut = { id: ref.id, lut, intensity: ref.intensity };
+  },
+  privacy(layer, c, _p, local) {
+    const pv = c.privacy;
+    if (pv && (pv.faces || pv.areas.length)) {
+      layer.privacy = {
+        faces: pv.faces,
+        pixelate: pv.style === 'pixelate',
+        areas: pv.areas.map((a) => [evalAnim(a.x, local), evalAnim(a.y, local), a.w, a.h]),
+      };
+    }
+  },
+};
+const frameLookFields = [...new Set(Object.values(FRAME_LOOK))];
+
 export function visualLayer(p: Project, c: VisualClip, t: number): Layer {
   const local = t - c.start;
   const tf = c.transform;
@@ -166,32 +209,7 @@ export function visualLayer(p: Project, c: VisualClip, t: number): Layer {
     }
     return layer;
   }
-  layer.adjust = resolveAdjust(c.adjust, c.filter);
-  layer.chroma = c.chroma.enabled ? c.chroma : null;
-  layer.crop = c.crop ?? null;
-  layer.mask = c.mask ?? null;
-  layer.removeBg = !!c.removeBg;
-  layer.flip = [c.flipX ? 1 : 0, c.flipY ? 1 : 0];
-  const ef = c.effect;
-  if (ef && ef.amount > 0) {
-    const seed = seedOf(c.id);
-    if (ef.id === 'shake') {
-      const s = shake(local, ef.amount, seed);
-      layer.x += s.dx; layer.y += s.dy; layer.rotation += s.rot;
-      layer.scale *= 1 + 0.05 * ef.amount; // hide the moving edges
-    } else if (ef.id === 'zoomPunch') layer.scale *= punchScale(local, ef.amount);
-    else layer.fx = { code: effectCode(ef.id), amount: ef.amount, time: local, seed };
-  }
-  const lut = c.lut && p.luts?.[c.lut.id];
-  if (lut && c.lut!.intensity > 0) layer.lut = { id: c.lut!.id, lut, intensity: c.lut!.intensity };
-  const pv = c.privacy;
-  if (pv && (pv.faces || pv.areas.length)) {
-    layer.privacy = {
-      faces: pv.faces,
-      pixelate: pv.style === 'pixelate',
-      areas: pv.areas.map((a) => [evalAnim(a.x, local), evalAnim(a.y, local), a.w, a.h]),
-    };
-  }
+  for (const apply of frameLookFields) apply(layer, c, p, local);
   if (c.kind === 'image') layer.source = { kind: 'image', assetId: c.assetId };
   else {
     const dur = p.assets[c.assetId]?.duration ?? Infinity;

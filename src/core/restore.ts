@@ -4,7 +4,7 @@
 import { ASPECTS } from './defaults';
 import { MAX_LUT_SIZE, fromBase64 } from './lut';
 import { migrateProject } from './migrate';
-import { ADJUST_KEYS, CAPTION_EMPHASES, CAPTION_MOTIONS, EFFECT_IDS, TEXT_ANIM_TYPES, TEXT_LOOP_TYPES, TRANSITION_TYPES, type AspectId, type Project } from './types';
+import { ADJUST_KEYS, CAPTION_EMPHASES, CAPTION_MOTIONS, EFFECT_IDS, TEXT_ANIM_TYPES, TEXT_LOOP_TYPES, TRANSITION_TYPES, type AspectId, type Look, type Project } from './types';
 
 const CLIP_KINDS = ['video', 'image', 'audio', 'text', 'caption'];
 const TRACK_KINDS = ['main', 'overlay', 'audio'];
@@ -90,6 +90,35 @@ function fixPrivacy(v: unknown): boolean {
   return true;
 }
 
+/** Every Look field has a restore rule. LUT references also need the project's repaired LUT table. */
+const REPAIR_LOOK: Record<keyof Look, (c: Loose, p?: Project) => void> = {
+  adjust(c) {
+    const adjust = c.adjust as Loose;
+    for (const key of Object.keys(adjust)) if (!(ADJUST_KEYS as readonly string[]).includes(key)) delete adjust[key];
+  },
+  filter(c) {
+    if (c.filter !== null && !(isObj(c.filter) && isStr(c.filter.id) && isNum(c.filter.intensity))) c.filter = null;
+  },
+  chroma(c) {
+    const ch = c.chroma as Loose;
+    if (!isBool(ch.enabled)) ch.enabled = false;
+    if (!isStr(ch.color)) ch.color = '#00ff00';
+    if (!isNum(ch.similarity)) ch.similarity = 0.3;
+    if (!isNum(ch.smoothness)) ch.smoothness = 0.1;
+  },
+  crop: (c) => optional(c, 'crop', (r) => isObj(r) && ['x', 'y', 'w', 'h'].every((f) => isNum(r[f])) && (r.w as number) > 0 && (r.h as number) > 0),
+  mask: (c) => optional(c, 'mask', (m) => isObj(m) && among(['circle', 'rect', 'linear'])(m.shape) && MASK_NUMBERS.every((f) => isNum(m[f])) && isBool(m.invert)),
+  effect: (c) => optional(c, 'effect', (e) => isObj(e) && among(EFFECT_IDS)(e.id) && isNum(e.amount)),
+  privacy: (c) => optional(c, 'privacy', fixPrivacy),
+  removeBg: (c) => optional(c, 'removeBg', isBool),
+  flipX: (c) => optional(c, 'flipX', isBool),
+  flipY: (c) => optional(c, 'flipY', isBool),
+  lut(c, p) {
+    if (p) optional(c, 'lut', (l) => isObj(l) && typeof l.id === 'string' && !!p.luts?.[l.id] && isNum(l.intensity));
+  },
+};
+const repairLookFields = Object.values(REPAIR_LOOK);
+
 /**
  * The parts of a clip `damaged` does not judge, made what the app reads (S-1-3): a damaged optional part goes or takes
  * its default; a clip whose own content is gone (a caption without a single whole word) is left out. False: leave it out.
@@ -102,19 +131,7 @@ function repairClip(c: Loose): boolean {
     optional(c, 'transitionIn', (x) => isObj(x) && among(TRANSITION_TYPES)(x.type) && isNum(x.duration) && x.duration > 0);
   }
   if (k === 'video' || k === 'image') {
-    const adjust = c.adjust as Loose;
-    for (const key of Object.keys(adjust)) if (!(ADJUST_KEYS as readonly string[]).includes(key)) delete adjust[key];
-    if (c.filter !== null && !(isObj(c.filter) && isStr(c.filter.id) && isNum(c.filter.intensity))) c.filter = null;
-    const ch = c.chroma as Loose;
-    if (!isBool(ch.enabled)) ch.enabled = false;
-    if (!isStr(ch.color)) ch.color = '#00ff00';
-    if (!isNum(ch.similarity)) ch.similarity = 0.3;
-    if (!isNum(ch.smoothness)) ch.smoothness = 0.1;
-    optional(c, 'crop', (r) => isObj(r) && ['x', 'y', 'w', 'h'].every((f) => isNum(r[f])) && (r.w as number) > 0 && (r.h as number) > 0);
-    optional(c, 'mask', (m) => isObj(m) && among(['circle', 'rect', 'linear'])(m.shape) && MASK_NUMBERS.every((f) => isNum(m[f])) && isBool(m.invert));
-    optional(c, 'effect', (e) => isObj(e) && among(EFFECT_IDS)(e.id) && isNum(e.amount));
-    optional(c, 'privacy', fixPrivacy);
-    for (const f of ['removeBg', 'flipX', 'flipY']) optional(c, f, isBool);
+    for (const repair of repairLookFields) repair(c);
   }
   if (k === 'video' || k === 'audio') {
     optional(c, 'curve', (cv) => Array.isArray(cv) && cv.length >= 2 && cv.every((n) => isNum(n) && n > 0));
@@ -234,11 +251,6 @@ export function repairBackup(p: Project): number {
   if (p.luts !== undefined && !isObj(p.luts)) delete p.luts;
   for (const [id, l] of Object.entries(p.luts ?? {})) if (!goodLut(l)) { delete p.luts![id]; dropped++; }
   dropped += dropDamagedClips(p);
-  for (const t of p.tracks) {
-    for (const c of t.clips) {
-      const lut = (c as { lut?: unknown }).lut;
-      if (lut !== undefined && !(isObj(lut) && typeof lut.id === 'string' && p.luts?.[lut.id] && isNum(lut.intensity))) delete (c as { lut?: unknown }).lut;
-    }
-  }
+  for (const t of p.tracks) for (const c of t.clips) REPAIR_LOOK.lut(c as unknown as Loose, p);
   return dropped;
 }
