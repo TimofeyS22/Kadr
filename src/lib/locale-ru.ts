@@ -446,6 +446,7 @@ export const RU: Record<string, string> = {
   'Start recording': 'Начать запись',
   'Stop recording': 'Остановить запись',
   'Microphone is not available: {error}': 'Микрофон недоступен: {error}',
+  'Microphone access was denied. Allow it in the browser settings and try again.': 'Доступ к микрофону запрещён. Разрешите его в настройках браузера и попробуйте снова.',
   'Could not save the recording: {error}': 'Не удалось сохранить запись: {error}',
 
   // Captions

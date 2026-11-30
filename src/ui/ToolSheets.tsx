@@ -175,7 +175,11 @@ export function VoiceoverBody() {
       };
       tick();
     } catch (e) {
-      editor().toast(t('Microphone is not available: {error}', { error: errorMessage(e) }), 'error');
+      const name = (e as Error)?.name;
+      const message = name === 'NotAllowedError' || name === 'SecurityError'
+        ? t('Microphone access was denied. Allow it in the browser settings and try again.')
+        : t('Microphone is not available: {error}', { error: errorMessage(e) });
+      editor().toast(message, 'error');
       setState('idle');
     }
   }
