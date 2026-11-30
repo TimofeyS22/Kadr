@@ -5577,12 +5577,11 @@ test('a caption line being typed survives closing the sheet by a swipe (audit V-
   await expect.poll(() => savedProject(page), { timeout: 5000 }).toContain('corrected');
 });
 
-test('closing the voice-over sheet while the microphone opens leaves no recording behind (audit V-224)', async ({ page }, info) => {
-  test.skip(info.project.name === 'iphone-webkit', 'headless WebKit has no audio session to record in');
+test('closing the voice-over sheet while the microphone opens leaves no recording behind (audit V-224)', async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { __mic: { stops: number; opened: number } };
     w.__mic = { stops: 0, opened: 0 };
-    navigator.mediaDevices.getUserMedia = async () => {
+    MediaDevices.prototype.getUserMedia = async function () {
       await new Promise((r) => setTimeout(r, 1500));
       const ctx = new AudioContext();
       const out = ctx.createMediaStreamDestination();
