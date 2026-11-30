@@ -1,0 +1,3 @@
+ci-e2e: 637e11b Release synthetic camera resources and verify the final take has sound
+ci-e2e: pushed 988e2efd09d2a22fb86342a7a27d22374adb34c7 to ci/e2e, arguments: e2e/qa-media-camera.spec.ts e2e/qa-media-camera-audio.spec.ts
+ci-e2e: run https://github.com/TimofeyS22/Kadr/actions/runs/46358528429 (if this shell dies: sh scripts/ci-e2e.sh --run 46358528429)

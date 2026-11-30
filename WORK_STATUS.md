@@ -12,7 +12,7 @@
 - Зависимости: audit 9→4 moderate; оставшаяся dev-цепочка Workbox зарегистрирована SW-DEP-1. [Отчёт](reports/team/dependencies.md).
 - После исправления таймлайна `e51e242`: TypeScript, lint, build; 123 unit-файла, 818 passed / 2 skipped. [Лог](reports/team/integration/timeline-final-checks-20261130.txt).
 - SW-U-17: потеря pending scroll на первом кадре и при возобновлении исправлена; новые 4/4 и прежние 4/4, смежные 10/10, независимое ревью принято. L5 ещё нет. [Отчёт](reports/team/timeline-jump-ci.md).
-- На предыдущем runtime a0b233b суфлёр: 4/4 сценария WebKit/Chromium, передняя/задняя камера; сигнал есть в raw и экспорте. Источник синтетический. [Лог](reports/team/integration/final-teleprompter-20261130.txt).
+- Суфлёр/камера: итоговые 6/6 WebKit/Chromium, включая переднюю/заднюю камеру, raw и экспорт. В 637e11b добавлены освобождение synthetic fixture, проверка часов микрофона до записи и тон последнего дубля после 2×; независимое ревью принято. Источник синтетический. [Лог](reports/team/integration/final-teleprompter-20261130.txt).
 
 ## Контрольная точка
 
@@ -42,3 +42,9 @@ V-234 повторно воспроизведён: текущий live service w
 Privacy recorder исправлен в 4144267: чтение raw metadata завершается после закрытия контекста; строго ограниченный pre-input bootstrap отмечается явно, остальные неполные заголовки — failure. Нормальные проверки 2/2, положительные Cookie/body/worker и отрицательные late/malformed/leak контроли прошли; независимое ревью принято. Это не исправление доказанной утечки приложения. [Отчёт](reports/team/privacy-canary-ci.md).
 
 Новый отказ run46340952155 shard5: SW-U-17 (qa-ui-rows:373). Трейс подтвердил реальную перезапись DOM scrollLeft 336→26 после прыжка к 5.6 s при холодном Play; до прыжка часы/scroll были 0, через515ms воспроизведение продолжалось на0.4s. speech_review воспроизводит точный механизм first-follow/ignoreScroll, export независимое ревью, registry отдельно подтвердил trace. Исправление принято в e51e242: отдельная acknowledged DOM position сохраняет pending intent; SW-U-17 остаётся P1 «причина убрана» до L5. Privacy в этом CI прошла, pre-input bootstrap metadata gap явно отмечен.
+
+В run46350416440 shard2 Q-27 (WebKit) получил пустой четвёртый дубль камеры после Speed (ожидались 5 видео вместе с counter). Это final1500ms, initial500ms прошёл; inline empty alert появился <75ms после Stop. Причина CI пока не доказана. Отдельно подтверждены незакрытые synthetic AudioContext/таймеры fixture и WebKit empty при принудительно suspended synthetic mic. Export исправляет только fixture: valid advancing audio до recorder, cleanup по настоящему stop; Q27 дополнен проверкой реального тона в последнем экспортированном дубле. Runtime камеры не меняется, независимый reviewer speech_review.
+
+CI4: fixture Q27 интегрирована 637e11b (источник 8ddec03), 6/6 и отрицательные контроли подтверждены. Новые отказы того же run: shard1 WebKit editor camera frame75 preview9/export0; shard5 Chromium backup seek45→0. Export исследует первый, speech_review второй, registry независимо проверяет второй. Shard4 green, shard3 ещё выполняется. Причины пока не установлены; новый полный CI до разбора не запускается.
+
+Дополнительно shard1: WebKit photo export slide1.3 полностью чёрный, console сообщает превышение WebGL contexts и позднее Shader:null. Registry исследует GPU resources после независимого ревью backup. Точечный cloud camera run46358528429 запущен на637e11b, без retries. Typecheck/lint интеграции прошли.
