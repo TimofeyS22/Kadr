@@ -1,0 +1,3 @@
+ci-e2e: 3b29191 Retry photos after WebGL loss and retire disposed compositors
+ci-e2e: pushed c03e681c379a14b767a46688998ddb46c2a3b05a to ci/e2e, arguments: e2e/qa-caption-styles.spec.ts e2e/qa-media-backup.spec.ts e2e/editor.spec.ts -g every caption template applies|backup edges|a camera take is the same
+ci-e2e: run https://github.com/TimofeyS22/Kadr/actions/runs/46360824906 (if this shell dies: sh scripts/ci-e2e.sh --run 46360824906)

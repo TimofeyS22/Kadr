@@ -1,0 +1,3 @@
+ci-e2e: 4a21bd2 Control import autosave racing the older-tab deletion
+ci-e2e: pushed a426275ebca1bf6a78f43c430d3c098d2b152e21 to ci/e2e, arguments: e2e/qa-tabs-delete-old-control.spec.ts
+ci-e2e: run https://github.com/TimofeyS22/Kadr/actions/runs/46361404163 (if this shell dies: sh scripts/ci-e2e.sh --run 46361404163)

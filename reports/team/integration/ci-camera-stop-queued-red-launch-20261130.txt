@@ -1,0 +1,3 @@
+ci-e2e: 4c1b2b3 Control: queued final camera bytes on unchanged recording code
+ci-e2e: pushed 3d841aebb74bbf4dd853f6b497461512e278382c to ci/e2e, arguments: e2e/editor.spec.ts -g waits for queued recorder data
+ci-e2e: run https://github.com/TimofeyS22/Kadr/actions/runs/46361684535 (if this shell dies: sh scripts/ci-e2e.sh --run 46361684535)

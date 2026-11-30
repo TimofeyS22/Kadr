@@ -52,3 +52,9 @@ CI4: fixture Q27 интегрирована 637e11b (источник 8ddec03), 
 Облачный targeted camera run46358528429 завершён: **10 passed / 0 failed / 0 skipped**, оба движка; проверен PCM последнего дубля. Summary artifact15349857133 sha256653bfadc52e23b7df5778479eb27f22f93f92e86c86436efebe65e450ea287f1 проверен. Это не физический микрофон и не закрытие неизвестной причины первоначального empty-save.
 
 Полный CI4 итог1109/6/53, все5reports,86min. Последний shard добавил WebKit qa-tabs-delete уведомление раньше явной rename и Chromium editor1252 отсутствие preview при новом проекте. Проверяются трассы. Backup readiness интегрирован8f1aa1e, независимое ревью принято.
+
+08:46 МСК: d7d98c6 добавляет диагностику native/stored bytes камеры и честный отказ на отсутствующем кадре (исходный frame75 отсутствовал; это не чёрный кадр). В3b29191 объединено независимое исправление GPU lifecycle и проверки после JPEG callback; 10unit/typecheck/lint зелёные. Cloud6cases photo+backup+camera:46360824906. Точный CI механизм чёрного JPEG не доказан; localfullcaption прерван после28JPEG при load151.
+
+Отдельный доказанный дефект ранней остановки native camera: cloudold8706042 run46361014807 дал4/4 ожидаемых отказа. Candidate8602d18 независимо проверен, cloudgreen46361622811 проверяет earlystop/empty/queuedfinaldata и соседей. Old queued-final control4c1b2b3 run46361684535 выполняется. До green код камеры не интегрирован.
+
+Tabs-delete: pending import save мог обнаружить удаление раньше rename; oldcontrol4a21bd2 cloud46361404163 проверяет это. Chromium новый проект: click во время entry animation, не GPU/voiceover; registry готовит ограниченный helper по существующему прецеденту qa-text-motion. Локальные тяжёлые браузерные проверки при load100–160 приостановлены, чужие процессы не затронуты. Освобождены только воспроизводимые неиспользуемые dist и дубли скачанных CI zip; нужные trace/context и SHA сохранены.

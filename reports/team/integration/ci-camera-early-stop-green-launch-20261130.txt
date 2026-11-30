@@ -1,0 +1,3 @@
+ci-e2e: 8602d18 Save camera takes when the native recorder stops early
+ci-e2e: pushed d52b43ec23ef527558416590b9beb23f1763f6f1 to ci/e2e, arguments: e2e/editor.spec.ts e2e/qa-a11y-record.spec.ts e2e/qa-media-take.spec.ts -g native recorder stops early|waits for queued recorder data|gives no video is said|Escape closes a saving|camera with teleprompter scrolls|Escape during a camera|camera take is stored as its own bytes|the system Back closes
+ci-e2e: run https://github.com/TimofeyS22/Kadr/actions/runs/46361622811 (if this shell dies: sh scripts/ci-e2e.sh --run 46361622811)
