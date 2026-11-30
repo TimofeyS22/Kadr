@@ -27,19 +27,39 @@ function forms(mark: string): string[] {
 }
 const LOOK_FOR = MARKS.flatMap((m) => forms(m).map((form) => ({ mark: m, form })));
 
-type Seen = { url: string; text: string };
-async function record(r: Request): Promise<Seen> {
-  const headers = await r.allHeaders().catch(() => r.headers());
+type Seen = { url: string; text: string; missingHeaders?: { bootstrap: boolean; reason: string } };
+async function record(r: Request, bootstrap: boolean): Promise<Seen> {
+  let missingHeaders: Seen['missingHeaders'];
+  const headers = await r.allHeaders().catch((error: unknown) => {
+    missingHeaders = { bootstrap, reason: error instanceof Error ? error.message : String(error) };
+    return r.headers();
+  });
   const body = r.postDataBuffer();
-  return { url: r.url(), text: [r.url(), ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`), body?.toString('latin1') ?? '', body?.toString('utf8') ?? ''].join('\n') };
+  return { url: r.url(), text: [r.url(), ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`), body?.toString('latin1') ?? '', body?.toString('utf8') ?? ''].join('\n'), missingHeaders };
 }
 const leaks = (seen: Seen[]) => seen.flatMap((s) => LOOK_FOR.filter((l) => s.text.includes(l.form)).map((l) => `${l.mark} (as ${l.form}) in ${s.url}`));
 
-test('names and text stay on the device: no request carries them, and the check sees one that does', async ({ page }, info) => {
+test.use({ storageState: { cookies: [], origins: [] } });
+
+test('names and text stay on the device: no request carries them, and the check sees one that does', async ({ page, context }, info) => {
   test.setTimeout(300_000);
-  const pending: Promise<Seen>[] = [];
-  page.context().on('request', (r) => { if (!/^(blob|data):/.test(r.url())) pending.push(record(r)); });
-  page.on('dialog', (d) => void (d.type() === 'prompt' ? d.accept(PROJECT_MARK) : d.accept()));
+  const workerScript = new URL('sw.js', info.project.use.baseURL!).href;
+  expect(await context.cookies(), 'the canary starts in a fresh context').toEqual([]);
+  const requests: { request: Request; seen: Promise<Seen> }[] = [];
+  let privateInput = false;
+  context.on('request', (r) => {
+    if (/^(blob|data):/.test(r.url())) return;
+    const bootstrap = !privateInput && r.url() === workerScript && r.serviceWorker()?.url() === workerScript
+      && r.resourceType() === 'script' && r.method() === 'GET' && r.headers()['service-worker'] === 'script'
+      && r.postDataBuffer() === null;
+    requests.push({ request: r, seen: record(r, bootstrap) });
+  });
+  page.on('dialog', (d) => {
+    if (d.type() === 'prompt') {
+      privateInput = true;
+      void d.accept(PROJECT_MARK);
+    } else void d.accept();
+  });
   await page.addInitScript(() => {
     localStorage.setItem('kadr.tips', '99'); localStorage.setItem('kadr.iosFormatCard.v1', '1');
     localStorage.setItem('kadr.locale', 'en');
@@ -61,6 +81,7 @@ test('names and text stay on the device: no request carries them, and the check 
   await tool(page, 'Captions').click();
   const subs = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Import .srt or .vtt' }).click();
+  privateInput = true;
   await (await subs).setFiles(srt);
   await expect(page.locator('.clip-caption')).toHaveCount(1);
   await page.getByRole('button', { name: 'Done' }).click();
@@ -95,31 +116,56 @@ test('names and text stay on the device: no request carries them, and the check 
   await expect(page.getByRole('button', { name: `Open ${PROJECT_MARK}` })).toBeVisible();
   await page.waitForTimeout(800);
 
-  const quiet = await Promise.all(pending);
+  // Observe real browser requests. The URL and method identify each control, so other traffic stays in the quiet scan.
+  const base = new URL(page.url());
+  const planted = new Map<Request, string>();
+  const plant = async (target: URL, method: string, mark: string, send: (url: string) => Promise<void>) => {
+    const start = requests.length;
+    const matches = () => requests.slice(start).filter(({ request }) => request.url() === target.href && request.method() === method);
+    await send(target.href);
+    await expect.poll(() => matches().length, { message: `the planted ${method} ${target.pathname} request was recorded` }).toBeGreaterThan(0);
+    for (const { request } of matches()) planted.set(request, mark);
+  };
+  const get = (url: string) => page.evaluate(async (target) => { await fetch(target); }, url);
+  await plant(new URL(`?t=${encodeURIComponent(TEXT_MARK)}`, base), 'GET', TEXT_MARK, get);
+  await plant(new URL(`?x=${Buffer.from(FILE_MARK).toString('base64')}`, base), 'GET', FILE_MARK, get);
+  const cookie = new URL('.kadr-privacy-cookie', base);
+  await context.addCookies([{ name: 'kadr-privacy-canary', value: PROJECT_MARK, domain: cookie.hostname, path: cookie.pathname }]);
+  await plant(cookie, 'GET', PROJECT_MARK, get);
+  await plant(new URL('.kadr-privacy-body', base), 'POST', CAPTION_MARK, (url) => page.evaluate(async ({ target, mark }) => {
+    await fetch(target, { method: 'POST', body: mark });
+  }, { target: url, mark: CAPTION_MARK }));
+  await plant(new URL(`?w=${encodeURIComponent(CAPTION_MARK)}`, base), 'GET', CAPTION_MARK, (url) => page.evaluate(async (target) => {
+    const src = `fetch(${JSON.stringify(target)}).then(() => postMessage(true), () => postMessage(false))`;
+    const blob = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    const worker = new Worker(blob);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('worker control fetch did not settle')), 5000);
+        worker.onmessage = ({ data }) => {
+          clearTimeout(timer);
+          if (data) resolve(); else reject(new Error('worker control fetch failed'));
+        };
+      });
+    } finally {
+      worker.terminate();
+      URL.revokeObjectURL(blob);
+    }
+  }, url));
+
+  // Chromium can leave allHeaders pending for a SW script with no response. Closing the context ends that wait.
+  // Only the browser-owned worker bootstrap before any private input may lack raw headers. It is still scanned.
+  await context.close();
+  const captured = await Promise.all(requests.map(async ({ request, seen }) => ({ request, seen: await seen })));
+  const incomplete = captured.flatMap(({ seen }) => seen.missingHeaders ? [{ url: seen.url, ...seen.missingHeaders }] : []);
+  if (incomplete.length) console.log('privacy canary incomplete raw headers:', JSON.stringify(incomplete));
+  expect(incomplete.filter(({ bootstrap }) => !bootstrap), 'all requests outside pre-input SW bootstrap have raw headers').toEqual([]);
+  const quiet = captured.filter(({ request }) => !planted.has(request)).map(({ seen }) => seen);
   expect(quiet.length, 'the page loaded through the recorder').toBeGreaterThan(3);
   expect(leaks(quiet)).toEqual([]);
-
-  // The control: a page or a worker that does send them is seen. If the recorder or the encodings go blind, this goes red.
-  const planted: [string, RegExp][] = [
-    [`?t=${encodeURIComponent(TEXT_MARK)}`, /Секретнаястрока9/],
-    [`?x=${Buffer.from(FILE_MARK).toString('base64')}`, /kadrfilemark7q/],
-  ];
-  for (const [query, expected] of planted) {
-    const before = pending.length;
-    await page.evaluate(async (q) => { await fetch(location.origin + location.pathname + q).catch(() => undefined); }, query);
-    await expect.poll(() => pending.length, { message: 'the planted request was recorded' }).toBeGreaterThan(before);
-    expect(leaks(await Promise.all(pending.slice(before))).join('\n')).toMatch(expected);
+  for (const { request, seen } of captured) {
+    const mark = planted.get(request);
+    if (mark) expect(leaks([seen]).join('\n'), `the detector sees ${mark} in ${seen.url}`).toContain(mark);
   }
-  const before = pending.length;
-  await page.evaluate(async (mark) => {
-    const src = `fetch(${JSON.stringify(`${location.origin}${location.pathname}?w=`)} + ${JSON.stringify(encodeURIComponent(mark))}).finally(() => postMessage(1))`;
-    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
-    const w = new Worker(url);
-    await new Promise((res) => { w.onmessage = res; setTimeout(res, 5000); });
-    w.terminate();
-    URL.revokeObjectURL(url);
-  }, CAPTION_MARK);
-  await expect.poll(() => pending.length, { message: 'a request from a worker was recorded' }).toBeGreaterThan(before);
-  expect(leaks(await Promise.all(pending.slice(before))).join('\n')).toMatch(/Субтитрметка3/);
-  console.log(`privacy marks (${info.project.name}): ${quiet.length} requests clean, ${path.basename(video)} and three texts absent; 3 planted leaks seen`);
+  console.log(`privacy marks (${info.project.name}): ${quiet.length} requests clean, ${path.basename(video)} and three texts absent; 5 planted leaks seen`);
 });

@@ -1,0 +1,116 @@
+
+[normal] Playwright list reporter excerpt
+Running 2 tests using 1 worker
+privacy marks (iphone-webkit): 127 requests clean, kadrfilemark7q.mp4 and three texts absent; 5 planted leaks seen
+  ✓  1 [iphone-webkit] › e2e/qa-privacy-canary.spec.ts:44:1 › names and text stay on the device: no request carries them, and the check sees one that does (8.0s)
+privacy marks (android-chromium): 384 requests clean, kadrfilemark7q.mp4 and three texts absent; 5 planted leaks seen
+  ✓  2 [android-chromium] › e2e/qa-privacy-canary.spec.ts:44:1 › names and text stay on the device: no request carries them, and the check sees one that does (8.4s)
+  2 passed (17.5s)
+[normal] wire ingress excerpt
+{"method":"GET","request":"/sw.js","cookie":null,"serviceWorker":"script","body":""}
+{"method":"GET","request":"/sw.js","cookie":null,"serviceWorker":"script","body":""}
+{"method":"GET","request":"/?t=%D0%A1%D0%B5%D0%BA%D1%80%D0%B5%D1%82%D0%BD%D0%B0%D1%8F%D1%81%D1%82%D1%80%D0%BE%D0%BA%D0%B09","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/?x=a2FkcmZpbGVtYXJrN3E=","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/.kadr-privacy-cookie","cookie":"kadr-privacy-canary=kadrprojmark4w","serviceWorker":null,"body":""}
+{"method":"POST","request":"/.kadr-privacy-body","cookie":null,"serviceWorker":null,"body":"Субтитрметка3"}
+{"method":"GET","request":"/?w=%D0%A1%D1%83%D0%B1%D1%82%D0%B8%D1%82%D1%80%D0%BC%D0%B5%D1%82%D0%BA%D0%B03","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/sw.js","cookie":null,"serviceWorker":"script","body":""}
+{"method":"GET","request":"/?t=%D0%A1%D0%B5%D0%BA%D1%80%D0%B5%D1%82%D0%BD%D0%B0%D1%8F%D1%81%D1%82%D1%80%D0%BE%D0%BA%D0%B09","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/?x=a2FkcmZpbGVtYXJrN3E=","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/.kadr-privacy-cookie","cookie":"kadr-privacy-canary=kadrprojmark4w","serviceWorker":null,"body":""}
+{"method":"POST","request":"/.kadr-privacy-body","cookie":null,"serviceWorker":null,"body":"Субтитрметка3"}
+{"method":"GET","request":"/?w=%D0%A1%D1%83%D0%B1%D1%82%D0%B8%D1%82%D1%80%D0%BC%D0%B5%D1%82%D0%BA%D0%B03","cookie":null,"serviceWorker":null,"body":""}
+
+[held] Playwright list reporter excerpt
+Running 1 test using 1 worker
+privacy canary incomplete raw headers: [{"url":"http://127.0.0.1:4682/sw.js","bootstrap":true,"reason":"request.allHeaders: Worker closed"}]
+privacy marks (android-chromium): 128 requests clean, kadrfilemark7q.mp4 and three texts absent; 5 planted leaks seen
+  ✓  1 [android-chromium] › e2e/qa-privacy-canary.spec.ts:44:1 › names and text stay on the device: no request carries them, and the check sees one that does (8.0s)
+  1 passed (8.4s)
+[held] wire ingress excerpt
+{"method":"GET","request":"/sw.js","cookie":null,"serviceWorker":"script","body":""}
+{"method":"GET","request":"/?t=%D0%A1%D0%B5%D0%BA%D1%80%D0%B5%D1%82%D0%BD%D0%B0%D1%8F%D1%81%D1%82%D1%80%D0%BE%D0%BA%D0%B09","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/?x=a2FkcmZpbGVtYXJrN3E=","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/.kadr-privacy-cookie","cookie":"kadr-privacy-canary=kadrprojmark4w","serviceWorker":null,"body":""}
+{"method":"POST","request":"/.kadr-privacy-body","cookie":null,"serviceWorker":null,"body":"Субтитрметка3"}
+{"method":"GET","request":"/?w=%D0%A1%D1%83%D0%B1%D1%82%D0%B8%D1%82%D1%80%D0%BC%D0%B5%D1%82%D0%BA%D0%B03","cookie":null,"serviceWorker":null,"body":""}
+
+[old] Playwright list reporter excerpt
+Running 1 test using 1 worker
+  ✘  1 [android-chromium] › e2e/qa-privacy-probe-old.spec.ts:38:1 › names and text stay on the device: no request carries them, and the check sees one that does (10.0s)
+    Error: original quiet header drain still pending after 2000ms
+  1 failed
+[old] wire ingress excerpt
+{"method":"GET","request":"/sw.js","cookie":null,"serviceWorker":"script","body":""}
+
+[late] Playwright list reporter excerpt
+Running 1 test using 1 worker
+privacy canary incomplete raw headers: [{"url":"http://127.0.0.1:4682/sw.js","bootstrap":false,"reason":"request.allHeaders: Worker closed"}]
+  ✘  1 [android-chromium] › e2e/qa-privacy-probe-late.spec.ts:44:1 › names and text stay on the device: no request carries them, and the check sees one that does (8.0s)
+    Error: all requests outside pre-input SW bootstrap have raw headers
+  1 failed
+[late] wire ingress excerpt
+{"method":"GET","request":"/sw.js","cookie":null,"serviceWorker":"script","body":""}
+{"method":"GET","request":"/?t=%D0%A1%D0%B5%D0%BA%D1%80%D0%B5%D1%82%D0%BD%D0%B0%D1%8F%D1%81%D1%82%D1%80%D0%BE%D0%BA%D0%B09","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/?x=a2FkcmZpbGVtYXJrN3E=","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/.kadr-privacy-cookie","cookie":"kadr-privacy-canary=kadrprojmark4w","serviceWorker":null,"body":""}
+{"method":"POST","request":"/.kadr-privacy-body","cookie":null,"serviceWorker":null,"body":"Субтитрметка3"}
+{"method":"GET","request":"/?w=%D0%A1%D1%83%D0%B1%D1%82%D0%B8%D1%82%D1%80%D0%BC%D0%B5%D1%82%D0%BA%D0%B03","cookie":null,"serviceWorker":null,"body":""}
+
+[malformed] Playwright list reporter excerpt
+Running 2 tests using 1 worker
+privacy canary incomplete raw headers: [{"url":"http://127.0.0.1:4682/sw.js","bootstrap":false,"reason":"request.allHeaders: Target page, context or browser has been closed"}]
+  ✘  1 [iphone-webkit] › e2e/qa-privacy-probe-malformed.spec.ts:44:1 › names and text stay on the device: no request carries them, and the check sees one that does (7.0s)
+privacy canary incomplete raw headers: [{"url":"http://127.0.0.1:4682/sw.js","bootstrap":false,"reason":"request.allHeaders: Target page, context or browser has been closed"},{"url":"http://127.0.0.1:4682/sw.js","bootstrap":true,"reason":"request.allHeaders: Worker closed"}]
+  ✘  2 [android-chromium] › e2e/qa-privacy-probe-malformed.spec.ts:44:1 › names and text stay on the device: no request carries them, and the check sees one that does (8.0s)
+    Error: all requests outside pre-input SW bootstrap have raw headers
+    Error: all requests outside pre-input SW bootstrap have raw headers
+  2 failed
+[malformed] wire ingress excerpt
+{"method":"POST","request":"/sw.js","cookie":null,"serviceWorker":null,"body":"not a SW bootstrap"}
+{"method":"GET","request":"/sw.js","cookie":null,"serviceWorker":"script","body":""}
+{"method":"GET","request":"/sw.js","cookie":null,"serviceWorker":"script","body":""}
+{"method":"GET","request":"/?t=%D0%A1%D0%B5%D0%BA%D1%80%D0%B5%D1%82%D0%BD%D0%B0%D1%8F%D1%81%D1%82%D1%80%D0%BE%D0%BA%D0%B09","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/?x=a2FkcmZpbGVtYXJrN3E=","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/.kadr-privacy-cookie","cookie":"kadr-privacy-canary=kadrprojmark4w","serviceWorker":null,"body":""}
+{"method":"POST","request":"/.kadr-privacy-body","cookie":null,"serviceWorker":null,"body":"Субтитрметка3"}
+{"method":"GET","request":"/?w=%D0%A1%D1%83%D0%B1%D1%82%D0%B8%D1%82%D1%80%D0%BC%D0%B5%D1%82%D0%BA%D0%B03","cookie":null,"serviceWorker":null,"body":""}
+{"method":"POST","request":"/sw.js","cookie":null,"serviceWorker":null,"body":"not a SW bootstrap"}
+{"method":"GET","request":"/sw.js","cookie":null,"serviceWorker":"script","body":""}
+{"method":"GET","request":"/?t=%D0%A1%D0%B5%D0%BA%D1%80%D0%B5%D1%82%D0%BD%D0%B0%D1%8F%D1%81%D1%82%D1%80%D0%BE%D0%BA%D0%B09","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/?x=a2FkcmZpbGVtYXJrN3E=","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/.kadr-privacy-cookie","cookie":"kadr-privacy-canary=kadrprojmark4w","serviceWorker":null,"body":""}
+{"method":"POST","request":"/.kadr-privacy-body","cookie":null,"serviceWorker":null,"body":"Субтитрметка3"}
+{"method":"GET","request":"/?w=%D0%A1%D1%83%D0%B1%D1%82%D0%B8%D1%82%D1%80%D0%BC%D0%B5%D1%82%D0%BA%D0%B03","cookie":null,"serviceWorker":null,"body":""}
+
+[leak] Playwright list reporter excerpt
+Running 2 tests using 1 worker
+  ✘  1 [iphone-webkit] › e2e/qa-privacy-probe-leak.spec.ts:44:1 › names and text stay on the device: no request carries them, and the check sees one that does (6.9s)
+  ✘  2 [android-chromium] › e2e/qa-privacy-probe-leak.spec.ts:44:1 › names and text stay on the device: no request carries them, and the check sees one that does (8.4s)
+    Error: expect(received).toEqual(expected) // deep equality
+    +   "kadrprojmark4w (as kadrprojmark4w) in http://127.0.0.1:4682/.kadr-privacy-quiet",
+    +   "kadrprojmark4w (as kadrprojmark4w) in http://127.0.0.1:4682/.kadr-privacy-quiet",
+    +   "kadrprojmark4w (as kadrprojmark4w) in http://127.0.0.1:4682/.kadr-privacy-quiet",
+    +   "Субтитрметка3 (as Субтитрметка3) in http://127.0.0.1:4682/.kadr-privacy-quiet",
+    Error: expect(received).toEqual(expected) // deep equality
+    +   "kadrprojmark4w (as kadrprojmark4w) in http://127.0.0.1:4682/.kadr-privacy-quiet",
+    +   "kadrprojmark4w (as kadrprojmark4w) in http://127.0.0.1:4682/.kadr-privacy-quiet",
+    +   "kadrprojmark4w (as kadrprojmark4w) in http://127.0.0.1:4682/.kadr-privacy-quiet",
+    +   "Субтитрметка3 (as Субтитрметка3) in http://127.0.0.1:4682/.kadr-privacy-quiet",
+  2 failed
+[leak] wire ingress excerpt
+{"method":"GET","request":"/sw.js","cookie":null,"serviceWorker":"script","body":""}
+{"method":"GET","request":"/sw.js","cookie":null,"serviceWorker":"script","body":""}
+{"method":"POST","request":"/.kadr-privacy-quiet","cookie":"simulated-app-leak=kadrprojmark4w","serviceWorker":null,"body":"Субтитрметка3"}
+{"method":"GET","request":"/?t=%D0%A1%D0%B5%D0%BA%D1%80%D0%B5%D1%82%D0%BD%D0%B0%D1%8F%D1%81%D1%82%D1%80%D0%BE%D0%BA%D0%B09","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/?x=a2FkcmZpbGVtYXJrN3E=","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/.kadr-privacy-cookie","cookie":"kadr-privacy-canary=kadrprojmark4w","serviceWorker":null,"body":""}
+{"method":"POST","request":"/.kadr-privacy-body","cookie":null,"serviceWorker":null,"body":"Субтитрметка3"}
+{"method":"GET","request":"/?w=%D0%A1%D1%83%D0%B1%D1%82%D0%B8%D1%82%D1%80%D0%BC%D0%B5%D1%82%D0%BA%D0%B03","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/sw.js","cookie":null,"serviceWorker":"script","body":""}
+{"method":"POST","request":"/.kadr-privacy-quiet","cookie":"simulated-app-leak=kadrprojmark4w","serviceWorker":null,"body":"Субтитрметка3"}
+{"method":"GET","request":"/?t=%D0%A1%D0%B5%D0%BA%D1%80%D0%B5%D1%82%D0%BD%D0%B0%D1%8F%D1%81%D1%82%D1%80%D0%BE%D0%BA%D0%B09","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/?x=a2FkcmZpbGVtYXJrN3E=","cookie":null,"serviceWorker":null,"body":""}
+{"method":"GET","request":"/.kadr-privacy-cookie","cookie":"kadr-privacy-canary=kadrprojmark4w","serviceWorker":null,"body":""}
+{"method":"POST","request":"/.kadr-privacy-body","cookie":null,"serviceWorker":null,"body":"Субтитрметка3"}
+{"method":"GET","request":"/?w=%D0%A1%D1%83%D0%B1%D1%82%D0%B8%D1%82%D1%80%D0%BC%D0%B5%D1%82%D0%BA%D0%B03","cookie":null,"serviceWorker":null,"body":""}

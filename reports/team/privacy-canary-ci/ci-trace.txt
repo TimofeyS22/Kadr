@@ -1,0 +1,29 @@
+GitHub Actions 46331396325, job 141562075584, artifact 15341013899 (failures-5).
+Artifact members read with HTTP Range, CRC validated by zipfile.
+qa-privacy-canary-names-an-c460c-he-check-sees-one-that-does-android-chromium/trace.zip CRC bc9d99c7
+trace.zip SHA-256 552aa73d186d873257f270182bdc126ed4ba7c165ef308cadffa13cc015980c9
+error-context.md CRC cb7de543
+
+test.trace (monotonic ms)
+1727253.272  pw:api@65: wait 800 ms after project rename starts.
+1728062.559  pw:api@65 ends.
+             Next code: await Promise.all(pending) at line 98.
+2014116.272  Test timeout of 300000 ms. After Hooks starts.
+2014575.499  Fixture starts Close context (pw:api@69).
+2014616.551  First clean-traffic assertion starts at line 99 and passes.
+2014619.925  The empty-leaks assertion starts at line 100 and passes.
+2014620.580  First planted page.evaluate starts at line 109.
+2014620.673  Close context ends.
+             Error on line 109: Target page, context or browser has been closed.
+
+1-trace.network
+384 entries. Zero ?t=, ?x=, or ?w= controls.
+Only status -1: GET http://127.0.0.1:4191/sw.js at 1714347.261.
+Service worker owner ref present, type script, Service-Worker: script, all timings -1.
+No response or complete raw header block in the artifact.
+
+Playwright coreBundle.js 1.63.0
+13580–13581 rawRequestHeaders races page/SW closure.
+13617–13622 raw-request metadata resolves only once supplied.
+36583–36630 Chromium's extra-info tracker supplies raw request headers when processing response/extra info.
+59605–59615 Request.allHeaders uses the raw-header channel with kNoTimeout.
