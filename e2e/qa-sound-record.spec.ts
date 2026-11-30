@@ -278,8 +278,12 @@ test('Q-24: the Russian voice recorder fits a 375 px touch viewport', async ({ p
   const stop = tool(page, 'Остановить запись');
   const expectTouchTarget = async (button: ReturnType<typeof tool>) => {
     await expect(button).toBeVisible();
-    const box = await button.boundingBox();
-    expect(Math.min(box?.width ?? 0, box?.height ?? 0), await button.getAttribute('aria-label') ?? await button.innerText()).toBeGreaterThanOrEqual(44);
+    const label = await button.getAttribute('aria-label') ?? await button.innerText();
+    await expect.poll(async () => {
+      const box = await button.boundingBox();
+      const size = Math.min(box?.width ?? 0, box?.height ?? 0);
+      return Math.round(size * 1000) / 1000; // WebKit can return 43.99997 for a 44 px target.
+    }, label).toBeGreaterThanOrEqual(44);
   };
 
   await expectTouchTarget(record);
@@ -303,6 +307,10 @@ test('Q-24: the Russian voice recorder fits a 375 px touch viewport', async ({ p
       && rect.right <= Math.min(innerWidth, right) && rect.bottom <= Math.min(innerHeight, bottom)
     );
   }), 'all lines of the Russian message fit the visible toast').toBe(true);
+  const details = toast.getByRole('button', { name: 'Подробнее', exact: true });
+  await expect(details).toBeVisible({ timeout: 2_000 });
+  await details.tap();
+  await expect(toast.locator('.error-details pre')).toContainText('NotAllowedError: Microphone permission denied in this test');
   const close = toast.getByRole('button', { name: 'Закрыть', exact: true });
   await expectTouchTarget(close);
   await close.tap();

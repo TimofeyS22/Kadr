@@ -175,10 +175,11 @@ export function VoiceoverBody() {
       };
       tick();
     } catch (e) {
+      const error = errorMessage(e); // retain the browser error for Details even when the toast has its own wording
       const name = (e as Error)?.name;
       const message = name === 'NotAllowedError' || name === 'SecurityError'
         ? t('Microphone access was denied. Allow it in the browser settings and try again.')
-        : t('Microphone is not available: {error}', { error: errorMessage(e) });
+        : t('Microphone is not available: {error}', { error });
       editor().toast(message, 'error');
       setState('idle');
     }
