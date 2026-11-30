@@ -61,9 +61,14 @@ test('Q-18: an imported Cyrillic font draws the same photo after a reload withou
   const net = await switchableNetwork(baseURL!);
   try {
     await page.goto(net.url);
-    await page.waitForFunction(() => navigator.serviceWorker.getRegistration().then((registration) =>
-      registration?.active?.state === 'activated'), undefined, { timeout: 30_000 });
-    await page.reload();
+    await expect.poll(() => page.evaluate(async () =>
+      (await navigator.serviceWorker.getRegistration())?.active?.state ?? null), {
+      message: 'the first visit installs and activates the service worker', timeout: 30_000,
+    }).toBe('activated');
+    await page.reload(); // The newly installed worker controls the next navigation.
+    await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state ?? null), {
+      message: 'the reloaded page is controlled by the activated service worker', timeout: 30_000,
+    }).toBe('activated');
     await page.getByRole('button', { name: 'New project' }).click();
     const format = page.getByRole('dialog', { name: 'Frame format' });
     await expect(format).toBeVisible();
