@@ -1,0 +1,126 @@
+import { expect, test } from '@playwright/test';
+import { importFiles, newProject, withKadr } from './qa-media-kit';
+
+const back = (page: Parameters<typeof newProject>[0]) => page.getByRole('button', { name: 'Back to projects' }).click();
+const open = (page: Parameters<typeof newProject>[0]) => page.getByRole('button', { name: 'Open Project 1', exact: true });
+const filmStrip = (page: Parameters<typeof newProject>[0]) => expect.poll(() => page.evaluate(() => {
+  const perf = (window as unknown as { __kadrPerf: { marks: Record<string, number> } }).__kadrPerf;
+  return Object.keys(perf.marks).some((mark) => mark.startsWith('thumbs:'));
+}));
+
+test('a late byte response cannot post to a closed thumbnail worker or stop the reopened project', async ({ playwright }, info) => {
+  await withKadr(playwright, info, async (page) => {
+    await newProject(page);
+    await importFiles(page, 'Media', ['long_1.mp4']);
+    await expect.poll(() => page.evaluate(() => Boolean(window.__jobs.first))).toBe(true);
+    expect(await page.evaluate(() => window.__jobs.first!.start()), 'one genuine Blob read is waiting').toBe(1);
+    await page.evaluate(() => window.__jobs.first!.addPartialBitmap());
+    await back(page);
+    await open(page).click();
+    await expect.poll(() => page.evaluate(() => window.__jobs.workers)).toBe(2);
+    const result = await page.evaluate(async () => {
+      const old = window.__jobs.first!;
+      await old.finish();
+      old.deliverError();
+      return { oldReplies: old.replies(), oldBitmapWidth: old.bitmapWidth() };
+    });
+    expect(result).toEqual({ oldReplies: 0, oldBitmapWidth: 0 });
+    await filmStrip(page).toBe(true);
+  }, () => {
+    const state: typeof window.__jobs = { workers: 0 };
+    window.__jobs = state;
+    const NativeWorker = Worker;
+    window.Worker = class extends NativeWorker {
+      private replies = 0;
+
+      override postMessage(message: unknown, options?: Transferable[] | StructuredSerializeOptions) {
+        if (message && typeof message === 'object' && 'read' in message) this.replies++;
+        super.postMessage(message, Array.isArray(options) ? { transfer: options } : options);
+      }
+
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (!/thumbs\.worker/.test(String(url))) return;
+        if (++state.workers !== 1) return;
+        this.addEventListener('message', (event) => {
+          if (!event.isTrusted || !('read' in event.data) || state.first) return;
+          event.stopImmediatePropagation();
+          const oldError = this.onerror;
+          let releaseRead: (() => Promise<void>) | undefined;
+          let bmp: ImageBitmap | undefined;
+          state.first = {
+            start: () => {
+              let reads = 0;
+              const original = Blob.prototype.arrayBuffer;
+              Blob.prototype.arrayBuffer = function () {
+                reads++;
+                const bytes = original.call(this);
+                return new Promise<ArrayBuffer>((resolve, reject) => {
+                  releaseRead = () => bytes.then(resolve, reject);
+                });
+              };
+              try {
+                this.dispatchEvent(new MessageEvent('message', { data: event.data }));
+                return reads;
+              } finally {
+                Blob.prototype.arrayBuffer = original;
+              }
+            },
+            finish: async () => {
+              await releaseRead?.();
+              await Promise.resolve();
+              await Promise.resolve();
+            },
+            addPartialBitmap: async () => {
+              const canvas = document.createElement('canvas');
+              canvas.width = canvas.height = 2;
+              bmp = await createImageBitmap(canvas);
+              this.dispatchEvent(new MessageEvent('message', { data: { id: event.data.id, t: 0, bmp } }));
+            },
+            bitmapWidth: () => bmp?.width,
+            replies: () => this.replies,
+            deliverError: () => { oldError?.call(this, new ErrorEvent('error')); },
+          };
+        });
+      }
+    };
+  });
+});
+
+test('thumbnail worker unavailable: the next project keeps its fallback film strip', async ({ playwright }, info) => {
+  await withKadr(playwright, info, async (page) => {
+    await newProject(page);
+    await importFiles(page, 'Media', ['long_1.mp4']);
+    await back(page);
+    await open(page).click();
+    await filmStrip(page).toBe(true);
+    const hasPixels = await page.locator('.tl-row.main .clip-canvas').first().evaluate((el: HTMLCanvasElement) => {
+      return (el.getContext('2d')?.getImageData(0, 0, el.width, el.height).data ?? []).some((n) => n > 0);
+    });
+    expect(hasPixels).toBe(true);
+  }, () => {
+    const NativeWorker = Worker;
+    window.Worker = class extends NativeWorker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        if (/thumbs\.worker/.test(String(url))) throw new Error('Thumbnail worker is unavailable');
+        super(url, options);
+      }
+    };
+  });
+});
+
+declare global {
+  interface Window {
+    __jobs: {
+      workers: number;
+      first?: {
+        start(): number;
+        finish(): Promise<void>;
+        addPartialBitmap(): Promise<void>;
+        bitmapWidth(): number | undefined;
+        replies(): number;
+        deliverError(): void;
+      };
+    };
+  }
+}
