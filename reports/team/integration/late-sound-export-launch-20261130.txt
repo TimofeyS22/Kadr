@@ -1,0 +1,3 @@
+ci-e2e: d53ccaf Record audio QA review and pending candidate CI scope
+ci-e2e: pushed 3af98c3e682ab0b84123cabc36a88f7c22e6b2fb to ci/e2e, arguments: e2e/qa-sound-wysiwyg.spec.ts e2e/qa-sound-processed-backup.spec.ts e2e/qa-sound-voice-offline.spec.ts e2e/qa-sound-record.spec.ts e2e/qa-export-warm-cancel.spec.ts e2e/qa-sound-music.spec.ts e2e/editor.spec.ts --grep Q-2[1-4]|shared real model|closing the voice-over sheet|WYSIWYG for sound|WYSIWYG for a sound effect|hostile backups:
+ci-e2e: run https://github.com/TimofeyS22/Kadr/actions/runs/46431537604 (if this shell dies: sh scripts/ci-e2e.sh --run 46431537604)
