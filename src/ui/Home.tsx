@@ -141,6 +141,7 @@ export function Home() {
   const [movedSeen, setMovedSeen] = useState(() => seenKey(MOVED_KEY));
   const root = useRef<HTMLElement>(null);
   const dock = useRef<HTMLElement>(null);
+  const backupInProgress = useRef(false);
   useHoldUpdates(!!busy);
   const toast = useEditor((s) => s.toast);
   const noted = (name: string, note: ImportNote) => toast(importNoteText(name, note), 'info', 10_000);
@@ -314,6 +315,8 @@ export function Home() {
 
   /** One file with every project (SW-A-22): how projects get from Safari to a Kadr on the Home Screen. */
   async function backupAll() {
+    if (backupInProgress.current) return;
+    backupInProgress.current = true;
     setBusy(t('Packing every project…'));
     try {
       const [{ exportAllBackup }, { saveFile }] = await Promise.all([import('../engine/backup'), import('../engine/save')]);
@@ -321,31 +324,35 @@ export function Home() {
       const { blob, missing } = await exportAllBackup(all);
       setBusy(null);
       if (missing) toast(t('{n} media files are missing from this device, so they are not in the backup.', { n: missing }), 'error', 10_000);
-      await saveFile(blob, 'Kadr — all projects.kadr');
+      if (!await saveFile(blob, 'Kadr — all projects.kadr')) return;
       try { localStorage.setItem(ALL_COPIED_KEY, String(all.length)); } catch { /* the advice may come once more */ }
       setAllCopied(String(all.length));
       track('backup_saved', { mb: Math.round(blob.size / 1e6), projects: all.length });
     } catch (e) {
       toast(t('Could not save the backup: {error}', { error: errorMessage(e) }), 'error');
     } finally {
+      backupInProgress.current = false;
       setBusy(null);
     }
   }
 
   async function backup(m: ProjectMeta) {
-    const p = await loadProject(m.id);
-    if (!p) return;
-    setBusy(t('Packing “{name}”…', { name: m.name }));
+    if (backupInProgress.current) return;
+    backupInProgress.current = true;
     try {
+      const p = await loadProject(m.id);
+      if (!p) return;
+      setBusy(t('Packing “{name}”…', { name: m.name }));
       const [{ exportBackup }, { saveFile }] = await Promise.all([import('../engine/backup'), import('../engine/save')]);
       const { blob, missing } = await exportBackup(p);
       setBusy(null);
       if (missing) toast(t('{n} media files of this project are missing from this device, so they are not in the backup.', { n: missing }), 'error', 10_000);
-      await saveFile(blob, `${m.name.replace(/[^\p{L}\p{N}\-_ ]/gu, '').trim() || 'project'}.kadr`);
+      if (!await saveFile(blob, `${m.name.replace(/[^\p{L}\p{N}\-_ ]/gu, '').trim() || 'project'}.kadr`)) return;
       track('backup_saved', { mb: Math.round(blob.size / 1e6) });
     } catch (e) {
       toast(t('Could not save the backup: {error}', { error: errorMessage(e) }), 'error');
     } finally {
+      backupInProgress.current = false;
       setBusy(null);
     }
   }
