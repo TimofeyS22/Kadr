@@ -41,3 +41,9 @@ Speed стартовал при load 3.22: WebKit прошёл, Chromium styles 
 Без изменений runtime и порогов проверены исходные красные сценарии. Styles A/B точных 486f7fb/a0b233b: 2/2, max preview 1.98/2.10 ms при бюджете 16 ms, одинаковые Chromium 153 и Apple M3 Metal, load <4 до/после. Candidate person tools: 1/1, 42.1 s при бюджете 54 s, load 2.94→2.67, 900 кадров, маски 512px. Первый вызов person diagnostic содержал синтаксическую ошибку логирования и остановился до тестов; исправлен только harness, лог сохранён. Независимый export reviewer проверил SHA, diff assertions, raw attachments и готовый файл. [Отчёт](style-speed.md).
 
 Прежний полный speed suite остаётся 9 passed / 2 failed / 1 skipped. Поздние результаты — отдельные целевые проверки, не повтор всего suite. Причина прежних выбросов не доказана; в тихом окне они не воспроизвелись.
+
+## Исправления тестов после полного CI
+
+В shard 4 исходного CI 46322351547: 219 passed / 2 failed / 12 skipped. Traces подтвердили две гонки теста. `93ba7ee` ждёт согласованной геометрии выросшей Speed-панели и выделенного ей места до baseline; прежние допуски сравнения сохранены. Штатно 2/2, delayed-observer old red/new green, injected real frame jump red оба движка. [Отчёт](short-sheet-frame.md). `31cd6b9` дожидается явного отказа от модели на чистом профиле с audible fixture перед реальным SRT picker; удалён прежний retry helper, обе проверки import сохранены. Штатно 6/6, delayed-cache old red/new green оба движка. [Отчёт](captions-import-ci.md).
+
+Независимый export reviewer принял обе точные правки/controls. Runtime, lockfile, конфигурация сборки и браузеров относительно a0b233b не менялись. Targeted Oxlint и diff check интеграции прошли. Исходный CI пока выполняется, его красный результат не подменяется этими целевыми проверками.
