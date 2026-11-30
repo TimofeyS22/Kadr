@@ -10,6 +10,10 @@ describe('a project from a newer version (V-239)', () => {
     const p = { ...createProject('Newer', '9:16'), version: SCHEMA_VERSION + 1, futureField: { kept: true } } as Project & { futureField: unknown };
     const before = JSON.stringify(p);
     expect(() => migrateProject(p)).toThrow(ProjectTooNew);
+    expect(() => migrateProject(p)).toThrow(expect.objectContaining({
+      name: 'ProjectTooNew',
+      message: expect.stringMatching(/newer version.*reload.*open it again/i),
+    }));
     expect(JSON.stringify(p), 'nothing is changed, the version least of all').toBe(before);
   });
 
@@ -19,6 +23,12 @@ describe('a project from a newer version (V-239)', () => {
       expect(() => migrateProject(p)).not.toThrow();
       expect(p.version).toBe(SCHEMA_VERSION);
     }
+  });
+  it('opens a legacy project whose version was stored as text', () => {
+    const p = { ...createProject('Legacy', '9:16'), version: String(SCHEMA_VERSION + 1) };
+    // Only a numeric version can establish that the writer uses a future schema.
+    expect(() => migrateProject(p as unknown as Project)).not.toThrow();
+    expect(p.version).toBe(SCHEMA_VERSION);
   });
 });
 
