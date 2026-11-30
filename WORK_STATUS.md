@@ -80,3 +80,7 @@ Tabs-delete: pending import save мог обнаружить удаление р
 - Общая интеграция: npm run check (824passed/2skipped), lint, build прошли. Лог resume-final-check-20261130.txt.
 - Полный CI **46374270764** наd1de2ad wrapper36445d18f94c9b4db211c81c9a2bc20bf02b5e5f запущен, итог ещё не получен. https://github.com/TimofeyS22/Kadr/actions/runs/46374270764 . Следующий обязательный шаг — дождаться результата и разобрать любой отказ, не объявлять productionготовность до этого.
 - iPhone/L5 по-прежнему отложен. main/сайт не публиковались.
+
+## Полный прогон после camera/thumbnail fixes
+
+Run46374270764 завершён:1122passed/1failed/53skipped, все5reports,79min. Artifact15361160016 SHA2568995907fcbea6e3e12ae47a6dbbfed4abe3c771aa900254b77a4daf0c9c57c83 проверен. Единственный отказ Chromium qa-media-scrub111 line138: frame/playhead разница4 при пороге<4. Agent scrub_fix(sol6.2) исследует trace и контролируемое воспроизведение; допуск не ослаблять. Все предыдущие исправленные сценарии в этом полном прогоне прошли.
