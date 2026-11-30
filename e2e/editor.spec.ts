@@ -1028,7 +1028,10 @@ test('an empty camera take is reported after Escape closes a saving dialog', asy
 });
 
 const stoppedCameraNote = 'The camera stopped recording early. The recorded part was added to the project.';
-type NativeCameraStop = { bytes: number; heldBytes: number; stops: number; stop: () => boolean; release: () => void; saveStartedWhileHeld: boolean };
+type NativeCameraStop = {
+  bytes: number; heldBytes: number; stops: number; saveStartedWhileHeld: boolean;
+  hold: () => void; stop: () => boolean; release: () => void; recorded: () => Blob;
+};
 declare global { interface Window { nativeCameraStop: NativeCameraStop } }
 
 async function nativeCameraStop(page: Page, mode: 'partial' | 'empty' | 'queued') {
@@ -1038,28 +1041,31 @@ async function nativeCameraStop(page: Page, mode: 'partial' | 'empty' | 'queued'
     window.MediaRecorder = class extends Native {
       constructor(stream: MediaStream, options?: MediaRecorderOptions) {
         super(stream, options);
-        const held: Blob[] = [];
-        let waiting = false, replaying = false;
+        const held: Blob[] = [], recorded: Blob[] = [];
+        let holding = false, stoppedWhileHeld = false, replaying = false;
         const control: NativeCameraStop = window.nativeCameraStop = {
           bytes: 0, heldBytes: 0, stops: 0, saveStartedWhileHeld: false,
+          hold: () => { holding = true; },
           stop: () => {
-            waiting = scenario === 'queued';
+            stoppedWhileHeld = holding;
             this.stop();
             return this.state === 'inactive';
           },
           release: () => undefined,
+          recorded: () => new Blob(recorded),
         };
         if (scenario === 'queued') {
           const estimate = navigator.storage.estimate.bind(navigator.storage);
           navigator.storage.estimate = () => {
-            if (waiting) control.saveStartedWhileHeld = true;
+            if (stoppedWhileHeld) control.saveStartedWhileHeld = true;
             return estimate();
           };
         }
         this.addEventListener('dataavailable', (event) => {
           if (replaying) return;
           control.bytes += event.data.size;
-          if (scenario !== 'empty' && !waiting) return;
+          if (event.data.size) recorded.push(event.data);
+          if (scenario !== 'empty' && !holding) return;
           event.stopImmediatePropagation();
           if (scenario === 'queued' && event.data.size) {
             held.push(event.data);
@@ -1072,7 +1078,7 @@ async function nativeCameraStop(page: Page, mode: 'partial' | 'empty' | 'queued'
           if (scenario !== 'queued') return;
           event.stopImmediatePropagation();
           control.release = () => {
-            waiting = false;
+            stoppedWhileHeld = false;
             replaying = true;
             for (const data of held) this.dispatchEvent(Object.assign(new Event('dataavailable'), { data }));
             this.dispatchEvent(new Event('stop'));
@@ -1133,9 +1139,11 @@ test('a camera Stop click waits for queued recorder data even after it becomes i
   await nativeCameraStop(page, 'queued');
   await newProject(page);
   const camera = await stopCameraWithMedia(page);
-  const preview = camera.locator('.camera-video');
-  const before = await preview.evaluate((element: HTMLVideoElement) => element.currentTime);
-  await expect.poll(() => preview.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(before + 0.35);
+  // Keep the media already delivered to the app, then gate the next native chunk. Some WebKit stops emit an empty final event.
+  await page.evaluate(() => window.nativeCameraStop.hold());
+  await expect.poll(() => page.evaluate(() => window.nativeCameraStop.heldBytes), {
+    message: 'a native nonempty chunk is queued before Stop',
+  }).toBeGreaterThan(0);
   const inactive = await camera.getByRole('button', { name: 'Stop recording' }).evaluate((button: HTMLButtonElement) => {
     // The same task: the recorder inactivates, the app receives Stop, and the browser has yet to dispatch its events.
     const state = window.nativeCameraStop.stop();
@@ -1144,16 +1152,34 @@ test('a camera Stop click waits for queued recorder data even after it becomes i
   });
   expect(inactive, 'the native recorder was inactive at the app Stop').toBe(true);
   await expect.poll(() => page.evaluate(() => window.nativeCameraStop.stops), { timeout: 2000 }).toBe(1);
-  const pending = await page.evaluate(() => ({
-    bytes: window.nativeCameraStop.heldBytes,
-    saving: window.nativeCameraStop.saveStartedWhileHeld,
-  }));
-  expect(pending.saving, 'saving waits for the recorder events').toBe(false);
-  expect(pending.bytes, 'a real final chunk was held').toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.nativeCameraStop.saveStartedWhileHeld), 'saving waits for the recorder events').toBe(false);
   await page.evaluate(() => window.nativeCameraStop.release());
   await expect(camera).toHaveCount(0);
   await expect(page.locator('.tl-row.main .clip-video')).toHaveCount(1);
   await expectStoredCameraBytes(page);
+  const project = await storedProject(page);
+  const [asset] = Object.keys(project.assets);
+  const digests = await page.evaluate(async (id) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('kadr');
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    const read = <T,>(key: string) => new Promise<T>((resolve, reject) => {
+      const request = db.transaction('kv').objectStore('kv').get(key);
+      request.onsuccess = () => resolve(request.result as T);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const { chunks } = await read<{ chunks: number }>(`c:${id}`);
+      const parts = await Promise.all(Array.from({ length: chunks }, (_, i) => read<ArrayBuffer>(`c:${id}:${i}`)));
+      const digest = async (blob: Blob) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))];
+      return { stored: await digest(new Blob(parts)), recorder: await digest(window.nativeCameraStop.recorded()) };
+    } finally {
+      db.close();
+    }
+  }, asset);
+  expect(digests.stored, 'the stored clip contains every native chunk in order').toEqual(digests.recorder);
   await expect(page.getByText(stoppedCameraNote, { exact: true })).toHaveCount(0);
 });
 
