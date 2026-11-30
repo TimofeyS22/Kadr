@@ -298,13 +298,25 @@ function closeEncoders(...sources: unknown[]) {
   }
 }
 
-/** Models the project's effects need, loaded before the stall guard starts: a first download is not a stuck encoder. */
-async function warmModels(p: Project) {
+/** Warm the shared models before allocating export resources. Cancel stops this export's wait. */
+async function warmModels(p: Project, signal: AbortSignal) {
+  signal.throwIfAborted();
   const clips = p.tracks.flatMap((t) => t.clips);
-  await Promise.all([ // a failure shows per frame, as in the preview (render.ts)
-    clips.some((c) => 'removeBg' in c && c.removeBg) ? warmSegmenter().catch(() => undefined) : undefined,
-    clips.some((c) => 'privacy' in c && c.privacy?.faces) ? warmFaces().catch(() => undefined) : undefined,
-  ]);
+  let cancel!: () => void;
+  const aborted = new Promise<never>((_, reject) => { cancel = () => reject(signal.reason); });
+  signal.addEventListener('abort', cancel, { once: true });
+  try {
+    await Promise.race([
+      Promise.all([ // a failure shows per frame, as in the preview (render.ts)
+        clips.some((c) => 'removeBg' in c && c.removeBg) ? warmSegmenter().catch(() => undefined) : undefined,
+        clips.some((c) => 'privacy' in c && c.privacy?.faces) ? warmFaces().catch(() => undefined) : undefined,
+      ]),
+      aborted,
+    ]);
+    signal.throwIfAborted();
+  } finally {
+    signal.removeEventListener('abort', cancel);
+  }
 }
 
 /** The export file in the origin-private file system, or null where it cannot be had. */
@@ -446,6 +458,7 @@ async function exportOnce(
   const mp4 = videoCodec === 'avc';
   const audioCodec = await within(getFirstEncodableAudioCodec(mp4 ? ['aac', 'opus'] : ['opus'], { numberOfChannels: 2, sampleRate: SAMPLE_RATE }), CAPS_MS, noAnswer);
 
+  await warmModels(p, signal);
   const type = mp4 ? 'video/mp4' : 'video/webm';
   const diskProgress: DiskProgress = { pendingSince: null, finishedAt: 0 };
   const { target, result, drop } = await openTarget(mp4 ? 'mp4' : 'webm', type, diskProgress);
@@ -474,7 +487,6 @@ async function exportOnce(
   // Loudness pre-pass takes the first 5% of the progress bar (audio renders far faster than video).
   const pre = audio && opts.loudness !== false ? 0.05 : 0;
 
-  await warmModels(p);
   const guard = stallGuard(signal, diskProgress);
   // A frame handed over, or the end of the file: a stall or an error in here is the video encoder's.
   const encoding = async (work: Promise<void>) => { encoder.awaited = true; await guard.race(work); encoder.awaited = false; };
