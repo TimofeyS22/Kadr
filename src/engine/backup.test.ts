@@ -70,12 +70,14 @@ it.skipIf(process.env.KADR_BACKUP_VERSION_WORKER !== '1')('version guard worker 
     const json = JSON.stringify({ ...project, version: null }).replace('"version":null', `"version":${version}`);
     return new Blob([zipSync({ 'project.json': strToU8(json) })]);
   };
-  for (const version of ['1', '0', '-1e309', '-1e12']) {
+  for (const version of ['1', '0', '-0.5', '-1e309', '-1e12']) {
     const { project: restored } = await importBackup(backup(version));
     expect(restored.version).toBe(SCHEMA_VERSION);
     expect(restored.name).toBe('Legacy schema (restored)');
   }
-  await expect(importBackup(backup(String(SCHEMA_VERSION + 1)))).rejects.toThrow(/newer version/);
+  for (const future of [String(SCHEMA_VERSION + 1), '1e309']) {
+    await expect(importBackup(backup(future))).rejects.toThrow(/newer version/);
+  }
 });
 
 // A Kadr on the Home Screen keeps its own storage, apart from Safari's: its projects get there through one file with
