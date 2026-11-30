@@ -75,13 +75,17 @@ for (const [file, codec, reminded] of [['landscape.mp4', 'H.264', true], ['iphon
   test(`iPhone, the picker was open 20 s and an ${codec} video came out: ${reminded ? 'a reminder with the seconds' : 'no reminder, that is an original'}`, async ({ page, browserName }) => {
     test.skip(browserName !== 'webkit', 'the advice is for iPhones');
     test.skip(!fs.existsSync(fx(file)), 'needs npm run fixtures with libx265');
-    await page.clock.install();
+    // A running page clock adds real file-chooser latency to the simulated 20 seconds.
+    const clockStart = Date.UTC(2026, 0, 1);
+    await page.clock.install({ time: clockStart });
     await editor(page, true);
+    await page.clock.pauseAt(clockStart + 60_000);
     const chooser = page.waitForEvent('filechooser');
     await tool(page, 'Media').click();
     const c = await chooser;
     await page.clock.fastForward(20_000);
     await c.setFiles(fx(file));
+    await page.clock.resume();
     await expect(page.locator('.tl-row.main .clip')).toHaveCount(1);
     const tip = page.locator('.toast', { hasText: 'Format: Current' });
     if (reminded) await expect(tip).toContainText('open for 20 s');
