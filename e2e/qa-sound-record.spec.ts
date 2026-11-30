@@ -3,7 +3,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { SFX } from '../src/engine/sfx';
 import { audits, exportAs, importFiles, note, rmsDb, samples, storedProject, toastErrors, tool } from './qa-platform-kit';
-import { expectTone } from './qa-media-kit';
+import { expectTone, test as mediaTest } from './qa-media-kit';
+import { switchableNetwork } from './network';
 import type { Project } from '../src/core/types';
 
 audits();
@@ -11,9 +12,11 @@ audits();
 const RETRY_TONE = 440;
 
 /** Different tones distinguish the short take from the recording immediately after it. */
-const fakeMicrophone = (page: Page) => page.addInitScript((retryTone) => {
+const fakeMicrophone = (page: Page, denyFirst = false) => page.addInitScript(({ retryTone, denyFirst }) => {
   let openings = 0;
+  const mic = window.q24Mic = { requests: 0, tracks: [] as MediaStreamTrack[] };
   MediaDevices.prototype.getUserMedia = async function () {
+    if (++mic.requests === 1 && denyFirst) throw new DOMException('Microphone permission denied in this test', 'NotAllowedError');
     const ctx = new AudioContext();
     const osc = ctx.createOscillator();
     osc.frequency.value = ++openings === 1 ? 330 : retryTone;
@@ -24,6 +27,7 @@ const fakeMicrophone = (page: Page) => page.addInitScript((retryTone) => {
     osc.start();
     await ctx.resume(); // getUserMedia is called inside the trusted recording button gesture.
     const track = dest.stream.getAudioTracks()[0];
+    mic.tracks.push(track);
     const stop = track.stop.bind(track);
     track.stop = () => {
       if (track.readyState === 'ended') return;
@@ -33,12 +37,22 @@ const fakeMicrophone = (page: Page) => page.addInitScript((retryTone) => {
     };
     return dest.stream;
   };
-}, RETRY_TONE);
+}, { retryTone: RETRY_TONE, denyFirst });
 
-async function silentVideo(page: Page, copies: number) {
-  await page.goto('./');
+declare global {
+  interface Window { q24Mic: { requests: number; tracks: MediaStreamTrack[] } }
+}
+
+async function silentVideo(page: Page, copies: number, url = './') {
+  await page.goto(url);
   await page.getByRole('button', { name: 'New project' }).click();
-  await page.locator('.aspect-card', { hasText: '9:16' }).click();
+  const format = page.getByRole('dialog', { name: 'Frame format', exact: true });
+  await expect(format).toBeVisible();
+  await format.evaluate(async (sheet) => {
+    const animations = sheet.getAnimations().filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime));
+    await Promise.all(animations.map((animation) => animation.finished));
+  });
+  await format.locator('.aspect-card', { hasText: '9:16' }).click();
   await importFiles(page, 'Media', Array(copies).fill('silent.mp4')); // 4 s each, no sound
   await expect(page.locator('.tl-row.main .clip')).toHaveCount(copies);
   await page.getByRole('button', { name: 'Close tools' }).click();
@@ -127,4 +141,115 @@ test('a voice-over stopped at once leaves a whole short clip or none, then the n
   const file = await exportAs(page, info, 'Audio', { loudness: false });
   const windows = expectTone(file, 'retry voice-over export', RETRY_TONE, [retry.start + 0.2, retry.start + 0.7]);
   note(info, 'voice-retry.txt', JSON.stringify({ quick, said, windows }, null, 2));
+});
+
+
+async function voiceTakeKeys(page: Page) {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const opening = indexedDB.open('kadr');
+      opening.onsuccess = () => resolve(opening.result);
+      opening.onerror = () => reject(opening.error);
+    });
+    try {
+      const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+        const listing = db.transaction('kv').objectStore('kv').getAllKeys();
+        listing.onsuccess = () => resolve(listing.result);
+        listing.onerror = () => reject(listing.error);
+      });
+      return keys.filter((key) => typeof key === 'string' && key.startsWith('t:'));
+    } finally {
+      db.close();
+    }
+  });
+}
+
+mediaTest('Q-24: microphone denial can be retried, and the voice and effect survive an offline backup round trip', async ({ page, context, baseURL, request, browserName }, info) => {
+  test.setTimeout(240_000);
+  const source = await request.get('/src/engine/audiofx.ts');
+  test.skip(/javascript/.test(source.headers()['content-type'] ?? ''), 'needs the production service worker');
+  await fakeMicrophone(page, true);
+  const network = await switchableNetwork(baseURL!);
+  try {
+    await silentVideo(page, 1, network.url);
+
+    const audio = page.locator('.tl-row.audio .clip');
+    await tool(page, 'Sounds').click();
+    await page.getByRole('button', { name: 'Add Whoosh at the playhead' }).click();
+    await expect(audio).toHaveCount(1);
+    const close = page.getByRole('button', { name: /close tools/i });
+    if (await close.isVisible()) await close.click();
+    await page.locator('.tl-scroll').evaluate((el) => { el.scrollLeft = 2 * 60; });
+    await expect(page.locator('.time b')).toHaveText('0:02.0');
+    await tool(page, 'Record').click();
+
+    const start = page.getByRole('button', { name: 'Start recording' });
+    await start.click();
+    const error = page.locator('.toast.error');
+    await expect(error).toHaveCount(1);
+    const message = (await error.locator('.toast-text').textContent())?.trim() ?? '';
+    expect.soft(message).toBe('Microphone access was denied. Allow it in the browser settings and try again.');
+    await error.getByRole('button', { name: 'Close', exact: true }).click();
+    const shown = await toastErrors(page);
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.every((entry) => entry.startsWith(message))).toBe(true);
+    await expect(audio).toHaveCount(1);
+    expect(await voiceTakeKeys(page)).toEqual([]);
+    expect(await page.evaluate(() => ({ requests: window.q24Mic.requests, tracks: window.q24Mic.tracks.length })))
+      .toEqual({ requests: 1, tracks: 0 });
+
+    await start.click();
+    const stop = page.getByRole('button', { name: 'Stop recording' });
+    await expect(stop).toBeVisible();
+    expect(await page.evaluate(() => ({ requests: window.q24Mic.requests, tracks: window.q24Mic.tracks.map((track) => track.readyState) })))
+      .toEqual({ requests: 2, tracks: ['live'] });
+    const elapsed = page.locator('.rec-time');
+    await expect.poll(async () => Number((await elapsed.textContent())?.split(':').at(-1))).toBeGreaterThanOrEqual(1.5);
+    await stop.click();
+    await expect(audio).toHaveCount(2);
+    await expect.poll(() => page.evaluate(() => window.q24Mic.tracks.map((track) => track.readyState))).toEqual(['ended']);
+    await expect.poll(() => voiceTakeKeys(page)).toEqual([]);
+
+    const sounds = async () => {
+      const project = await storedProject<Project>(page);
+      return project.tracks.flatMap((track) => track.clips)
+        .filter((clip) => clip.kind === 'audio')
+        .map((clip) => ({ name: project.assets[clip.assetId]?.name, start: clip.start, duration: clip.duration }))
+        .sort((a, b) => a.start - b.start);
+    };
+    await expect.poll(async () => (await sounds()).length).toBe(2);
+    const before = await sounds();
+    await page.getByRole('button', { name: 'Back to projects' }).click();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: /^Save a backup of/ }).click();
+    const archive = info.outputPath('sound-and-voice.kadr');
+    await (await download).saveAs(archive);
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.reload();
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+    network.off();
+    if (browserName === 'chromium') await context.setOffline(true);
+    await page.reload();
+    const picker = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Restore backup' }).click();
+    await (await picker).setFiles(archive);
+    await expect(audio).toHaveCount(2);
+    await expect.poll(sounds).toEqual(before);
+
+    const [effect, voice] = before;
+    expect(effect.name).toBe('Whoosh.wav');
+    expect(voice.name).toMatch(/^Voice-over\./);
+    expect(voice.duration).toBeGreaterThan(1.25);
+    const file = await exportAs(page, info, 'Audio', { loudness: false });
+    const pcm = samples(file);
+    const effectDb = rmsDb(pcm, effect.start, effect.start + effect.duration);
+    const gapDb = rmsDb(pcm, effect.start + effect.duration + 0.1, voice.start - 0.1);
+    expect(effectDb, 'the restored Whoosh is audible').toBeGreaterThan(-40);
+    expect(gapDb, 'the same gap between the effect and voice is silent').toBeLessThan(-60);
+    const windows = expectTone(file, 'restored voice-over', 330, [voice.start + 0.2, voice.start + 0.7]);
+    note(info, 'offline-sfx-voice.json', JSON.stringify({ before, effectDb, gapDb, windows }, null, 2));
+  } finally {
+    if (browserName === 'chromium') await context.setOffline(false);
+    await network.close();
+  }
 });
