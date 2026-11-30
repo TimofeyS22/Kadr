@@ -1,5 +1,5 @@
 // What the preview plays is what the file has, for processed sound (QA matrix Q-22, Q-23 — docs/11 §3.2): «Enhance
-// voice» (noise reduction, voice EQ, compression, −16 LUFS) on one clip and the «Deep» voice effect on another, together.
+// voice» or «Reduce background noise» on one clip and the «Deep» voice effect on another, together.
 // The preview is tapped on the audio thread, as in «WYSIWYG for sound» (e2e/editor.spec.ts). The check proves it can
 // fail: the same preview against a file without the processing is far off.
 import { expect, test, type Page } from '@playwright/test';
@@ -105,49 +105,51 @@ audits();
 // The tap is test equipment: WebKit loads its worklet from a routed URL the app's CSP would refuse (as in editor.spec).
 test.use({ bypassCSP: true, serviceWorkers: 'block' });
 
-test('enhanced voice under a «Deep» voice: the preview plays the processed sound the file has, at its time and level (Q-22, Q-23)', async ({ page, browserName }, info) => {
-  test.setTimeout(600_000);
-  test.skip(browserName === 'chromium', 'realtime sound in headless Chromium measures the machine, not the mix (as «WYSIWYG for sound»)');
-  await tapPreviewSound(page);
-  await newProject(page);
-  await importFiles(page, 'Audio', ['noisy_en.m4a']); // 7.9 s of speech in noise; on an empty project it keeps its length
-  const noisy = page.locator('.tl-row.audio .clip').first();
-  await expect(noisy).toHaveCount(1);
-  await selectClip(page, noisy);
-  await tool(page, 'Volume').click();
-  await page.getByRole('switch', { name: 'Enhance voice' }).check();
-  await expect(page.getByRole('switch', { name: 'Enhance voice' })).toBeChecked({ timeout: 180_000 });
-  await page.getByRole('button', { name: 'Done' }).click();
-  await page.locator('.tl-scroll').evaluate((el) => { el.scrollLeft = 0; });
-  const close = page.getByRole('button', { name: 'Close tools' });
-  if (await close.isVisible()) await close.click();
-  await importFiles(page, 'Media', ['speech_en.mp4']); // 5.9 s of speech
-  const speech = page.locator('.tl-row.main .clip').first();
-  await expect(speech).toHaveCount(1);
-  await selectClip(page, speech);
-  await tool(page, 'Voice').click();
-  await sheet(page).getByRole('radio', { name: 'Deep', exact: true }).click();
-  await expect(sheet(page).getByRole('radio', { name: 'Deep', exact: true })).toHaveAttribute('aria-checked', 'true', { timeout: 180_000 });
-  await page.getByRole('button', { name: 'Done' }).click();
-  if (await close.isVisible()) await close.click();
+for (const [processing, label] of [['Enhance voice', 'enhanced voice'], ['Reduce background noise', 'noise reduction']] as const) {
+  test(`${label} under a «Deep» voice: the preview plays the processed sound the file has, at its time and level (Q-22, Q-23)`, async ({ page, browserName }, info) => {
+    test.setTimeout(600_000);
+    test.skip(browserName === 'chromium', 'realtime sound in headless Chromium measures the machine, not the mix (as «WYSIWYG for sound»)');
+    await tapPreviewSound(page);
+    await newProject(page);
+    await importFiles(page, 'Audio', ['noisy_en.m4a']); // 7.9 s of speech in noise; on an empty project it keeps its length
+    const noisy = page.locator('.tl-row.audio .clip').first();
+    await expect(noisy).toHaveCount(1);
+    await selectClip(page, noisy);
+    await tool(page, 'Volume').click();
+    await page.getByRole('switch', { name: processing }).check();
+    await expect(page.getByRole('switch', { name: processing })).toBeChecked({ timeout: 180_000 });
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.locator('.tl-scroll').evaluate((el) => { el.scrollLeft = 0; });
+    const close = page.getByRole('button', { name: 'Close tools' });
+    if (await close.isVisible()) await close.click();
+    await importFiles(page, 'Media', ['speech_en.mp4']); // 5.9 s of speech
+    const speech = page.locator('.tl-row.main .clip').first();
+    await expect(speech).toHaveCount(1);
+    await selectClip(page, speech);
+    await tool(page, 'Voice').click();
+    await sheet(page).getByRole('radio', { name: 'Deep', exact: true }).click();
+    await expect(sheet(page).getByRole('radio', { name: 'Deep', exact: true })).toHaveAttribute('aria-checked', 'true', { timeout: 180_000 });
+    await page.getByRole('button', { name: 'Done' }).click();
+    if (await close.isVisible()) await close.click();
 
-  const { played, rate } = await playPreviewSound(page);
-  // Both processed sounds play together over the 5.9 s of speech (the file is as long as the video).
-  const windows = [['Deep speech over the enhanced voice', 0.2, 2.8], ['…and on to the end of the speech', 2.8, 5.5]] as const;
-  const processed = await exportedSound(await exportAs(page, info, 'Audio', { loudness: false }), rate);
-  const same = compareSound(played, processed, rate, windows);
-  console.log(`WYSIWYG processed sound (${info.project.name}): ${same.header}\n${same.rows.join('\n')}`);
-  expect(played.length - same.best, 'the preview played to the end').toBeGreaterThan(processed.length - rate / 2);
-  expect.soft(same.drops.filter((t) => t < 1), 'the sound starts with the picture').toEqual([]);
-  for (const { name, gain, rest } of same.stats) {
-    expect.soft(Math.abs(gain - 1), `level, ${name}`).toBeLessThan(0.03);
-    expect.soft(rest, `left over, ${name}`).toBeLessThan(0.06);
-  }
-  // The measure tells processed from plain: undo both, and the file no longer matches what was played.
-  await page.getByRole('button', { name: 'Undo' }).click();
-  await page.getByRole('button', { name: 'Undo' }).click();
-  const plain = await exportedSound(await exportAs(page, info, 'Audio', { loudness: false }), rate);
-  const other = compareSound(played, plain, rate, windows);
-  console.log(`…against the plain file: ${other.rows.join(' | ')}`);
-  expect(Math.min(...other.stats.map((s) => s.rest)), 'the plain file is far from the processed preview').toBeGreaterThan(0.2);
-});
+    const { played, rate } = await playPreviewSound(page);
+    // Both processed sounds play together over the 5.9 s of speech (the file is as long as the video).
+    const windows = [[`Deep speech over ${label}`, 0.2, 2.8], ['…and on to the end of the speech', 2.8, 5.5]] as const;
+    const processed = await exportedSound(await exportAs(page, info, 'Audio', { loudness: false }), rate);
+    const same = compareSound(played, processed, rate, windows);
+    console.log(`WYSIWYG processed sound (${info.project.name}): ${same.header}\n${same.rows.join('\n')}`);
+    expect(played.length - same.best, 'the preview played to the end').toBeGreaterThan(processed.length - rate / 2);
+    expect.soft(same.drops, 'the sound starts with the picture and plays without dropouts').toEqual([]);
+    for (const { name, gain, rest } of same.stats) {
+      expect.soft(Math.abs(gain - 1), `level, ${name}`).toBeLessThan(0.03);
+      expect.soft(rest, `left over, ${name}`).toBeLessThan(0.06);
+    }
+    // The measure tells processed from plain: undo both, and the file no longer matches what was played.
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await page.getByRole('button', { name: 'Undo' }).click();
+    const plain = await exportedSound(await exportAs(page, info, 'Audio', { loudness: false }), rate);
+    const other = compareSound(played, plain, rate, windows);
+    console.log(`…against the plain file: ${other.rows.join(' | ')}`);
+    expect(Math.min(...other.stats.map((s) => s.rest)), 'the plain file is far from the processed preview').toBeGreaterThan(0.2);
+  });
+}
