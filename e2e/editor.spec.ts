@@ -4856,9 +4856,14 @@ test('a backup with damaged parts inside its clips opens and draws: what is whol
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Restore backup' }).click();
   await (await chooser).setFiles(file);
-  // Before: the editor fell to "Something went wrong" on every opening (a null among the caption's words).
-  await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText('Something went wrong')).toHaveCount(0);
+  // Catch the React console error on either outcome, including when the old editor fell to its error boundary.
+  const captionErrors = () => consoleErrors.filter((line) => /TypeError.*(?:reading 'text'|evaluating '[^']+\.text')/.test(line));
+  const editorReady = page.getByRole('button', { name: 'Export', exact: true });
+  const errorScreen = page.getByText('Something went wrong');
+  await expect(editorReady.or(errorScreen).first()).toBeVisible({ timeout: 60_000 });
+  expect(captionErrors(), 'restoring damaged captions does not log a TypeError (SW-D-11)').toEqual([]);
+  await expect(editorReady).toBeVisible();
+  await expect(errorScreen).toHaveCount(0);
   await expect(page.locator('.tl-row .clip')).toHaveCount(1);
   const id = decodeURIComponent(new URL(page.url()).hash.replace(/^#\/p\//, ''));
   const kept = await page.evaluate((key) => new Promise<{ words: unknown[]; style: Record<string, unknown>; transform: { y: { k: unknown[] } } }>((ok, ko) => {
@@ -4875,6 +4880,7 @@ test('a backup with damaged parts inside its clips opens and draws: what is whol
   await page.getByRole('button', { name: 'Play' }).click();
   await page.waitForTimeout(1200);
   await expect(page.getByText('Something went wrong')).toHaveCount(0);
+  expect(captionErrors(), 'drawing restored captions does not log a TypeError (SW-D-11)').toEqual([]);
 });
 
 test('a backup whose video holds zip signatures restores it byte for byte (audit V-188)', async ({ page }, info) => {
