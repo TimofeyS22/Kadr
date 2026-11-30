@@ -31,12 +31,18 @@ try {
   replace(join(temp, 'src/core/timeline.ts'), /const SOUND_FIELDS: Record<keyof Sound, 1> = \{/, '$& auditSoundFlag: 1,');
   replace(join(temp, 'src/core/types.ts'), /export interface TextStyle \{/, '$&\n  auditTextStyleFlag?: boolean;');
   replace(join(temp, 'src/core/types.ts'), /export interface ProjectSettings \{/, '$&\n  auditSettingsFlag?: boolean;');
+  replace(join(temp, 'src/core/types.ts'), /export interface LineLook \{/, '$&\n  auditLineFlag?: boolean;');
+  replace(join(temp, 'src/core/types.ts'), /background: \{ color: string; opacity: number;/, '$& auditTextBoxFlag?: boolean;');
+  replace(join(temp, 'src/core/types.ts'), /background: \{ mode: 'color' \| 'blur'; color: string/, '$&; auditCanvasBackgroundFlag?: boolean;');
   const expected = [
     ['src/core/frame.ts', 'auditLookFlag'],
     ['src/core/restore.ts', 'auditLookFlag'],
     ['src/core/restore.ts', 'auditSoundFlag'],
     ['src/core/restore.ts', 'auditTextStyleFlag'],
     ['src/core/restore.ts', 'auditSettingsFlag'],
+    ['src/core/restore.ts', 'auditLineFlag'],
+    ['src/core/restore.ts', 'auditTextBoxFlag'],
+    ['src/core/restore.ts', 'auditCanvasBackgroundFlag'],
   ];
   const result = spawnSync(process.execPath, args, run);
   if (result.error) throw result.error;
@@ -46,7 +52,7 @@ try {
   for (const [file, field] of expected) {
     assert.ok(diagnostics.some((line) => line.startsWith(file) && line.includes('TS2741') && line.includes(field)), diagnostics.join('\n'));
   }
-  console.log('Look, Sound, TextStyle and ProjectSettings: compilation rejects missing rules.');
+  console.log('Compilation rejects missing model rules, including nested text and background fields.');
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

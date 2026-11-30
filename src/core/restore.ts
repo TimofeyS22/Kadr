@@ -5,7 +5,7 @@ import { ASPECTS } from './defaults';
 import { MAX_LUT_SIZE, fromBase64 } from './lut';
 import { migrateProject } from './migrate';
 import { VOICE_IDS } from './voicefx';
-import { ADJUST_KEYS, CAPTION_EMPHASES, CAPTION_MOTIONS, EFFECT_IDS, TEXT_ANIM_TYPES, TEXT_LOOP_TYPES, TRANSITION_TYPES, type AspectId, type Look, type Project, type ProjectSettings, type Sound, type TextStyle } from './types';
+import { ADJUST_KEYS, CAPTION_EMPHASES, CAPTION_MOTIONS, EFFECT_IDS, TEXT_ANIM_TYPES, TEXT_LOOP_TYPES, TRANSITION_TYPES, type AspectId, type LineLook, type Look, type Project, type ProjectSettings, type Sound, type TextStyle } from './types';
 
 const CLIP_KINDS = ['video', 'image', 'audio', 'text', 'caption'];
 const TRACK_KINDS = ['main', 'overlay', 'audio'];
@@ -58,6 +58,33 @@ const BASE_TEXT_STYLE = {
 const baseStyleChecks = Object.values(BASE_TEXT_STYLE);
 const isStyle = (x: unknown) => isObj(x) && baseStyleChecks.every((check) => check(x));
 
+type TextBackground = NonNullable<TextStyle['background']>;
+const TEXT_BACKGROUND_REQUIRED = {
+  color: (bg) => isStr(bg.color),
+  opacity: (bg) => isNum(bg.opacity),
+} satisfies Record<keyof Pick<TextBackground, 'color' | 'opacity'>, (bg: Loose) => boolean>;
+const textBackgroundChecks = Object.values(TEXT_BACKGROUND_REQUIRED);
+const REPAIR_TEXT_BACKGROUND: Record<Exclude<keyof TextBackground, keyof typeof TEXT_BACKGROUND_REQUIRED>, (value: unknown) => boolean> = {
+  padding: isNum,
+  radius: isNum,
+  lines: isBool,
+};
+const repairTextBackgroundFields = Object.entries(REPAIR_TEXT_BACKGROUND);
+
+const REPAIR_LINE_LOOK: Record<keyof LineLook, (value: unknown) => boolean> = {
+  font: isStr,
+  color: isStr,
+  weight: (w) => [400, 700, 900].includes(w as number),
+  italic: isBool,
+  uppercase: isBool,
+  scale: (x) => isNum(x) && x > 0,
+  letterSpacing: isNum,
+  gap: isNum,
+  dx: isNum,
+  align: among(['left', 'center', 'right']),
+};
+const repairLineLookFields = Object.entries(REPAIR_LINE_LOOK);
+
 const REPAIR_TEXT_STYLE: Record<Exclude<keyof TextStyle, keyof typeof BASE_TEXT_STYLE>, (st: Loose) => void> = {
   weight(st) { if (![400, 700, 900].includes(st.weight as number)) st.weight = 700; },
   italic(st) { if (!isBool(st.italic)) st.italic = false; },
@@ -65,10 +92,8 @@ const REPAIR_TEXT_STYLE: Record<Exclude<keyof TextStyle, keyof typeof BASE_TEXT_
   stroke(st) { if (st.stroke !== null && !colorWidth(st.stroke)) st.stroke = null; },
   background(st) {
     const bg = st.background;
-    if (isObj(bg) && isStr(bg.color) && isNum(bg.opacity)) {
-      optional(bg, 'padding', isNum);
-      optional(bg, 'radius', isNum);
-      optional(bg, 'lines', isBool);
+    if (isObj(bg) && textBackgroundChecks.every((check) => check(bg))) {
+      for (const [field, check] of repairTextBackgroundFields) optional(bg, field, check);
     } else st.background = null;
   },
   shadow(st) { if (!isBool(st.shadow)) st.shadow = false; },
@@ -87,12 +112,7 @@ const REPAIR_TEXT_STYLE: Record<Exclude<keyof TextStyle, keyof typeof BASE_TEXT_
     optional(st, 'lines', Array.isArray);
     if (Array.isArray(st.lines)) {
       for (const l of keepWhole<Loose>(st, 'lines', isObj)) {
-        for (const f of ['font', 'color']) optional(l, f, isStr);
-        optional(l, 'weight', (w) => [400, 700, 900].includes(w as number));
-        for (const f of ['italic', 'uppercase']) optional(l, f, isBool);
-        optional(l, 'scale', (x) => isNum(x) && x > 0);
-        for (const f of ['letterSpacing', 'gap', 'dx']) optional(l, f, isNum);
-        optional(l, 'align', among(['left', 'center', 'right']));
+        for (const [field, check] of repairLineLookFields) optional(l, field, check);
       }
     }
   },
@@ -273,7 +293,7 @@ const REPAIR_SETTINGS: Record<keyof ProjectSettings, (s: Loose, aspect: AspectId
     s.background = {
       mode: bg.mode === 'blur' ? 'blur' : 'color',
       color: typeof bg.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(bg.color) ? bg.color : '#000000',
-    } satisfies ProjectSettings['background'];
+    } satisfies Required<ProjectSettings['background']>;
   },
 };
 const repairSettingsFields = Object.values(REPAIR_SETTINGS);
