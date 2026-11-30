@@ -1,0 +1,3 @@
+ci-e2e: 0bad394 Record sticker QA and the matched photo cleanup control
+ci-e2e: pushed ae85849212feb3af96170e0f51d8165a217aee8f to ci/e2e
+ci-e2e: run https://github.com/TimofeyS22/Kadr/actions/runs/46422645886 (if this shell dies: sh scripts/ci-e2e.sh --run 46422645886)
