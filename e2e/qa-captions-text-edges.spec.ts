@@ -13,6 +13,14 @@ async function total(page: Page): Promise<number> {
 }
 const lines = (page: Page) => page.locator('.caption-row input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
 
+async function pickSubtitles(page: Page, srt: string) {
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: 'Import .srt or .vtt', exact: true }).click(),
+  ]);
+  await chooser.setFiles(srt);
+}
+
 async function withSubtitles(page: Page, srt = fx('test.srt')) {
   await page.addInitScript(() => { localStorage.setItem('kadr.tips', '99'); localStorage.setItem('kadr.iosFormatCard.v1', '1'); localStorage.setItem('kadr.iosVideoTip.v3', '1'); });
   await page.goto('./');
@@ -24,14 +32,11 @@ async function withSubtitles(page: Page, srt = fx('test.srt')) {
   await expect(page.locator('.tl-row.main .clip')).toHaveCount(1);
   await page.getByRole('button', { name: 'Close tools' }).click();
   await page.getByRole('button', { name: 'Captions', exact: true }).click();
-  const chooser = page.waitForEvent('filechooser');
-  // A video with sound: the tool asks about the speech model first; the import is behind "Not now".
-  const no = page.getByRole('button', { name: 'Not now', exact: true });
-  await expect(async () => {
-    if (await no.isVisible()) await no.click();
-    await page.getByRole('button', { name: 'Import .srt or .vtt' }).click({ timeout: 2000 });
-  }).toPass({ timeout: 30_000 });
-  await (await chooser).setFiles(srt);
+  // Each test starts with a fresh context and imports landscape.mp4 with audio. Decline the cold-start model
+  // prompt before using the settings, which may appear while the asynchronous storage check is still running.
+  await page.getByRole('group', { name: 'Speech model download' })
+    .getByRole('button', { name: 'Not now', exact: true }).click();
+  await pickSubtitles(page, srt);
 }
 
 test('a corrected line and a cut by text are each one undo, and a reload keeps what was not undone', async ({ page }) => {
@@ -106,9 +111,7 @@ test('edges of the import: a file with no cues says so and changes nothing; cues
   await withSubtitles(page, empty);
   await expect(page.locator('.toast', { hasText: 'No subtitles found in this file' })).toBeVisible();
   await expect(page.locator('.clip-caption')).toHaveCount(0);
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Import .srt or .vtt' }).click();
-  await (await chooser).setFiles(mixed);
+  await pickSubtitles(page, mixed);
   await expect(page.locator('.clip-caption')).toHaveCount(1);
   expect(await lines(page)).toEqual(['first', 'second', 'third']);
   fs.rmSync(dir, { recursive: true, force: true });
