@@ -1,0 +1,3 @@
+ci-e2e: 33ea135 Pair settled preview and playhead in swipe QA
+ci-e2e: pushed 97f7a26f847ad7e358e14696db766d5d38a3ffc9 to ci/e2e
+ci-e2e: run https://github.com/TimofeyS22/Kadr/actions/runs/46389065344 (if this shell dies: sh scripts/ci-e2e.sh --run 46389065344)

@@ -84,3 +84,9 @@ Tabs-delete: pending import save мог обнаружить удаление р
 ## Полный прогон после camera/thumbnail fixes
 
 Run46374270764 завершён:1122passed/1failed/53skipped, все5reports,79min. Artifact15361160016 SHA2568995907fcbea6e3e12ae47a6dbbfed4abe3c771aa900254b77a4daf0c9c57c83 проверен. Единственный отказ Chromium qa-media-scrub111 line138: frame/playhead разница4 при пороге<4. Agent scrub_fix(sol6.2) исследует trace и контролируемое воспроизведение; допуск не ослаблять. Все предыдущие исправленные сценарии в этом полном прогоне прошли.
+
+## Последний отказ Q-9 разобран
+
+33ea135 исправляет только измерение в тесте свайпа: время и изображение ждут совместной стабилизации, исходный допуск<4 сохранён. ExactCItrace: initialclock2.1s, laterDOMscroll135px=2.25s и imageframe67; runtime корректен. Обычные6/6 обаengine, controlledoldred delta4/newgreen delta2, blackimage и continuousmotion отказали как ожидается; независимый review принят. Typecheck/lint прошли. Отчёт reports/team/scrub-swipe-ci.md, воспроизводимый контроль сохранён.
+
+Новый полный CI46389065344 на33ea135 (wrapper97f7a26f847ad7e358e14696db766d5d38a3ffc9) запущен: https://github.com/TimofeyS22/Kadr/actions/runs/46389065344 . Итог ещё ожидается. Последний завершённый полный1122/1/53 не подменяется локальными6/6. iPhone/L5 отложен, публикации нет.
