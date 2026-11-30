@@ -1,0 +1,29 @@
+1: editor.spec.ts — multi-touch injection needs the Chromium DevTools protocol
+1: editor.spec.ts — touch injection needs the Chromium DevTools protocol
+1: editor.spec.ts — Web Share Target is Android Chrome only
+1: editor.spec.ts — a killed tab is made through Chromium's DevTools protocol (Page.crash)
+1: editor.spec.ts — this engine exports to memory here
+1: editor.spec.ts — headless WebKit has no audio session to record in
+2: editor.spec.ts — Playwright's Chromium has no HEVC decoder; Android Chrome uses the platform one
+2: editor.spec.ts — realtime sound in headless Chromium measures the machine, not the mix
+8: overlay-cost.spec.ts — a measurement: OVERLAY_COST=1
+1: qa-a11y.spec.ts — colours and layout come from the same CSS on both engines
+1: qa-a11y.spec.ts — WebKit skips buttons on Tab unless the system setting says otherwise
+1: qa-chetko-screens.spec.ts — WebKit skips buttons on Tab unless the system setting says otherwise
+1: qa-chetko-screens.spec.ts — an iPhone holds «Сохранить» at the bottom instead
+2: qa-chetko-screens.spec.ts — the held «Сохранить» and its note are the iPhone's: elsewhere the file is saved at once
+1: qa-color-601.spec.ts — Playwright's Chromium has no HEVC decoder
+1: qa-ios-import.spec.ts — Android does not re-encode
+5: qa-ios-import.spec.ts — the advice is for iPhones
+1: qa-media-backup.spec.ts — the note is Safari on the iPhone’s
+2: qa-pairs-stroke.spec.ts — needs the dev server: the renderer is imported from its source
+1: qa-platform-storage-kept.spec.ts — Chromium
+1: qa-platform-storage-kept.spec.ts — the iPhone's Safari; Chromium is the next test
+1: qa-platform-storage-kept.spec.ts — Safari's own engine
+1: qa-private-memory.spec.ts — only Playwright WebKit's default context refuses Blobs
+1: qa-safari-storage.spec.ts — only Playwright WebKit's default context refuses Blobs
+2: qa-overlay-speed.spec.ts — decoder frames go to WebGL only in WebKit
+1: qa-sound-wysiwyg.spec.ts — realtime sound in headless Chromium measures the machine, not the mix (as «WYSIWYG for sound»)
+1: qa-speech-models.spec.ts — an iPhone starts with GigaAM since 2026-11-17 (the owner, after Г4 of docs/20): the test below
+8: qa-text-pairs.spec.ts — needs the dev server: the renderer is imported from its source
+2: qa-text-raster.spec.ts — needs the dev server: the renderer is imported from its source

@@ -1,0 +1,3 @@
+ci-e2e: 459ae77 Record reviewed CI race fixes without runtime changes
+ci-e2e: pushed db95403f6a0f11dd87b3496079cabac5a5e97620 to ci/e2e, arguments: e2e/qa-captions-text-edges.spec.ts e2e/qa-chetko-screens.spec.ts -g edges of the import|sheets: «Готово»
+ci-e2e: run https://github.com/TimofeyS22/Kadr/actions/runs/46330891713 (if this shell dies: sh scripts/ci-e2e.sh --run 46330891713)

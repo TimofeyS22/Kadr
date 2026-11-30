@@ -47,3 +47,11 @@ Speed стартовал при load 3.22: WebKit прошёл, Chromium styles 
 В shard 4 исходного CI 46322351547: 219 passed / 2 failed / 12 skipped. Traces подтвердили две гонки теста. `93ba7ee` ждёт согласованной геометрии выросшей Speed-панели и выделенного ей места до baseline; прежние допуски сравнения сохранены. Штатно 2/2, delayed-observer old red/new green, injected real frame jump red оба движка. [Отчёт](short-sheet-frame.md). `31cd6b9` дожидается явного отказа от модели на чистом профиле с audible fixture перед реальным SRT picker; удалён прежний retry helper, обе проверки import сохранены. Штатно 6/6, delayed-cache old red/new green оба движка. [Отчёт](captions-import-ci.md).
 
 Независимый export reviewer принял обе точные правки/controls. Runtime, lockfile, конфигурация сборки и браузеров относительно a0b233b не менялись. Targeted Oxlint и diff check интеграции прошли. Исходный CI пока выполняется, его красный результат не подменяется этими целевыми проверками.
+
+## Завершённый первый CI и итоговый запуск
+
+Полный run 46322351547 завершился за 86 минут: **1109 passed / 2 failed / 53 skipped**, 5/5 отчётов. WebKit 559/0/23, Chromium 550/2/30. Оба отказа описаны выше; других нет. Причины skips сохранены в `integration/ci-skips-20261130.txt`; камера/суфлёр 4/4 имеют expected status. [Сводка](integration/ci-full-summary-20261130.md). ZIP 15337283227 проверен по SHA256 `3a221a22ddc9c05972b1a93c9c14fd1544a79c5f63949f1b688e64bf654f5ad0`.
+
+Целевой облачный run [46330891713](https://github.com/TimofeyS22/Kadr/actions/runs/46330891713) на 459ae77, wrapper db95403f6a0f11dd87b3496079cabac5a5e97620: **4 passed / 0 failed / 0 skipped**, оба движка, retries 0. [Сводка](integration/ci-targeted-summary-20261130.md). ZIP 15337368745 сверён SHA256 `77aa5d448ea11c0e0c8e6178ab1f43ef584224b2555790cb58142d61905f9003`.
+
+Для единого полного результата запущен [46331396325](https://github.com/TimofeyS22/Kadr/actions/runs/46331396325), исходный commit 459ae77, wrapper aa45e4851da526164ab9500fc8605d1e99849736. Без дополнительных аргументов/ретраев, без публикации. Runtime соответствует a0b233b; изменены два теста. Итог пока ожидается.

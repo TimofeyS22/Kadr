@@ -17,7 +17,7 @@
 
 | Исполнитель | Работа | Состояние |
 |---|---|---|
-| Ведущий | Полный CI итогового кода | [Run 46322351547](https://github.com/TimofeyS22/Kadr/actions/runs/46322351547): shards 1, 2 и 5 зелёные; shard 4: 2 failures (оба test races исправлены), shard 3 ещё выполняется |
+| Ведущий | Полный CI итогового кода | Первый [run](https://github.com/TimofeyS22/Kadr/actions/runs/46322351547): 1109 passed / 2 failed / 53 skipped. Исправления: [targeted CI](https://github.com/TimofeyS22/Kadr/actions/runs/46330891713) 4/4, 0 skip/retry. Итоговый [полный CI](https://github.com/TimofeyS22/Kadr/actions/runs/46331396325) на 459ae77 запущен |
 | Ведущий + registry | Бюджеты производительности | Первый suite 9/2/1 сохранён. Quiet styles A/B: 1.98/2.10 ms <16; candidate person tools 42.1 s <54. Независимая сверка принята; причина прежних выбросов не установлена |
 | Агент speech_review | Совместимость live 3e08c48 и candidate a0b233b | Exact live/candidate: 3 pass / 3 fail; legacy SW подменяет /next/. Отдельный origin L2 прошёл на обоих движках, независимое ревью принято |
 | Агент registry | CI: повторный импорт субтитров | Исправлено в 31cd6b9, 6/6 штатных + old/new delayed control, независимое ревью |

@@ -1,0 +1,3 @@
+ci-e2e: 459ae77 Record reviewed CI race fixes without runtime changes
+ci-e2e: pushed aa45e4851da526164ab9500fc8605d1e99849736 to ci/e2e
+ci-e2e: run https://github.com/TimofeyS22/Kadr/actions/runs/46331396325 (if this shell dies: sh scripts/ci-e2e.sh --run 46331396325)
