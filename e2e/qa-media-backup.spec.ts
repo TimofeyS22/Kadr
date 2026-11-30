@@ -56,6 +56,92 @@ const hashes = (page: Page) => page.evaluate(async () => {
 });
 const sha = (f: string) => createHash('sha256').update(fs.readFileSync(fx(f))).digest('hex');
 
+async function emptyBackupProject(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('kadr.locale', 'en'));
+  await newProject(page);
+  await back(page);
+}
+
+test('a double tap packs the project once and another backup can start after the offer', async ({ page }, info) => {
+  await emptyBackupProject(page);
+  const name = await newest(page);
+  const backup = page.getByRole('button', { name: `Save a backup of ${name}`, exact: true });
+  const probe = await page.evaluateHandle(() => {
+    const state = { projectReads: 0, offers: 0, cancel: () => {} };
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key) {
+      if (typeof key === 'string' && key.startsWith('p:')) state.projectReads++;
+      return get.call(this, key);
+    };
+    navigator.canShare = () => true;
+    navigator.share = () => new Promise<void>((_resolve, reject) => {
+      state.offers++;
+      state.cancel = () => {
+        navigator.canShare = () => false;
+        reject(new DOMException('Share canceled', 'AbortError'));
+      };
+    });
+    return state;
+  });
+  await backup.evaluate((button) => {
+    button.click();
+    button.click();
+  });
+  await expect.poll(() => probe.evaluate((state) => state.offers)).toBeGreaterThan(0);
+  expect(await probe.evaluate((state) => state.projectReads), 'the second click does not start another backup').toBe(1);
+
+  await backup.click();
+  await probe.evaluate((state) => state.cancel());
+  expect(await probe.evaluate((state) => state.projectReads), 'the guard lasts until the offer completes').toBe(1);
+
+  const file = await saveBackup(page, info, name);
+  execFileSync('unzip', ['-tq', file]);
+  expect(await probe.evaluate((state) => state.projectReads), 'another backup can start afterward').toBe(2);
+});
+
+test('declining or refusing the all-projects share leaves no saved marker or success event', async ({ page, browserName }, info) => {
+  test.skip(browserName !== 'webkit', 'the all-projects backup action is in the Safari advice');
+  await emptyBackupProject(page);
+  const all = page.getByRole('button', { name: 'Save a backup', exact: true });
+  const single = page.getByRole('button', { name: `Save a backup of ${await newest(page)}`, exact: true });
+  const filename = 'Kadr — all projects.kadr';
+  const probe = await page.evaluateHandle((allFilename) => {
+    const state = { offers: [] as string[], saves: 0, refuse: (_reason: string) => {} };
+    const push = Array.prototype.push;
+    Array.prototype.push = function (...items: unknown[]) {
+      if (items.some((item) => typeof item === 'object' && item && 'name' in item && item.name === 'backup_saved')) state.saves++;
+      return push.apply(this, items);
+    };
+    navigator.canShare = () => true;
+    navigator.share = (data) => new Promise<void>((_resolve, reject) => {
+      const name = data.files?.[0].name ?? '';
+      state.offers.push(name);
+      if (name === allFilename) state.refuse = (reason) => reject(new DOMException('Share did not complete', reason));
+    });
+    return state;
+  }, filename);
+  const marker = () => page.evaluate(() => localStorage.getItem('kadr.allCopied'));
+  for (const [index, reason] of ['AbortError', 'NotAllowedError'].entries()) {
+    await all.click();
+    await expect.poll(() => probe.evaluate((state) => state.offers)).toEqual(Array(index + 1).fill(filename));
+    await single.click();
+    await probe.evaluate((state, error) => state.refuse(error), reason);
+    expect(await probe.evaluate((state) => ({ marker: localStorage.getItem('kadr.allCopied'), saves: state.saves })))
+      .toEqual({ marker: null, saves: 0 });
+  }
+  await page.evaluate(() => { navigator.canShare = () => false; });
+  const download = page.waitForEvent('download');
+  await all.click();
+  const saved = await download;
+  expect(saved.suggestedFilename()).toBe(filename);
+  const file = info.outputPath(filename);
+  await saved.saveAs(file);
+  execFileSync('unzip', ['-tq', file]);
+  await expect.poll(marker).toBe('1');
+  expect(await probe.evaluate((state) => state.offers)).toEqual([filename, filename]);
+  expect(await probe.evaluate((state) => state.saves)).toBe(1);
+});
+
 test('backup edges: an empty project and a 60 s 1080p video come back whole; the same backup twice gives two projects with their own media; a cancelled pick and a double tap change nothing (QA matrix Q-4)', async ({ playwright }, info) => {
   test.setTimeout(600_000);
   await withKadr(playwright, info, async (page) => {
