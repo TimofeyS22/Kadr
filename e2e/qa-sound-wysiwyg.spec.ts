@@ -2,7 +2,7 @@
 // voice» or «Reduce background noise» on one clip and the «Deep» voice effect on another, together.
 // The preview is tapped on the audio thread, as in «WYSIWYG for sound» (e2e/editor.spec.ts). The check proves it can
 // fail: the same preview against a file without the processing is far off.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import type { Project } from '../src/core/types';
 import { switchableNetwork } from './network';
 import { compareSound } from './soundMatch';
@@ -56,7 +56,7 @@ async function tapPreviewSound(page: Page) {
  * most are. Right after its tap the page is kept busy for 0.8 s, as a phone is while it opens files and renders: the
  * sound must still start with the picture, not after.
  */
-async function playPreviewSound(page: Page): Promise<{ played: Float32Array; rate: number }> {
+async function playPreviewSound(page: Page, info: TestInfo): Promise<{ played: Float32Array; rate: number }> {
   // From the start: near the end the waking play would end before its Pause (a voice-over leaves the playhead there).
   await page.locator('.tl-scroll').evaluate((el) => { el.scrollLeft = 0; });
   await page.waitForTimeout(300);
@@ -77,16 +77,23 @@ async function playPreviewSound(page: Page): Promise<{ played: Float32Array; rat
   });
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 30_000 }); // stopped at the end
-  const { b64, rate, gaps, error, count } = await page.evaluate(() => {
+  const { b64, rate, gaps, discontinuities, error, count } = await page.evaluate(() => {
     const { chunks, rate } = (window as unknown as { __tap: { chunks: { frame: number; d: Float32Array }[]; rate: number } }).__tap;
-    let gaps = 0;
-    for (let k = 1; k < chunks.length; k++) if (chunks[k].frame !== chunks[k - 1].frame + 4096) gaps++;
+    const discontinuities: { chunk: number; previous: number; frame: number; delta: number }[] = [];
+    for (let k = 1; k < chunks.length; k++) {
+      const previous = chunks[k - 1].frame, frame = chunks[k].frame;
+      if (frame !== previous + 4096) discontinuities.push({ chunk: k, previous, frame, delta: frame - previous - 4096 });
+    }
+    const gaps = discontinuities.length;
     const all = new Float32Array(chunks.length * 4096);
     chunks.forEach((c, k) => all.set(c.d, k * 4096));
     const u = new Uint8Array(all.buffer);
     let s = '';
     for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
-    return { b64: btoa(s), rate, gaps, error: (window as unknown as { __tap: { error: string } }).__tap.error, count: chunks.length };
+    return { b64: btoa(s), rate, gaps, discontinuities, error: (window as unknown as { __tap: { error: string } }).__tap.error, count: chunks.length };
+  });
+  await info.attach('preview-audio-clock.json', {
+    body: JSON.stringify({ rate, chunks: count, gaps, discontinuities, error }), contentType: 'application/json',
   });
   expect(error, 'the tap worklet loads').toBe('');
   expect(await page.evaluate(() => (window as unknown as { __busy?: number }).__busy), 'the page was kept busy after the tap').toBe(1);
@@ -133,7 +140,7 @@ for (const [processing, label] of [['Enhance voice', 'enhanced voice'], ['Reduce
     await page.getByRole('button', { name: 'Done' }).click();
     if (await close.isVisible()) await close.click();
 
-    const { played, rate } = await playPreviewSound(page);
+    const { played, rate } = await playPreviewSound(page, info);
     // Both processed sounds play together over the 5.9 s of speech (the file is as long as the video).
     const windows = [[`Deep speech over ${label}`, 0.2, 2.8], ['…and on to the end of the speech', 2.8, 5.5]] as const;
     const processed = await exportedSound(await exportAs(page, info, 'Audio', { loudness: false }), rate);
@@ -175,7 +182,7 @@ for (const effect of ['Robot', 'Chipmunk']) {
     const close = page.getByRole('button', { name: 'Close tools' });
     if (await close.isVisible()) await close.click();
 
-    const { played, rate } = await playPreviewSound(page);
+    const { played, rate } = await playPreviewSound(page, info);
     const exportSound = async () => exportedSound(await exportAs(page, info, 'Audio', { loudness: false }), rate);
     const processed = await exportSound();
     const windows = [['start of the speech', 0.2, 2.8], ['rest of the speech', 2.8, 5.5]] as const;
