@@ -8,7 +8,11 @@ import { expect, type Page } from '@playwright/test';
 import { closeTools, counterAt, errorToasts, expectTone, exportAs, importFiles, mainNames, newProject, probe, selectClip, tool, watch, test } from './qa-media-kit';
 
 type CameraOpening = { tracks: MediaStreamTrack[]; audio: AudioContext; paints: number };
-type RecorderEvent = { event: string; ms: number; bytes?: number; error?: string; paints: number; previewFrames: number; audio: string; audioTime: number };
+type RecorderEvent = {
+  event: string; ms: number; bytes?: number; error?: string; paints: number; previewFrames: number; audio: string; audioTime: number;
+  mirror?: { draws: number; lastDrawMs?: number; live: string; muted: boolean; delivered?: number };
+  chunk?: { type: string; timecode: number };
+};
 type RecordTrack = { kind: string; readyState: string; muted: boolean; fromCamera: boolean };
 type CameraRecorder = { opening: number; mime: string; tracks: RecordTrack[]; events: RecorderEvent[] };
 
@@ -69,7 +73,7 @@ const fakeCamera = () => {
 };
 
 /** Observe native events from the real recorder, including the final chunk before the app tries to save it. */
-function observeRecorders() {
+function observeRecorders(probeDelivery: boolean) {
   const Real = window.MediaRecorder;
   const recorders: CameraRecorder[] = window.q27Recorders = [];
   window.MediaRecorder = class extends Real {
@@ -79,6 +83,35 @@ function observeRecorders() {
       const source = window.q27Openings[opening];
       const video = document.querySelector<HTMLVideoElement>('.camera-video');
       const t0 = performance.now();
+      const track = input.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack | undefined;
+      const context = track && !source.tracks.includes(track) ? track.canvas?.getContext('2d') : null;
+      const mirror: { draws: number; lastDraw?: number } | undefined = context ? { draws: 0 } : undefined;
+      if (context && mirror) {
+        const draw = context.drawImage;
+        context.drawImage = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
+          Reflect.apply(draw, this, args);
+          mirror.draws++;
+          mirror.lastDraw = performance.now();
+        } as typeof draw;
+      }
+
+      // Opt-in only. An extra consumer can change browser scheduling, so compare with the passive observer.
+      const sink = probeDelivery && mirror ? document.createElement('video') : undefined;
+      let delivered = 0;
+      let callback = 0;
+      if (sink && track) {
+        sink.muted = true;
+        sink.playsInline = true;
+        sink.style.cssText = 'position:fixed;top:0;left:0;width:2px;height:2px;pointer-events:none';
+        sink.srcObject = new MediaStream([track]);
+        document.body.append(sink);
+        const frame = () => {
+          delivered++;
+          callback = sink.requestVideoFrameCallback(frame);
+        };
+        if (typeof sink.requestVideoFrameCallback === 'function') callback = sink.requestVideoFrameCallback(frame);
+        void sink.play().catch(() => undefined);
+      }
       const record = { opening, mime: this.mimeType,
         tracks: input.getTracks().map((track) => ({
           kind: track.kind, readyState: track.readyState, muted: track.muted, fromCamera: source.tracks.includes(track),
@@ -86,15 +119,31 @@ function observeRecorders() {
         events: [] as RecorderEvent[],
       };
       recorders.push(record);
-      const add = (event: string, bytes?: number, error?: string) => record.events.push({
-        event, ms: Math.round(performance.now() - t0), bytes, error, paints: source.paints,
+      const add = (event: string, data?: BlobEvent, error?: string) => record.events.push({
+        event, ms: Math.round(performance.now() - t0), bytes: data?.data.size, error, paints: source.paints,
+        chunk: data && { type: data.data.type, timecode: data.timecode },
+        mirror: track && mirror && {
+          draws: mirror.draws, lastDrawMs: mirror.lastDraw === undefined ? undefined : Math.round(mirror.lastDraw - t0),
+          live: track.readyState, muted: track.muted,
+          delivered: sink && Math.max(delivered, sink.getVideoPlaybackQuality?.().totalVideoFrames ?? 0),
+        },
         previewFrames: video?.getVideoPlaybackQuality?.().totalVideoFrames ?? 0, audio: source.audio.state, audioTime: source.audio.currentTime,
       });
       add('input');
       this.addEventListener('start', () => { record.mime = this.mimeType; add('start'); });
-      this.addEventListener('dataavailable', (event) => add('dataavailable', (event as BlobEvent).data.size));
+      this.addEventListener('dataavailable', (event) => add('dataavailable', event as BlobEvent));
       this.addEventListener('error', (event) => add('error', undefined, String((event as Event & { error?: unknown }).error)));
       this.addEventListener('stop', () => add('stop'));
+      if (sink && track) {
+        const release = () => {
+          if (callback) sink.cancelVideoFrameCallback(callback);
+          sink.pause();
+          sink.srcObject = null;
+          sink.remove();
+        };
+        this.addEventListener('stop', release, { once: true });
+        track.addEventListener('ended', release, { once: true });
+      }
       const stop = this.stop.bind(this);
       this.stop = () => { add('stop called'); stop(); };
     }
@@ -107,7 +156,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(fakeCamera);
 });
 test.afterEach(async ({ page }, info) => {
-  if (info.status !== info.expectedStatus && !page.isClosed()) {
+  if ((info.status !== info.expectedStatus || process.env.Q27_MIRROR_DIAGNOSTICS === '1') && !page.isClosed()) {
     const evidence = await page.evaluate(() => window.q27Recorders && ({
       openings: window.q27Openings.map(({ paints, audio, tracks }) => ({ paints, audio: audio.state, audioTime: audio.currentTime,
         tracks: tracks.map(({ kind, readyState, muted }) => ({ kind, readyState, muted })),
@@ -176,7 +225,7 @@ async function take(page: Page, ms: number, clips: number) {
 test('camera edges: a double tap on Record is a countdown called off; a half-second take, two takes in a row and a take after a speed change all reach the file, in order; a long script scrolls (QA matrix Q-27)', async ({ page }, info) => {
   test.setTimeout(420_000);
   const main = page.locator('.tl-row.main .clip');
-  await page.addInitScript(observeRecorders);
+  await page.addInitScript(observeRecorders, process.env.Q27_MIRROR_DELIVERY === '1');
   await newProject(page);
 
   // A double tap on Record: the second tap is on the same spot, which now calls the countdown off.
