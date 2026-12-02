@@ -100,6 +100,26 @@ it.each(audibilityEdits)('remaps audible slots on %s and its reversal', (_name, 
   ]), [0, undefined]);
 });
 
+const envelopeEdits: [string, boolean, (project: Project) => void][] = [
+  ['clip fade', false, (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.fadeOut = 2; }],
+  ['duck depth', false, (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.duck = 0.25; }],
+  ['duck switch', true, (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.duck = 0; }],
+  ['crossfade from a silent neighbor', false, (p) => {
+    const clip = p.tracks[0].clips[1];
+    if (clip.kind === 'video') clip.transitionIn = { type: 'fade', duration: 0.5 };
+  }],
+];
+
+it.each(envelopeEdits)('updates automation in place on %s', (_name, remapDucks, update) => {
+  const project = fixture();
+  const { player, start } = playing(project);
+  const envelopes = vi.spyOn(player.audio, 'updateEnvelopes');
+  const edited = produce(project, update);
+  player.setProject(edited);
+  expect(start).not.toHaveBeenCalled();
+  expect(envelopes).toHaveBeenCalledExactlyOnceWith(edited, expect.any(Array), remapDucks);
+});
+
 const audioChanges: [string, (draft: Project) => void][] = [
   ['mute the speaker under ducked music', (p) => { const clip = p.tracks[0].clips[0]; if (clip.kind === 'video') clip.muted = true; }],
   ['mute and change an unknown field', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') Object.assign(clip, { muted: true, newSoundField: true }); }],
@@ -110,11 +130,6 @@ const audioChanges: [string, (draft: Project) => void][] = [
   ['replace the referenced asset', (p) => { p.assets.music = { ...p.assets.music, size: 200 }; }],
   ['switch the source asset', (p) => { const clip = p.tracks[0].clips[0]; if (clip.kind === 'video') clip.assetId = 'music'; }],
   ['exclude the speaker as a guide', (p) => { const clip = p.tracks[0].clips[0]; if (clip.kind === 'video') clip.guide = true; }],
-  ['change ducking depth', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.duck = 0.25; }],
-  ['alter the audio crossfade from a silent neighbor', (p) => {
-    const clip = p.tracks[0].clips[1];
-    if (clip.kind === 'video') clip.transitionIn = { type: 'fade', duration: 0.5 };
-  }],
   ['switch projects', (p) => { p.id = 'different-project'; }],
 ];
 

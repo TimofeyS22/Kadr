@@ -1,6 +1,6 @@
 // Audio mixing with Web Audio. The same scheduling code drives realtime preview (AudioContext)
 // and export (OfflineAudioContext rendered in windows), so the exported mix matches the preview.
-import { duckBreakpoints, duckGain, mergeRanges } from '../core/duck';
+import { mergeRanges } from '../core/duck';
 import { withoutGuides } from '../core/music';
 import { speechRanges } from '../core/silence';
 import { curveSourceIntervals } from '../core/speed';
@@ -9,6 +9,7 @@ import type { Project, SoundClip } from '../core/types';
 import { MediaError, PEAKS_PER_SEC, waveform, type MediaPool } from './media';
 import { ContinuousSoundSink, type SoundBuffer, type SoundSink } from './sound';
 import { isStorageError } from '../storage/reader';
+import { envelopeKnots, envelopeWindow, type EnvelopeKnot } from './audioEnvelope';
 
 export interface SoundEntry { clip: SoundClip; fadeIn: number; fadeOut: number; duck: number; silent?: true }
 
@@ -63,12 +64,23 @@ export function duckRanges(p: Project): Promise<[number, number][]> {
   return r;
 }
 
-function envelope(e: SoundEntry, t: number, ducks: [number, number][], volume: number): number {
-  const c = e.clip;
-  let g = volume * (e.duck > 0 ? duckGain(t, ducks, e.duck) : 1);
-  if (e.fadeIn > 0) g *= Math.min(1, Math.max(0, (t - c.start) / e.fadeIn));
-  if (e.fadeOut > 0) g *= Math.min(1, Math.max(0, (clipEnd(c) - t) / e.fadeOut));
-  return g;
+interface Envelope {
+  entry: SoundEntry;
+  knots: EnvelopeKnot[];
+}
+
+interface EnvelopeSchedule {
+  param: AudioParam;
+  from: number;
+  to: number;
+}
+
+function scheduleEnvelope({ param, from, to }: EnvelopeSchedule, knots: EnvelopeKnot[], at: (tl: number) => number, floor: number, cut?: number): void {
+  const points = envelopeWindow(knots, cut ?? from, to);
+  if (cut !== undefined) param.cancelScheduledValues(Math.max(floor, at(cut)));
+  const [[start, gain], ...later] = points;
+  param.setValueAtTime(gain, Math.max(floor, at(start)));
+  for (const [tl, value] of later) param.linearRampToValueAtTime(value, Math.max(floor, at(tl)));
 }
 
 interface ClipLevel { value: number; node?: GainNode }
@@ -76,6 +88,9 @@ interface ClipSlot {
   controller: AbortController;
   nodes: Set<AudioNode>;
   level: ClipLevel;
+  envelope?: Envelope;
+  automation?: EnvelopeSchedule;
+  pendingEnvelope?: { entry: SoundEntry };
 }
 
 function stopSlot(slot: ClipSlot): void {
@@ -100,8 +115,8 @@ interface ScheduleOpts {
   drop?: (n: AudioNode) => void;
   pace?: (tl: number) => Promise<void>;
   signal?: AbortSignal;
-  ducks?: [number, number][];
-  level?: ClipLevel;
+  knots: EnvelopeKnot[];
+  slot?: ClipSlot;
   /** The clip's buffers from the window start, when they were opened ahead (see `primed`). */
   stream?: AsyncIterable<SoundBuffer>;
 }
@@ -115,28 +130,24 @@ interface ScheduleOpts {
 export const PREROLL_S = 0.2;
 
 async function scheduleClip(o: ScheduleOpts): Promise<void> {
-  const { ctx, entry: e, at } = o;
-  const c = e.clip;
+  const { ctx, at, slot } = o;
+  const c = o.entry.clip;
   const t0 = Math.max(o.from, c.start), t1 = Math.min(o.to, clipEnd(c));
   if (t1 <= t0) return;
   const gain = ctx.createGain();
-  if (o.level) {
-    // Realtime volume changes must not rewrite the scheduled fade and duck envelope.
+  const automation = { param: gain.gain, from: t0, to: t1 };
+  if (slot) {
+    // The volume and envelope have independent automation during preview.
     const level = ctx.createGain();
-    level.gain.value = o.level.value;
+    level.gain.value = slot.level.value;
     level.connect(o.out);
     gain.connect(level);
-    o.level.node = level;
+    slot.level.node = level;
+    slot.automation = automation;
     o.keep(level);
   } else gain.connect(o.out);
   o.keep(gain);
-  const volume = o.level ? 1 : c.volume;
-  const floor = ctx.currentTime;
-  const ducks = o.ducks ?? [];
-  const points = [t0, c.start + e.fadeIn, clipEnd(c) - e.fadeOut, t1, ...(e.duck > 0 ? duckBreakpoints(ducks, t0, t1) : [])]
-    .filter((x) => x >= t0 && x <= t1).sort((a, b) => a - b);
-  gain.gain.setValueAtTime(envelope(e, t0, ducks, volume), Math.max(floor, at(t0)));
-  for (const x of points.slice(1)) gain.gain.linearRampToValueAtTime(envelope(e, x, ducks, volume), Math.max(floor, at(x)));
+  scheduleEnvelope(automation, o.knots, at, ctx.currentTime);
 
   const s0 = sourceTime(c, t0), s1 = sourceTime(c, t1);
   const span = c.curve ? sourceSpan(c) : 0;
@@ -292,8 +303,9 @@ export class AudioEngine {
         if (!sink || signal.aborted) return null;
         const ducks = entry.duck > 0 ? await duckRanges(project) : undefined;
         if (signal.aborted) return null;
+        slot.envelope ??= { entry, knots: envelopeKnots(entry, ducks ?? [], 1) };
         const head = soon ? await primed(sink.buffers(Math.max(0, sourceTime(c, Math.max(from, c.start)) - PREROLL_S), sourceTime(c, clipEnd(c))), PRIME_S + PREROLL_S) : null;
-        return { sink, ducks, head };
+        return { sink, head };
       })();
       if (soon) ready.push(opened.then(() => undefined, () => undefined));
       void (async () => {
@@ -304,7 +316,7 @@ export class AudioEngine {
         await scheduleClip({
           ctx, out: master, sink: o.sink, entry, from, to: Infinity, at,
           keep: (n) => slot.nodes.add(n), drop: (n) => { if (slot.nodes.delete(n)) n.disconnect(); },
-          pace, signal, ducks: o.ducks, stream: o.head?.stream, level: slot.level,
+          pace, signal, stream: o.head?.stream, slot, knots: slot.envelope!.knots,
         });
       })().catch((e) => { if (!signal.aborted) this.onError?.(e); });
       return slot;
@@ -348,6 +360,45 @@ export class AudioEngine {
       return open(p, entry, from, false, true);
     });
     this.updateVolumes(entries);
+  }
+
+  /** Reschedules gain automation on the live sources while the audio clock continues. */
+  updateEnvelopes(p: Project, entries: SoundEntry[], remapDucks: boolean): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const at = (tl: number) => this.startCtx + (tl - this.startTl);
+    const waiting: { slot: ClipSlot; request: NonNullable<ClipSlot['pendingEnvelope']> }[] = [];
+    const apply = (slot: ClipSlot, entry: SoundEntry, ducks: [number, number][] = []) => {
+      slot.pendingEnvelope = undefined;
+      const knots = envelopeKnots(entry, ducks, 1);
+      slot.envelope = { entry, knots };
+      const automation = slot.automation;
+      if (!automation) return;
+      const floor = ctx.currentTime;
+      const cut = Math.max(automation.from, this.startTl + (floor - this.startCtx));
+      if (cut < automation.to) scheduleEnvelope(automation, knots, at, floor, cut);
+    };
+    for (const [i, entry] of entries.entries()) {
+      const slot = this.slots[i];
+      if (!slot || slot.controller.signal.aborted) continue;
+      const old = slot.pendingEnvelope?.entry ?? slot.envelope?.entry;
+      if (old && entry.fadeIn === old.fadeIn && entry.fadeOut === old.fadeOut && entry.duck === old.duck
+        && !(remapDucks && entry.duck > 0)) continue;
+      if (entry.duck <= 0) apply(slot, entry);
+      else {
+        const request = { entry };
+        slot.pendingEnvelope = request;
+        waiting.push({ slot, request });
+      }
+    }
+    const current = ({ slot, request }: typeof waiting[number]) => !slot.controller.signal.aborted && slot.pendingEnvelope === request;
+    if (waiting.length) void duckRanges(p).then((ducks) => {
+      for (const target of waiting) if (current(target)) apply(target.slot, target.request.entry, ducks);
+    }).catch((e) => {
+      const active = waiting.filter(current);
+      for (const { slot } of active) slot.pendingEnvelope = undefined;
+      if (active.length) this.onError?.(e);
+    });
   }
 
   /** Silences playback (e.g. while recording a voice-over) without affecting the mix. */
@@ -441,21 +492,31 @@ export class AudioWindowMix {
   }
 }
 
+// Immutable project snapshots can reuse one canonical envelope per audible clip across all export windows.
+const offlineEnvelopes = new WeakMap<Project, Map<number, EnvelopeKnot[]>>();
+
 async function mixWindow(
   p: Project, from: number, to: number, sampleRate: number, sinkFor: (clip: SoundClip) => Promise<SoundSink | null>, skip?: Set<string>, signal?: AbortSignal,
 ): Promise<AudioBuffer> {
   const length = Math.max(1, Math.round((to - from) * sampleRate));
   const ctx = new OfflineAudioContext(2, length, sampleRate);
-  for (const entry of soundEntries(p)) {
+  let envelopes = offlineEnvelopes.get(p);
+  if (!envelopes) offlineEnvelopes.set(p, envelopes = new Map());
+  for (const [i, entry] of soundEntries(p).entries()) {
     if (entry.clip.start >= to || clipEnd(entry.clip) <= from) continue;
     const id = soundAssetId(entry.clip);
     if (skip?.has(id)) continue;
-    const ducks = entry.duck > 0 ? await duckRanges(p) : undefined;
+    let knots = envelopes.get(i);
+    if (!knots) {
+      const ducks = entry.duck > 0 ? await duckRanges(p) : [];
+      knots = envelopeKnots(entry, ducks, entry.clip.volume);
+      envelopes.set(i, knots);
+    }
     try {
       const sink = await sinkFor(entry.clip);
       // The file had sound when it was added: no track that decodes now is a decoding failure, not silence.
       if (!sink && p.assets[id]?.hasAudio) throw new Error('No audio track decodes');
-      if (sink) await scheduleClip({ ctx, out: ctx.destination, sink, entry, from, to, at: (tl) => tl - from, keep: () => undefined, ducks, signal });
+      if (sink) await scheduleClip({ ctx, out: ctx.destination, sink, entry, from, to, at: (tl) => tl - from, keep: () => undefined, knots, signal });
     } catch (e) {
       if ((e as Error).name === 'AbortError' || e instanceof MediaError) throw e;
       if (skip) { console.warn('sound left out', p.assets[id]?.name, e); skip.add(id); continue; }

@@ -42,13 +42,37 @@ function retainedSound(before: Project, after: Project, entries: SoundEntry[]): 
   return volumes ? 'volumes' : 'same';
 }
 
+/** Returns whether the speaker ranges changed, or null if the source graph also changed. */
+function retainedEnvelopes(before: Project, after: Project, entries: SoundEntry[]): boolean | null {
+  if (before.id !== after.id) return null;
+  const previous = soundEntries(before);
+  if (previous.length !== entries.length) return null;
+  let remapDucks = false;
+  for (const [i, entry] of entries.entries()) {
+    const old = previous[i];
+    const c = entry.clip;
+    const asset = soundAssetId(c);
+    if (before.assets[asset] !== after.assets[asset] || !sameClipFields(old.clip, c, ['fadeIn', 'fadeOut', 'duck'])) return null;
+    if (![entry.fadeIn, entry.fadeOut, entry.duck, old.fadeIn, old.fadeOut, old.duck].every((v) => Number.isFinite(v) && v >= 0)) return null;
+    if (!c.guide && ((entry.duck > 0) !== (old.duck > 0))) remapDucks = true;
+  }
+  return remapDucks;
+}
+
+function sameClipFields(before: SoundClip, after: SoundClip, ignore: (keyof SoundClip)[]): boolean {
+  if (before === after) return true;
+  const fields = (c: SoundClip) => (Object.keys(c) as (keyof SoundClip)[]).filter((key) => !ignore.includes(key));
+  const previous = fields(before);
+  return previous.length === fields(after).length
+    && previous.every((key) => Object.hasOwn(after, key) && Object.is(before[key], after[key]));
+}
+
 /** Matches audible slots by timeline order so duplicate restored clip IDs remain independent. */
 function audibilityMapping(before: Project, after: Project): (number | undefined)[] | null {
   if (before.id !== after.id) return null;
   const previous = soundEntries(before, true), next = soundEntries(after, true);
   if (previous.length !== next.length) return null;
   const ducks = [...previous, ...next].some((entry) => !entry.silent && entry.duck > 0);
-  const fields = (c: SoundClip) => (Object.keys(c) as (keyof SoundClip)[]).filter((key) => key !== 'volume' && key !== 'muted');
   const indices: (number | undefined)[] = [];
   let oldIndex = 0, changed = false;
   for (const [i, entry] of next.entries()) {
@@ -59,8 +83,7 @@ function audibilityMapping(before: Project, after: Project): (number | undefined
       || before.assets[asset] !== after.assets[asset]) return null;
     if (c !== prev && (
       !Number.isFinite(c.volume) || c.volume < 0 || !Number.isFinite(prev.volume) || prev.volume < 0
-      || fields(c).length !== fields(prev).length
-      || fields(prev).some((key) => !Object.hasOwn(c, key) || !Object.is(c[key], prev[key]))
+      || !sameClipFields(prev, c, ['volume', 'muted'])
     )) return null;
     if (entry.silent !== old.silent) {
       // Changing the speakers changes another slot's scheduled duck envelope.
@@ -166,9 +189,13 @@ export class Player {
       const retained = previous ? retainedSound(previous, p, entries) : null;
       if (retained === 'volumes') this.audio.updateVolumes(entries);
       else if (!retained) {
-        const previousSlots = previous ? audibilityMapping(previous, p) : null;
-        if (previousSlots) this.audio.updateAudibility(p, entries, previousSlots);
-        else this.audio.start(p, this.audio.heard(), this.pool);
+        const recheckDucks = previous ? retainedEnvelopes(previous, p, entries) : null;
+        if (recheckDucks !== null) this.audio.updateEnvelopes(p, entries, recheckDucks);
+        else {
+          const previousSlots = previous ? audibilityMapping(previous, p) : null;
+          if (previousSlots) this.audio.updateAudibility(p, entries, previousSlots);
+          else this.audio.start(p, this.audio.heard(), this.pool);
+        }
       }
     }
   }

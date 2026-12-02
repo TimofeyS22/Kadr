@@ -239,3 +239,61 @@ it('cancels just the muted slot, reopens on the shared clock, and discards an ab
     vi.unstubAllGlobals();
   }
 });
+
+it('applies the newest envelope at the current clock and ignores a superseded duck map', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('AudioScheduledSourceNode', class {});
+  const makeGain = () => ({
+    gain: { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn() },
+    connect: vi.fn(), disconnect: vi.fn(),
+  });
+  const master = makeGain();
+  const ctx = { currentTime: 0, createGain: vi.fn(makeGain) };
+  const makeClip = (assetId: string) => ({
+    id: assetId, kind: 'audio', assetId, start: 0, duration: 12, in: 0, speed: 1, volume: 1,
+    muted: false, fadeIn: 0, fadeOut: 0,
+  }) as SoundClip;
+  const speaker = makeClip('speaker'), music = makeClip('music');
+  const projectWith = (bed: SoundClip) => ({
+    tracks: [{ kind: 'audio', clips: [speaker, bed] }],
+    assets: { speaker: { hasAudio: true }, music: { hasAudio: true } },
+  }) as unknown as Project;
+  const entries = (bed: SoundClip) => [speaker, bed].map((clip) => ({ clip, fadeIn: 0, fadeOut: clip.fadeOut, duck: clip.duck ?? 0 }));
+  let release!: (peaks: Float32Array) => void;
+  const wave = new Promise<Float32Array>((resolve) => { release = resolve; });
+  const peaks = new Float32Array(12 * 50 + 1).fill(0.25);
+  const waveform = vi.spyOn(await import('./media'), 'waveform').mockReturnValueOnce(wave);
+  const audioSink = vi.fn(async () => ({ async *buffers() { /* Only automation is observed in this test. */ } }));
+  const engine = new AudioEngine();
+  Object.assign(engine, { ctx, master });
+  try {
+    engine.start(projectWith(music), 0, { audioSink } as unknown as MediaPool, true);
+    await vi.advanceTimersByTimeAsync(0);
+    const gain = ctx.createGain.mock.results[2].value.gain;
+    ctx.currentTime = 8.05;
+    const faded = { ...music, fadeOut: 5 };
+    engine.updateEnvelopes(projectWith(faded), entries(faded), false);
+    expect(gain.cancelScheduledValues).toHaveBeenLastCalledWith(8.05);
+    expect(gain.setValueAtTime).toHaveBeenLastCalledWith(0.8, 8.05);
+    expect(gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0, 12.05);
+
+    const ducked = { ...faded, duck: 0.6 };
+    engine.updateEnvelopes(projectWith(ducked), entries(ducked), true);
+    expect(waveform).toHaveBeenCalledExactlyOnceWith('speaker');
+    expect(gain.setValueAtTime).toHaveBeenCalledTimes(2);
+    ctx.currentTime = 9.05;
+    engine.updateEnvelopes(projectWith(faded), entries(faded), true);
+    expect(gain.setValueAtTime).toHaveBeenLastCalledWith(0.6, 9.05);
+    release(peaks);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(gain.setValueAtTime).toHaveBeenCalledTimes(3);
+    expect(audioSink).toHaveBeenCalledTimes(2);
+    expect(ctx.createGain).toHaveBeenCalledTimes(4);
+  } finally {
+    engine.stop();
+    release(peaks);
+    waveform.mockRestore();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
