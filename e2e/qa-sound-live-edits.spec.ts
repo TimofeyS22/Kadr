@@ -241,6 +241,7 @@ for (const edit of ['fade', 'duck'] as const) test(`an AAC ${edit} edit during P
       await tool(page, 'Volume').click();
       uiEdit = await uiTime();
       if (edit === 'fade') {
+        await page.getByRole('tab', { name: /^Fade out( ?,|$)/ }).click();
         const fade = page.getByRole('slider', { name: 'Fade out', exact: true });
         await expect(fade).toHaveAttribute('aria-valuenow', '0');
         await fade.press('End');
