@@ -23,7 +23,6 @@ const among = (list: readonly string[]) => (x: unknown) => typeof x === 'string'
 const EASINGS = ['linear', 'in', 'out', 'inOut', 'hold'];
 const BLENDS = ['normal', 'screen', 'multiply', 'add'];
 const MASK_NUMBERS = ['x', 'y', 'w', 'h', 'rotation', 'feather', 'roundness'];
-const colorWidth = (x: unknown) => isObj(x) && isStr(x.color) && isNum(x.width);
 
 /** An optional part that is not what the app reads is left out: the clip keeps the rest. */
 function optional(o: Loose, key: string, ok: (x: unknown) => boolean): void {
@@ -85,11 +84,36 @@ const REPAIR_LINE_LOOK: Record<keyof LineLook, (value: unknown) => boolean> = {
 };
 const repairLineLookFields = Object.entries(REPAIR_LINE_LOOK);
 
+const COLOR_WIDTH_REQUIRED = {
+  color: (outline: Loose) => isStr(outline.color),
+  width: (outline: Loose) => isNum(outline.width),
+};
+// Separate contracts keep a change to either outline visible to the compiler.
+const STROKE_RULES: Record<keyof NonNullable<TextStyle['stroke']>, (value: Loose) => boolean> = COLOR_WIDTH_REQUIRED;
+const OUTLINE2_RULES: Record<keyof NonNullable<TextStyle['outline2']>, (value: Loose) => boolean> = COLOR_WIDTH_REQUIRED;
+const strokeChecks = Object.values(STROKE_RULES);
+const outline2Checks = Object.values(OUTLINE2_RULES);
+const isStroke = (value: unknown) => isObj(value) && strokeChecks.every((check) => check(value));
+const isOutline2 = (value: unknown) => isObj(value) && outline2Checks.every((check) => check(value));
+
+type TextCopy = NonNullable<TextStyle['copies']>[number];
+const TEXT_COPY_REQUIRED = {
+  color: (copy) => isStr(copy.color),
+  x: (copy) => isNum(copy.x),
+  y: (copy) => isNum(copy.y),
+} satisfies Record<keyof Pick<TextCopy, 'color' | 'x' | 'y'>, (copy: Loose) => boolean>;
+const textCopyChecks = Object.values(TEXT_COPY_REQUIRED);
+const REPAIR_TEXT_COPY: Record<Exclude<keyof TextCopy, keyof typeof TEXT_COPY_REQUIRED>, (value: unknown) => boolean> = {
+  depth: isBool,
+};
+const repairTextCopyFields = Object.entries(REPAIR_TEXT_COPY);
+const isTextCopy = (value: unknown) => isObj(value) && textCopyChecks.every((check) => check(value));
+
 const REPAIR_TEXT_STYLE: Record<Exclude<keyof TextStyle, keyof typeof BASE_TEXT_STYLE>, (st: Loose) => void> = {
   weight(st) { if (![400, 700, 900].includes(st.weight as number)) st.weight = 700; },
   italic(st) { if (!isBool(st.italic)) st.italic = false; },
   align(st) { if (!among(['left', 'center', 'right'])(st.align)) st.align = 'center'; },
-  stroke(st) { if (st.stroke !== null && !colorWidth(st.stroke)) st.stroke = null; },
+  stroke(st) { if (st.stroke !== null && !isStroke(st.stroke)) st.stroke = null; },
   background(st) {
     const bg = st.background;
     if (isObj(bg) && textBackgroundChecks.every((check) => check(bg))) {
@@ -102,10 +126,14 @@ const REPAIR_TEXT_STYLE: Record<Exclude<keyof TextStyle, keyof typeof BASE_TEXT_
   gradient: (st) => optional(st, 'gradient', isStr),
   letterSpacing: (st) => optional(st, 'letterSpacing', isNum),
   lineHeight: (st) => optional(st, 'lineHeight', (x) => isNum(x) && x > 0),
-  outline2: (st) => optional(st, 'outline2', colorWidth),
+  outline2: (st) => optional(st, 'outline2', isOutline2),
   copies(st) {
     optional(st, 'copies', Array.isArray);
-    if (Array.isArray(st.copies)) for (const c of keepWhole<Loose>(st, 'copies', (c) => isObj(c) && isStr(c.color) && isNum(c.x) && isNum(c.y))) optional(c, 'depth', isBool);
+    if (Array.isArray(st.copies)) {
+      for (const copy of keepWhole<Loose>(st, 'copies', isTextCopy)) {
+        for (const [field, check] of repairTextCopyFields) optional(copy, field, check);
+      }
+    }
   },
   // A paragraph look gives only what differs from the base style (docs/18).
   lines(st) {

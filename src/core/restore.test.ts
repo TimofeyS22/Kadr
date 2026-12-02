@@ -56,6 +56,55 @@ describe('repairBackup (the rest of a backup is not trusted either)', () => {
     expect(JSON.stringify(p)).toBe(before);
   });
 
+  it('preserves valid outlines and copy offsets, including zero and false', () => {
+    const p = project();
+    const clip = createTextClip(0, 'Outline and copies');
+    Object.assign(clip.style, {
+      stroke: { color: '#222222', width: 0 },
+      outline2: { color: '#333333', width: 0.1 },
+      copies: [
+        { color: '#333333', x: -0.5, y: 0, depth: false },
+        { color: '#444444', x: 0, y: 0.5, depth: true },
+        { color: '#555555', x: 0.25, y: -0.25 },
+      ],
+    });
+    p.tracks[1].clips = [clip];
+    const before = JSON.stringify(p);
+
+    expect(repairBackup(p)).toBe(0);
+    expect(JSON.stringify(p)).toBe(before);
+  });
+
+  it('discards a broken outline and broken copies while keeping the text and usable copy fields', () => {
+    const p = project();
+    const clip = createTextClip(0, 'Keep this text');
+    const noCopies = createTextClip(0, 'Keep this too');
+    Object.assign(clip.style, {
+      stroke: { color: '#222222', width: '0.1' },
+      outline2: { color: null, width: 0.1 },
+      copies: [
+        null,
+        { color: '#333333', x: 0.1, y: '0.2' },
+        { color: 123, x: 0.1, y: 0 },
+        { color: '#444444', x: 0, y: -0.2, depth: 'true' },
+        { color: '#555555', x: -0.3, y: 0, depth: false },
+      ],
+    });
+    Object.assign(noCopies.style, { copies: { color: '#333333', x: 0, y: 0 } });
+    p.tracks[1].clips = [clip, noCopies];
+
+    expect(repairBackup(p)).toBe(0);
+    expect(p.tracks[1].clips.map((item) => item.id)).toEqual([clip.id, noCopies.id]);
+    expect(clip.text).toBe('Keep this text');
+    expect(clip.style.stroke).toBeNull();
+    expect(clip.style).not.toHaveProperty('outline2');
+    expect(clip.style.copies).toEqual([
+      { color: '#444444', x: 0, y: -0.2 },
+      { color: '#555555', x: -0.3, y: 0, depth: false },
+    ]);
+    expect(noCopies.style).not.toHaveProperty('copies');
+  });
+
   it('keeps the audio when a restored voice effect is unknown', () => {
     const p = project();
     const audio: Asset = { ...photo, id: 'audio', kind: 'audio', width: 0, height: 0, duration: 8, hasAudio: true };

@@ -34,6 +34,9 @@ try {
   replace(join(temp, 'src/core/types.ts'), /export interface LineLook \{/, '$&\n  auditLineFlag?: boolean;');
   replace(join(temp, 'src/core/types.ts'), /background: \{ color: string; opacity: number;/, '$& auditTextBoxFlag?: boolean;');
   replace(join(temp, 'src/core/types.ts'), /background: \{ mode: 'color' \| 'blur'; color: string/, '$&; auditCanvasBackgroundFlag?: boolean;');
+  replace(join(temp, 'src/core/types.ts'), /stroke: \{ color: string; width: number/, '$&; auditStrokeFlag?: boolean');
+  replace(join(temp, 'src/core/types.ts'), /outline2\?: \{ color: string; width: number/, '$&; auditOutlineFlag?: boolean');
+  replace(join(temp, 'src/core/types.ts'), /copies\?: \{ color: string; x: number; y: number; depth\?: boolean/, '$&; auditCopyFlag?: boolean');
   const expected = [
     ['src/core/frame.ts', 'auditLookFlag'],
     ['src/core/restore.ts', 'auditLookFlag'],
@@ -44,6 +47,9 @@ try {
     ['src/core/restore.ts', 'auditLineFlag'],
     ['src/core/restore.ts', 'auditTextBoxFlag'],
     ['src/core/restore.ts', 'auditCanvasBackgroundFlag'],
+    ['src/core/restore.ts', 'auditStrokeFlag'],
+    ['src/core/restore.ts', 'auditOutlineFlag'],
+    ['src/core/restore.ts', 'auditCopyFlag'],
   ];
   const result = spawnSync(process.execPath, args, run);
   if (result.error) throw result.error;
