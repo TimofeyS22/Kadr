@@ -56,7 +56,7 @@ describe('the audible clock', () => {
   });
 });
 
-it.each([{ curve: undefined }, { curve: [0.5, 1, 2] }])('limits native window admission to constant speed (0.25× with curve $curve)', async ({ curve }) => {
+it.each([{ curve: undefined }, { curve: [0.5, 1, 2] }])('admits native windows on the mapped source clock (0.25× with curve $curve)', async ({ curve }) => {
   vi.useFakeTimers();
   try {
     const ctx = { currentTime: 0 };
@@ -77,15 +77,12 @@ it.each([{ curve: undefined }, { curve: [0.5, 1, 2] }])('limits native window ad
     await vi.advanceTimersByTimeAsync(0);
 
     const preview = audioSink.mock.calls[0][1];
-    if (curve) {
-      expect(preview).toBeUndefined();
-      return;
-    }
     expect(preview).toBeDefined();
     const opens = vi.fn();
     const waiting = preview!.waitForSource(10).then(opens);
     const boundary = 0.05 + timelineTimeOf(clip, 10) - clip.start;
-    expect(boundary).toBeCloseTo(40.05);
+    if (curve) expect(boundary).not.toBeCloseTo(40.05);
+    else expect(boundary).toBeCloseTo(40.05);
     ctx.currentTime = boundary - 0.01;
     await vi.advanceTimersByTimeAsync(100);
     expect(opens).not.toHaveBeenCalled();

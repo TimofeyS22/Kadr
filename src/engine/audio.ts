@@ -259,9 +259,8 @@ export class AudioEngine {
         if (ac.signal.aborted) return null;
         const id = soundAssetId(c);
         const asset = p.assets[id];
-        // Native preview windows keep processed AAC ahead of the clock. Curves need WebCodecs' shorter buffers:
-        // the playback rate is constant inside a source node (Q-22, Q-23).
-        const batch = wait && !c.curve && id !== c.assetId && asset.mime === 'audio/mp4';
+        // Native preview windows keep processed AAC ahead of the clock. Curve segmentation uses the same table on both paths.
+        const batch = wait && id !== c.assetId && asset.mime === 'audio/mp4';
         const preview = batch ? { signal: ac.signal, waitForSource: (time: number) => pace(timelineTimeOf(c, time), 0) } : undefined;
         const sink = await pool.audioSink(id, preview);
         const ducks = entry.duck > 0 ? await duckRanges(p) : undefined;
