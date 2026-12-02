@@ -16,7 +16,12 @@ declare global {
     previewWindows?: number[];
     holdPreviewWindows?: (() => void)[];
     previewStarts?: number;
-    previewBudget?: { nodes: Map<AudioBufferSourceNode, number>; peakNodes: number; peakFrames: number; stall: 'armed' | 'waiting' | 'done' };
+    previewBudget?: {
+      nodes: Map<AudioBufferSourceNode, number>;
+      peakNodes: number;
+      peakFrames: number;
+      delay?: { from: number; until: number; hit: boolean };
+    };
   }
 }
 
@@ -34,6 +39,15 @@ async function slowRealtimeAAC(page: Page) {
         return result;
       });
     };
+    const timeout = window.setTimeout.bind(window);
+    window.setTimeout = function (callback, ms, ...args) {
+      const delay = window.previewBudget?.delay, now = performance.now();
+      if (ms === 100 && delay && now >= delay.from && now < delay.until) {
+        delay.hit = true;
+        return timeout(callback, delay.until - now, ...args);
+      }
+      return timeout(callback, ms, ...args);
+    };
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
       start.apply(this, args);
@@ -45,15 +59,9 @@ async function slowRealtimeAAC(page: Page) {
       this.addEventListener('ended', () => budget.nodes.delete(this), { once: true });
       budget.peakNodes = Math.max(budget.peakNodes, budget.nodes.size);
       budget.peakFrames = Math.max(budget.peakFrames, [...budget.nodes.values()].reduce((sum, size) => sum + size, 0));
-      if (budget.stall === 'armed') {
-        budget.stall = 'waiting';
-        // Recreate the 3.7 s WebKit scheduling stall while the first windows are already decoded.
-        window.setTimeout(() => {
-          const until = performance.now() + 3500;
-          while (performance.now() < until) { /* page busy, Web Audio still runs */ }
-          budget.stall = 'done';
-        }, 4000);
-      }
+      // Model the measured WebKit stall by delaying the scheduler's 100 ms wakes, with rendering still running.
+      const from = performance.now() + 4000;
+      budget.delay ??= { from, until: from + 3500, hit: false };
     };
     const Native = window.AudioDecoder;
     if (!Native) return;
@@ -140,7 +148,7 @@ test('long processed AAC plays through two native window seams and a later entra
   const { played, rate } = await playPreviewSound(page, info, () => page.evaluate(() => {
     window.slowPreviewAAC = true;
     window.previewWindows = [];
-    window.previewBudget = { nodes: new Map(), peakNodes: 0, peakFrames: 0, stall: 'armed' };
+    window.previewBudget = { nodes: new Map(), peakNodes: 0, peakFrames: 0 };
   }));
   const batches = await page.evaluate(() => {
     window.slowPreviewAAC = false;
@@ -166,11 +174,11 @@ test('long processed AAC plays through two native window seams and a later entra
   expect(Math.max(...batches), 'ten seconds plus preroll and the boundary AAC packets').toBeLessThan(10.15);
   await expect.poll(() => page.evaluate(() => window.previewBudget?.nodes.size)).toBe(0);
   const budget = await page.evaluate(() => {
-    const { peakNodes, peakFrames, stall } = window.previewBudget!;
+    const { peakNodes, peakFrames, delay } = window.previewBudget!;
     delete window.previewBudget;
-    return { peakNodes, peakFrames, stall };
+    return { peakNodes, peakFrames, delayed: delay?.hit };
   });
-  expect(budget.stall, 'the page stalled while Web Audio kept running').toBe('done');
+  expect(budget.delayed, 'a scheduling wake was delayed while Web Audio kept running').toBe(true);
   expect(budget.peakNodes, 'at most two windows of five sources per clip').toBeLessThanOrEqual(20);
   expect(budget.peakFrames, 'at most forty seconds of mono PCM in active sources').toBeLessThanOrEqual(rate * 40);
   console.log(`Native preview budget (${info.project.name}): six windows, max ${Math.max(...batches).toFixed(3)} s, ${budget.peakNodes} sources, ${budget.peakFrames} samples`);
