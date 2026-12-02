@@ -273,7 +273,7 @@ for (const edit of ['fade', 'duck'] as const) test(`an AAC ${edit} edit during P
     if (score < bestScore) { bestScore = score; cut = i + 1; }
   }
 
-  let residual = 0, energy = 0, editedEnergy = 0;
+  let residual = 0, energy = 0;
   const quiet: number[] = [];
   const block = at(0.02);
   for (let i = at(start); i + block <= at(after + 1.5); i += block) {
@@ -281,7 +281,6 @@ for (const edit of ['fade', 'duck'] as const) test(`an AAC ${edit} edit during P
     for (let j = i; j < i + block; j++) {
       const expected = j < cut ? dry[j] : wet[j], heard = played[pre.best + j];
       residual += (heard - expected) ** 2;
-      if (j >= cut) editedEnergy += (wet[j] - dry[j]) ** 2;
       want += expected ** 2;
       got += heard ** 2;
     }
@@ -289,7 +288,13 @@ for (const edit of ['fade', 'duck'] as const) test(`an AAC ${edit} edit during P
     if (want > block * 0.01 ** 2 && got < 0.01 * want) quiet.push(i / rate);
   }
   const normalized = Math.sqrt(residual / energy);
-  const audibleChange = Math.sqrt(editedEnergy / energy);
+  // Verify the fixture's wet/dry contrast independently of the preview and of the fitted edit time.
+  let changed = 0, afterEnergy = 0;
+  for (let i = at(after + 0.05); i < at(after + 1.45); i++) {
+    changed += (wet[i] - dry[i]) ** 2;
+    afterEnergy += wet[i] ** 2;
+  }
+  const audibleChange = Math.sqrt(changed / afterEnergy);
   const report = { phase, uiEdit, cut: cut / rate, normalized, quiet, audibleChange };
   await info.attach('live-envelope.json', { body: JSON.stringify(report), contentType: 'application/json' });
   console.log(`Live AAC ${edit} (${info.project.name}): ${JSON.stringify(report)}\n${[...pre.rows, ...post.rows].join('\n')}`);
