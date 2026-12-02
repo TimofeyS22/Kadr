@@ -139,12 +139,49 @@ it('retains the music slots and refreshes their envelopes when a speaker is mute
   expect(envelopes).toHaveBeenLastCalledWith(project, expect.any(Array), true);
 });
 
+it('reuses unchanged audio occurrences after removing and restoring a duplicate ID', () => {
+  const project = fixture();
+  const first = project.tracks[1].clips[0];
+  const backing = { ...createAudioClip(project.assets.music, 1), id: first.id, duck: 0.6 };
+  project.tracks[1].clips.push(backing);
+  const { player, start } = playing(project);
+  const slots = vi.spyOn(player.audio, 'updateAudibility');
+  const removed = produce(project, (draft) => { draft.tracks[1].clips.shift(); });
+  player.setProject(removed);
+  expect(start).not.toHaveBeenCalled();
+  expect(slots).toHaveBeenLastCalledWith(removed, expect.any(Array), [0, 2]);
+  player.setProject(project);
+  expect(start).not.toHaveBeenCalled();
+  expect(slots).toHaveBeenLastCalledWith(project, expect.any(Array), [0, undefined, 1]);
+});
+
+it('updates the surviving crossfade when an added or removed neighbor affects it', () => {
+  const project = fixture();
+  project.assets.silent.hasAudio = true;
+  const neighbor = project.tracks[0].clips[1];
+  if (neighbor.kind !== 'video') throw new Error('Expected a video clip');
+  neighbor.transitionIn = { type: 'fade', duration: 0.5 };
+  neighbor.guide = true;
+  const { player, start } = playing(project);
+  const envelopes = vi.spyOn(player.audio, 'updateEnvelopes');
+  const removed = produce(project, (draft) => { draft.tracks[0].clips.pop(); });
+  player.setProject(removed);
+  expect(start).not.toHaveBeenCalled();
+  expect(envelopes).toHaveBeenLastCalledWith(removed, expect.arrayContaining([
+    expect.objectContaining({ clip: removed.tracks[0].clips[0], fadeOut: 0 }),
+  ]), false);
+  player.setProject(project);
+  expect(start).not.toHaveBeenCalled();
+  expect(envelopes).toHaveBeenLastCalledWith(project, expect.arrayContaining([
+    expect.objectContaining({ clip: project.tracks[0].clips[0], fadeOut: 0.5 }),
+  ]), false);
+});
+
 const audioChanges: [string, (draft: Project) => void][] = [
   ['mute and change an unknown field', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') Object.assign(clip, { muted: true, newSoundField: true }); }],
   ['non-finite clip volume', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.volume = Infinity; }],
   ['volume and an unknown field', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') Object.assign(clip, { volume: 0.75, newSoundField: true }); }],
-  ['add an audible clip', (p) => { p.tracks[1].clips.push(createAudioClip(p.assets.music, 11)); }],
-  ['remove an audible clip', (p) => { p.tracks[1].clips.pop(); }],
+  ['remove a clip and retime another', (p) => { p.tracks[1].clips.pop(); p.tracks[0].clips[0].duration = 9; }],
   ['replace the referenced asset', (p) => { p.assets.music = { ...p.assets.music, size: 200 }; }],
   ['switch the source asset', (p) => { const clip = p.tracks[0].clips[0]; if (clip.kind === 'video') clip.assetId = 'music'; }],
   ['exclude the speaker as a guide', (p) => { const clip = p.tracks[0].clips[0]; if (clip.kind === 'video') clip.guide = true; }],
