@@ -2342,7 +2342,7 @@ test('iPhone HDR original (HEVC 10-bit HLG, as "Format: Current" hands it over) 
 test('the home footer shows the version from package.json', async ({ page }) => {
   const { version } = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8')) as { version: string };
   await page.goto('./');
-  await expect(page.locator('.home-foot')).toContainText(`Kadr v${version}`);
+  await expect(page.locator('.home-foot')).toContainText(`Chetko v${version}`);
 });
 
 // ---------- v1.3: captions in one tap on every video (owner's feedback) ----------

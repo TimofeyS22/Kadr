@@ -211,7 +211,7 @@ export function Home() {
   }, []);
   useEffect(() => {
     if (projects !== null || refused) return;
-    const timer = setTimeout(() => toast(t('Your projects are not loading: the browser’s storage does not answer. Close other Kadr tabs and reload the page.'), 'error'), STORAGE_WAIT_MS);
+    const timer = setTimeout(() => toast(t('Your projects are not loading: the browser’s storage does not answer. Close other Chetko tabs and reload the page.'), 'error'), STORAGE_WAIT_MS);
     return () => clearTimeout(timer);
   }, [projects, refused]);
   useEffect(() => { if (isTask(route ?? undefined)) track('deeplink_task', { task: route! }); }, [route]);
@@ -323,7 +323,7 @@ export function Home() {
       const { blob, missing } = await exportAllBackup(all);
       setBusy(null);
       if (missing) toast(t('{n} media files are missing from this device, so they are not in the backup.', { n: missing }), 'error', 10_000);
-      if (!await saveFile(blob, 'Kadr — all projects.kadr')) return;
+      if (!await saveFile(blob, t('Chetko — all projects.kadr'))) return;
       try { localStorage.setItem(ALL_COPIED_KEY, String(all.length)); } catch { /* the advice may come once more */ }
       setAllCopied(String(all.length));
       track('backup_saved', { mb: Math.round(blob.size / 1e6), projects: all.length });
@@ -432,7 +432,7 @@ export function Home() {
   const homeTip = keepTip && (
     <div className="ck-home-card ck-home-tip" role="note" aria-labelledby="home-tip">
       <h2 id="home-tip" className="ck-home-tip-title">{t('Edit full screen')}</h2>
-      <p className="ck-home-tip-text">{t('From the Home Screen, Kadr opens without Safari’s bars, and iPhone does not erase your projects after 7 days away.')}</p>
+      <p className="ck-home-tip-text">{t('From the Home Screen, Chetko opens without Safari’s bars, and iPhone does not erase your projects after 7 days away.')}</p>
       {kept === 0 ? <p className="ck-home-tip-how">{how}</p> : (
         <>
           <p className="ck-home-tip-how">{t('Projects from Safari do not move to the app by themselves. Move them:')}</p>
@@ -501,7 +501,9 @@ export function Home() {
       <div className="ck-home-in">
         <header className="ck-home-head">
           <span className="ck-home-logo" aria-hidden />
-          <h1 className="ck-home-name">Kadr</h1>
+          <h1 className="ck-home-name ck-wm" aria-label={t('Chetko')}>
+            {locale === 'ru' ? <span aria-hidden>Ч<span className="ck-yo">е</span>тко</span> : 'Chetko'}
+          </h1>
           <div className="ck-home-lang">
             <Segments label={t('Language')} items={[{ id: 'en', label: 'EN' }, { id: 'ru', label: 'RU' }]} value={locale} onChange={(l) => setLocale(l as typeof locale)} />
           </div>
@@ -509,8 +511,8 @@ export function Home() {
         <p className="ck-home-note"><Lock aria-hidden />{t('Edit videos right in your browser.')} {t('Nothing is uploaded — your media stays on this device.')}</p>
         {install && !busy && (
           <div className="ck-home-install">
-            <p className="ck-home-dim">{t('Installed, Kadr shows up in “Share” in your gallery: send a video straight to the editor.')}</p>
-            <Button icon={<Smartphone aria-hidden />} onClick={() => void install()}>{t('Install Kadr')}</Button>
+            <p className="ck-home-dim">{t('Installed, Chetko shows up in “Share” in your gallery: send a video straight to the editor.')}</p>
+            <Button icon={<Smartphone aria-hidden />} onClick={() => void install()}>{t('Install Chetko')}</Button>
           </div>
         )}
 
@@ -519,7 +521,7 @@ export function Home() {
         {!supported && (
           <div className="banner error ck-banner" role="alert">
             <CircleAlert aria-hidden />{refused === 'storage'
-              ? t('This browser cannot keep projects: its storage for sites is turned off. Open Kadr in a regular window, or allow site data in the settings.')
+              ? t('This browser cannot keep projects: its storage for sites is turned off. Open Chetko in a regular window, or allow site data in the settings.')
               : t('This browser can’t edit video yet. Use a current Chrome, Edge or Safari 26+ (iPhone: iOS 26+).')}
           </div>
         )}
@@ -555,7 +557,7 @@ export function Home() {
         {appTip && (
           <div className="ck-home-card ck-home-tip" role="note" aria-labelledby="home-app-tip">
             <h2 id="home-app-tip" className="ck-home-tip-title">{t('Projects from Safari')}</h2>
-            <p className="ck-home-tip-text">{t('They stayed in Safari. Open Kadr there, save a backup of all projects, then tap “Restore backup” below ↓')}</p>
+            <p className="ck-home-tip-text">{t('They stayed in Safari. Open Chetko there, save a backup of all projects, then tap “Restore backup” below ↓')}</p>
             <div className="ck-home-tip-acts"><Button variant="plain" onClick={dismissAppTip}>{t('Got it')}</Button></div>
           </div>
         )}
@@ -582,11 +584,11 @@ export function Home() {
         <footer className="ck-home-foot home-foot">{/* home-foot: the iPhone script and the smoke test read the version here */}
           {mayLose && (
             <p className="ck-home-foot-keep">
-              {IOS ? t('Safari may delete projects if Kadr is not opened for 7 days. Add Kadr to the Home Screen or save a backup.')
-                : t('Safari may delete projects if Kadr is not opened for 7 days. Add Kadr to the Dock or save a backup.')}
+              {IOS ? t('Safari may delete projects if Chetko is not opened for 7 days. Add Chetko to the Home Screen or save a backup.')
+                : t('Safari may delete projects if Chetko is not opened for 7 days. Add Chetko to the Dock or save a backup.')}
             </p>
           )}
-          {t('Projects and media are stored in this browser.')} Kadr v{__APP_VERSION__}
+          {t('Projects and media are stored in this browser.')} {t('Chetko')} v{__APP_VERSION__}
           {STAGE && <b className="ck-home-stage" data-stage={STAGE}>{' · '}{STAGE}{BUILD_SHA && ` · ${BUILD_SHA}`}</b>}{/* the candidate's mark (lib/stage.ts) */}
           {' · '}<a href={`${locale}/privacy/`}>{t('Privacy')}</a>{' · '}<a href={`${locale}/licenses/`}>{t('Licenses')}</a>
           {sinkConfig() && <>{' · '}<StatsSwitch /></>}

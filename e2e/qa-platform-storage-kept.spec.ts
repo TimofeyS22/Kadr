@@ -34,8 +34,8 @@ async function stubStorage(page: Page, o: { kept: boolean; answer: boolean | 'th
 const asked = (page: Page) => page.evaluate(() => (window as unknown as { __persistAsked: number }).__persistAsked);
 const words = (page: Page) => page.locator('.home-foot .ck-home-foot-keep');
 const card = (page: Page) => page.getByRole('note').filter({ hasText: 'Home Screen' });
-const IPHONE_WORDS = 'Safari may delete projects if Kadr is not opened for 7 days. Add Kadr to the Home Screen or save a backup.';
-const MAC_WORDS = 'Safari may delete projects if Kadr is not opened for 7 days. Add Kadr to the Dock or save a backup.';
+const IPHONE_WORDS = 'Safari may delete projects if Chetko is not opened for 7 days. Add Chetko to the Home Screen or save a backup.';
+const MAC_WORDS = 'Safari may delete projects if Chetko is not opened for 7 days. Add Chetko to the Dock or save a backup.';
 
 /** A project with a photo in it, made and left (saved more than once); `n` projects are listed then. */
 async function oneProject(page: Page, n: number) {

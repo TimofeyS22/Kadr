@@ -105,7 +105,7 @@ test('declining or refusing the all-projects share leaves no saved marker or suc
   await emptyBackupProject(page);
   const all = page.getByRole('button', { name: 'Save a backup', exact: true });
   const single = page.getByRole('button', { name: `Save a backup of ${await newest(page)}`, exact: true });
-  const filename = 'Kadr — all projects.kadr';
+  const filename = 'Chetko — all projects.kadr';
   const probe = await page.evaluateHandle((allFilename) => {
     const state = { offers: [] as string[], saves: 0, refuse: (_reason: string) => {} };
     const push = Array.prototype.push;

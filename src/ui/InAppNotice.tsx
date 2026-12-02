@@ -53,9 +53,9 @@ export function InAppNotice({ onDismiss }: { onDismiss?: () => void }) {
       <Globe aria-hidden />
       <p>
         {IN_APP.app ? t('This is the built-in browser of {app}: it cannot save videos.', { app: IN_APP.app }) : t('This is an app’s built-in browser: it cannot save videos.')}
-        {' '}{IN_APP.browser === 'Safari' ? t('Open Kadr in Safari.') : IN_APP.browser === 'Chrome' ? t('Open Kadr in Chrome.') : t('Open Kadr in your browser.')}
+        {' '}{IN_APP.browser === 'Safari' ? t('Open Chetko in Safari.') : IN_APP.browser === 'Chrome' ? t('Open Chetko in Chrome.') : t('Open Chetko in your browser.')}
       </p>
-      {manual && <input ref={field} className="in-app-link ck-input" readOnly value={link} aria-label={t('Link to Kadr')} onFocus={(e) => e.currentTarget.setSelectionRange(0, link.length)} />}
+      {manual && <input ref={field} className="in-app-link ck-input" readOnly value={link} aria-label={t('Link to Chetko')} onFocus={(e) => e.currentTarget.setSelectionRange(0, link.length)} />}
       {manual && !copied && <p className="ck-hint">{t('Press and hold the link to copy it.')}</p>}
       <div className="ck-note-actions">
         <Button variant="primary" icon={copied ? <Check aria-hidden /> : <Copy aria-hidden />} aria-live="polite" onClick={() => void copy()}>{copied ? t('Link copied') : t('Copy link')}</Button>

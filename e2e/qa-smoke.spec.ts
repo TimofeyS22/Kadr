@@ -17,7 +17,7 @@ test('smoke: Home shows this version, the sample opens, a split undoes, the vide
   });
   const { version } = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8')) as { version: string };
   await page.goto('./');
-  await expect(page.locator('.home-foot')).toContainText(`Kadr v${version}`);
+  await expect(page.locator('.home-foot')).toContainText(`Chetko v${version}`);
   await page.getByRole('button', { name: 'Try a sample' }).click();
   const clips = page.locator('.tl-row.main .clip');
   await expect(clips.first()).toBeVisible({ timeout: 60_000 });

@@ -186,7 +186,7 @@ test('home: nothing scrolls sideways at 320 px, every control is 44 px and named
     return r.width > 0 && !b.closest('[inert], .ck-sheet-layer[data-open="false"]') && (r.width < 43.5 || r.height < 43.5 || !(b.getAttribute('aria-label') || b.textContent?.trim()));
   }).map((b) => `${(b.getAttribute('aria-label') || b.textContent || b.className).trim().slice(0, 30)} ${Math.round(b.getBoundingClientRect().width)}×${Math.round(b.getBoundingClientRect().height)}`));
   expect(small).toEqual([]);
-  await expect(page.locator('.home-foot')).toContainText(/Kadr v\d/);
+  await expect(page.locator('.home-foot')).toContainText(/Chetko v\d/);
 });
 
 // ---- release 3: the frame of the editor on the components of the system ----

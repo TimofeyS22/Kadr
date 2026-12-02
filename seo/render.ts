@@ -176,7 +176,7 @@ ${urls.map((u) => `<url><loc>${u}</loc></url>`).join('\n')}
 }
 
 /** The app's own <title> (index.html), the same as its Open Graph title. */
-export const APP_TITLE = UI.en.hubTitle;
+export const APP_TITLE = 'Chetko — free video editor in your phone’s browser';
 
 /** Title, description and Open Graph for the app's own index.html. */
 export function appMeta(site: string): string {
@@ -185,8 +185,8 @@ export function appMeta(site: string): string {
     `<meta name="description" content="${esc(ui.hubDescription)}">`,
     `<link rel="canonical" href="${site}">`,
     '<meta property="og:type" content="website">',
-    '<meta property="og:site_name" content="Kadr">',
-    `<meta property="og:title" content="${esc(ui.hubTitle)}">`,
+    '<meta property="og:site_name" content="Chetko">',
+    `<meta property="og:title" content="${esc(APP_TITLE)}">`,
     `<meta property="og:description" content="${esc(ui.hubDescription)}">`,
     `<meta property="og:url" content="${site}">`,
   ].join('\n    ');

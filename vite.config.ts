@@ -81,7 +81,7 @@ const site = process.env.KADR_SITE ?? DEFAULT_SITE;
 const taskPages: Plugin = {
   name: 'kadr-task-pages',
   apply: 'build',
-  transformIndexHtml: (html) => withEvents(html.replace('<title>Kadr</title>', `<title>${APP_TITLE}</title>\n    ${appMeta(site)}`), eventsKey, eventsAt),
+  transformIndexHtml: (html) => withEvents(html.replace('<title>Chetko</title>', `<title>${APP_TITLE}</title>\n    ${appMeta(site)}`), eventsKey, eventsAt),
   generateBundle() {
     for (const [fileName, source] of Object.entries(buildSite(site, eventsHost))) this.emitFile({ type: 'asset', fileName, source });
   },
@@ -145,8 +145,8 @@ export default defineConfig({
       registerType: 'prompt', // the app decides when a new version takes over (src/main.tsx)
       includeAssets: ['icon.svg', 'apple-touch-icon.png'], // the iPhone's Home Screen takes a PNG, not the SVG
       manifest: stageManifest({
-        name: 'Kadr — video editor',
-        short_name: 'Kadr',
+        name: 'Chetko — video editor',
+        short_name: 'Chetko',
         description: 'Private video editor that runs entirely on your device.',
         theme_color: '#161616',
         background_color: '#161616',
