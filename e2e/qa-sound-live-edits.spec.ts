@@ -224,8 +224,11 @@ for (const edit of ['fade', 'duck'] as const) test(`an AAC ${edit} edit during P
   await importFiles(page, 'Audio', [backing]);
   if (await close.isVisible()) await close.click();
   await importFiles(page, 'Audio', [target]);
+  const clips = page.locator('.tl-row.audio .clip');
+  await expect(clips).toHaveCount(2);
+  if (await close.isVisible()) await close.click();
   const dryFile = await exportAs(page, info, 'Audio', { loudness: false });
-  await selectClip(page, page.locator('.tl-row.audio .clip').filter({ hasText: 'target' }));
+  await selectClip(page, clips.filter({ hasText: 'target' }));
 
   const pause = page.getByRole('button', { name: 'Pause', exact: true });
   const uiTime = async () => Number((await page.locator('.time b').textContent())?.split(':').at(-1));
