@@ -1,11 +1,12 @@
 /* The home screen on the Chetko system (docs/17 stage Ч4, release 2). Every value comes from tokens.css; the drift test
    reads this file. The first step lives in the dock at the bottom, in reach of the thumb (rule Ж3). */
 
-.ck-home { position: relative; min-height: 100%; display: flex; flex-direction: column; }
+.ck-home { position: relative; height: 100%; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 .ck-home-in {
-  flex: 1; width: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-4);
-  padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-4) var(--space-6);
+  flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-4);
+  padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) max(var(--space-4), env(safe-area-inset-right, 0px)) var(--space-6) max(var(--space-4), env(safe-area-inset-left, 0px));
 }
+.ck-home-in > * { flex-shrink: 0; }
 .ck-home-head { display: flex; align-items: center; gap: var(--space-3); min-height: calc(var(--touch) + var(--space-1)); }
 /* The play mark of v1.7.1, kept until the name changes (stage Ч5). */
 .ck-home-logo { position: relative; flex: none; width: 32px; height: 32px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 2px var(--text-primary); }
@@ -79,13 +80,10 @@ button.ck-home-card:focus-visible { outline: 2px solid var(--text-primary); outl
 /* The statistics switch reads as the links next to it (G-3). */
 .ck-home-foot-switch { display: inline-flex; align-items: center; min-height: var(--touch); padding: 0 var(--space-1); border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 
-/* The dock: in reading order after the reel, on the screen at its bottom, above the system's home bar. The page ends
-   above it (--home-dock, its height, set by the screen) and a focused field or button scrolls clear of it. */
-.ck-home { padding-bottom: var(--home-dock, 0px); }
-html:has(.ck-home-dock) { scroll-padding-bottom: var(--home-dock, 0px); }
+/* The action panel has its own layout row, outside the scrolling content. */
 .ck-home-dock {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-bar); display: grid; gap: var(--space-2);
-  padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  flex: none; display: grid; gap: var(--space-2);
+  padding: var(--space-3) max(var(--space-4), env(safe-area-inset-right, 0px)) calc(var(--space-3) + env(safe-area-inset-bottom, 0px)) max(var(--space-4), env(safe-area-inset-left, 0px));
   background: var(--surface-panel); box-shadow: inset 0 var(--hairline) var(--border-subtle);
 }
 .ck-home-dock > * { width: 100%; max-width: 728px; margin: 0 auto; }
@@ -113,11 +111,10 @@ html:has(.ck-home-dock) { scroll-padding-bottom: var(--home-dock, 0px); }
 .ck-home-install { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .ck-home-install p { flex: 1 1 24ch; }
 
-/* A low screen (a phone on its side) cannot give a third of itself to the dock: it stays in its place in the page,
-   where the buttons always were, and the note about their move has nothing to point at. */
+/* On a low screen both rows use document scrolling, so the actions cannot consume the reading area. */
 @media (max-height: 500px) {
-  .ck-home { padding-bottom: 0; }
-  html:has(.ck-home-dock) { scroll-padding-bottom: 0; }
-  .ck-home-dock { position: static; padding: 0; background: none; box-shadow: none; }
+  .ck-home { height: auto; min-height: 100%; overflow: visible; }
+  .ck-home-in { flex: none; overflow: visible; }
+  .ck-home-dock { padding: var(--space-3) max(var(--space-4), env(safe-area-inset-right, 0px)) calc(var(--space-3) + env(safe-area-inset-bottom, 0px)) max(var(--space-4), env(safe-area-inset-left, 0px)); }
   .ck-home-moved { display: none; }
 }

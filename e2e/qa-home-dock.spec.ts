@@ -38,15 +38,16 @@ for (const [w, h] of [[375, 667], [393, 659]] as const) {
     for (let i = 0; i < 3; i++) await sample(page);
     await expect(page.locator('.project-card')).toHaveCount(3);
     const found: string[] = [];
-    const end = await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight);
+    const end = await page.evaluate(() => document.querySelector('.ck-home-in')!.scrollHeight - document.querySelector('.ck-home-in')!.clientHeight);
+    expect(end, 'the project list really needs scrolling').toBeGreaterThan(0);
     for (let y = 0; y <= end + 40; y += 40) {
-      await page.evaluate((y) => scrollTo(0, y), y);
+      await page.evaluate((y) => document.querySelector('.ck-home-in')!.scrollTo(0, y), y);
       await page.waitForTimeout(30);
       for (const m of await misses(page)) found.push(`scrolled ${y}: ${m}`);
     }
     expect([...new Set(found)].slice(0, 12), 'the dock is over the list, never under it').toEqual([]);
     // And the rows still take a finger where the dock is not.
-    await page.evaluate(() => scrollTo(0, 0));
+    await page.evaluate(() => document.querySelector('.ck-home-in')!.scrollTo(0, 0));
     await expect(page.locator('.project-card').first().getByRole('button', { name: /^Переименовать/ })).toBeVisible();
   });
 }

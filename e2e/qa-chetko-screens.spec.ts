@@ -157,14 +157,14 @@ test('home: a project is renamed in the app\'s own sheet and deleted after one h
   await expect(page.getByRole('heading', { name: 'Проектов пока нет' })).toBeVisible();
 });
 
-test('home: the dock is read right after the reel, the page ends above it, and on a low screen it stays in its place', async ({ page }) => {
+test('home: the action footer follows the content, never overlaps it, and remains reachable on a low screen', async ({ page }) => {
   await withSample(page);
-  // Reading order: the reel, then the way to start, then the projects (it used to be read last, after the footer).
+  // Reading order matches the layout: scrollable content, followed by the action footer.
   const order = await page.evaluate(() => [...document.querySelectorAll('.ck-home-reel, .ck-home-dock, .project-card, .home-foot')].map((e) => e.className.split(' ')[0]));
-  expect(order).toEqual(['ck-home-card', 'ck-home-dock', 'ck-project', 'ck-home-foot']);
+  expect(order).toEqual(['ck-home-card', 'ck-project', 'ck-home-foot', 'ck-home-dock']);
   await expect(page.getByRole('region', { name: 'Начать проект' })).toBeVisible();
   // At the bottom of the page the footer is above the dock, not under it.
-  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await page.locator('.home-foot').scrollIntoViewIfNeeded();
   const foot = (await page.locator('.home-foot').boundingBox())!;
   const dock = (await page.locator('.ck-home-dock').boundingBox())!;
   expect(foot.y + foot.height).toBeLessThanOrEqual(dock.y + 1);

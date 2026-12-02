@@ -140,7 +140,6 @@ export function Home() {
   const [deleting, setDeleting] = useState(false);
   const [movedSeen, setMovedSeen] = useState(() => seenKey(MOVED_KEY));
   const root = useRef<HTMLElement>(null);
-  const dock = useRef<HTMLElement>(null);
   const backupInProgress = useRef(false);
   useHoldUpdates(!!busy);
   const toast = useEditor((s) => s.toast);
@@ -417,16 +416,6 @@ export function Home() {
   const dismissMoved = () => { setKey(MOVED_KEY); setMovedSeen(true); };
   const movedNote = !movedSeen && !!projects?.length && !busy;
 
-  // The dock lies over the bottom of the page: the page ends above it, and what gets the focus scrolls clear of it.
-  useEffect(() => {
-    const el = dock.current;
-    if (!el) return;
-    const page = document.documentElement;
-    const ro = new ResizeObserver(() => page.style.setProperty('--home-dock', `${el.offsetHeight}px`));
-    ro.observe(el);
-    return () => { ro.disconnect(); page.style.removeProperty('--home-dock'); };
-  }, []);
-
   // Renaming is typing: the name is in the field and selected, ready to be written over.
   useEffect(() => {
     if (!naming) return;
@@ -562,20 +551,6 @@ export function Home() {
           </div>
         )}
 
-        {/* The first step, in reach of the thumb (rule Ж3): one white button and what else starts a project. It comes
-            here in reading order, after the reel, and lies at the bottom of the screen (on a low screen, here). */}
-        <section className="ck-home-dock" ref={dock} aria-label={t('Start a project')}>
-          {busy ? <p className="ck-home-busy" role="status">{busy}</p> : (
-            <>
-              <Button variant="primary" size="large" disabled={!supported} icon={<Plus aria-hidden />} onClick={() => { dismissMoved(); setPicking(true); }}>{t('New project')}</Button>
-              <div className="ck-home-alt">
-                <Button disabled={!supported} icon={<Sparkles aria-hidden />} onClick={() => void sample()}>{t('Try a sample')}</Button>
-                <Button icon={<ArchiveRestore aria-hidden />} onClick={() => void held(restore)}>{t('Restore backup')}</Button>
-              </div>
-            </>
-          )}
-        </section>
-
         {kept === 0 && homeTip}
         {appTip && (
           <div className="ck-home-card ck-home-tip" role="note" aria-labelledby="home-app-tip">
@@ -617,6 +592,19 @@ export function Home() {
           {sinkConfig() && <>{' · '}<StatsSwitch /></>}
         </footer>
       </div>
+
+      {/* A separate footer row: scrolling content never passes behind the actions. */}
+      <section className="ck-home-dock" aria-label={t('Start a project')}>
+        {busy ? <p className="ck-home-busy" role="status">{busy}</p> : (
+          <>
+            <Button variant="primary" size="large" disabled={!supported} icon={<Plus aria-hidden />} onClick={() => { dismissMoved(); setPicking(true); }}>{t('New project')}</Button>
+            <div className="ck-home-alt">
+              <Button disabled={!supported} icon={<Sparkles aria-hidden />} onClick={() => void sample()}>{t('Try a sample')}</Button>
+              <Button icon={<ArchiveRestore aria-hidden />} onClick={() => void held(restore)}>{t('Restore backup')}</Button>
+            </div>
+          </>
+        )}
+      </section>
 
       <Sheet open={picking && !busy} title={t('Frame format')} closeLabel={t('Close')} closeIcon={<X aria-hidden />} onClose={() => setPicking(false)}>
         <div className="ck-home-aspects">{aspects}</div>
