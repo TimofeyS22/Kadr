@@ -162,3 +162,29 @@ it('limits native fallback to the export window plus preroll throughout a long c
     vi.stubGlobal('AudioBuffer', originalAudioBuffer);
   }
 });
+
+it('reuses clip envelopes within an export pass and releases them on dispose', async () => {
+  const clip = { kind: 'audio', id: 'fade', assetId: 'tone', start: 0, duration: 4, in: 0, speed: 1, volume: 1, muted: false, fadeIn: 4, fadeOut: 0 };
+  const p = { assets: { tone: { hasAudio: true } }, tracks: [{ kind: 'audio', clips: [clip] }] } as unknown as Project;
+  const pool = {
+    async audioSink() {
+      return { async *buffers() { for (let t = 0; t < 4; t++) yield part(t); } };
+    },
+  } as unknown as MediaPool;
+  const makeMix = () => new AudioWindowMix(p, pool, 48_000, new AbortController().signal, 2);
+  const knots = vi.spyOn(await import('./audioEnvelope'), 'envelopeKnots');
+  const first = makeMix(), next = makeMix();
+  try {
+    await first.render(0, 2);
+    await first.render(2, 4);
+    expect(knots).toHaveBeenCalledTimes(1);
+    first.dispose();
+    await expect(first.render(0, 2)).rejects.toHaveProperty('name', 'AbortError');
+    await next.render(0, 2);
+    expect(knots).toHaveBeenCalledTimes(2);
+  } finally {
+    first.dispose();
+    next.dispose();
+    knots.mockRestore();
+  }
+});

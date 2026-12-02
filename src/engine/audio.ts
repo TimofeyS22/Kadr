@@ -437,6 +437,7 @@ export function renderAudioWindow(p: Project, pool: MediaPool, from: number, to:
 export class AudioWindowMix {
   // The export snapshot keeps clip objects across windows; restored clip IDs can repeat.
   private readonly active = new Map<SoundClip, { sink: ContinuousSoundSink; end: number }>();
+  private envelopes: Map<number, EnvelopeKnot[]> | undefined = new Map();
   private stopRender?: () => void;
   private closed = false;
 
@@ -472,7 +473,7 @@ export class AudioWindowMix {
     this.signal.addEventListener('abort', abort, { once: true });
     try {
       const buffer = await Promise.race([
-        mixWindow(this.p, from, to, this.sampleRate, (clip) => this.sinkFor(clip), undefined, this.signal),
+        mixWindow(this.p, from, to, this.sampleRate, (clip) => this.sinkFor(clip), undefined, this.signal, this.envelopes),
         stopped,
       ]);
       this.checkOpen();
@@ -493,28 +494,27 @@ export class AudioWindowMix {
     this.stopRender?.();
     for (const { sink } of this.active.values()) sink.close();
     this.active.clear();
+    this.envelopes?.clear();
+    this.envelopes = undefined;
   }
 }
 
-// Immutable project snapshots can reuse one canonical envelope per audible clip across all export windows.
-const offlineEnvelopes = new WeakMap<Project, Map<number, EnvelopeKnot[]>>();
-
 async function mixWindow(
   p: Project, from: number, to: number, sampleRate: number, sinkFor: (clip: SoundClip) => Promise<SoundSink | null>, skip?: Set<string>, signal?: AbortSignal,
+  envelopes?: Map<number, EnvelopeKnot[]>,
 ): Promise<AudioBuffer> {
   const length = Math.max(1, Math.round((to - from) * sampleRate));
   const ctx = new OfflineAudioContext(2, length, sampleRate);
-  let envelopes = offlineEnvelopes.get(p);
-  if (!envelopes) offlineEnvelopes.set(p, envelopes = new Map());
   for (const [i, entry] of soundEntries(p).entries()) {
     if (entry.clip.start >= to || clipEnd(entry.clip) <= from) continue;
     const id = soundAssetId(entry.clip);
     if (skip?.has(id)) continue;
-    let knots = envelopes.get(i);
+    let knots = envelopes?.get(i);
     if (!knots) {
       const ducks = entry.duck > 0 ? await duckRanges(p) : [];
+      signal?.throwIfAborted();
       knots = envelopeKnots(entry, ducks, entry.clip.volume);
-      envelopes.set(i, knots);
+      envelopes?.set(i, knots);
     }
     try {
       const sink = await sinkFor(entry.clip);
