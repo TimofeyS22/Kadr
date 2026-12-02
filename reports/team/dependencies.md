@@ -23,3 +23,7 @@ vite-plugin-pwa 1.3.0 → workbox-build 7.4.1 → glob 11.1.0 → minimatch 10.2
 ## Повторная проверка SW-DEP-1, 2026-11-30
 
 Lockfile на7b16adf неизменён: SHA-256 ada91651d0528210434d8960834e2bff6009673c0a992c822536f90ee90d3b8c. Уязвимые копии: glob11.1.0 и minimatch10.2.6 через workbox-build7.4.1/vite-plugin-pwa1.3.0; отдельный minimatch5.1.9 не входит в новый диапазон>=7. Исправленные upstream ветки — [glob>=14.0.2](https://github.com/isaacs/node-glob/security/advisories/GHSA-3g3m-2fjr-6pw4) и [minimatch11.0.1](https://github.com/isaacs/minimatch/security/advisories/GHSA-g3hv-75wg-m249), вне диапазонов родителей. Workbox get-file-details.js вызывает globSync с заданными репозиторием шаблонами и без AbortSignal/optimizationLevel. Достижимость этих атак из пользовательского видео не найдена; это не отменяет advisory. Обновление не применялось, остаток4moderate сохранён. Изменения приложения в этой проверке отсутствуют.
+
+## Проверка совместимого обновления, 2026-12-02
+
+Read-only metadata check на lockfile8b17bd3 (SHA25666d20eb1cc6f53a080c91354bb615a283a85ade6e0e1b3912de5b1d67aa3e9d6). [vite-plugin-pwa2.0.0](https://registry.npmjs.org/vite-plugin-pwa) всё ещё требует workbox-build^7.4.1; [workbox-build7.4.1](https://registry.npmjs.org/workbox-build) — glob^11.0.1. Новых родителей после30ноября нет. Glob13.0.7 backport исправляет GHSA-3g3m-2fjr-6pw4, но вне диапазонаWorkbox и всё ещё требует minimatch^10.2.2; исправленный minimatch11.0.1 вне диапазонаglob11. SW-DEP-1 открыт; major override не применён, повторного audit/install не было.
