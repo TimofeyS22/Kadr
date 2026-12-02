@@ -101,3 +101,35 @@ it('decodes two preview windows and aborts a waiting third before opening it', a
     vi.unstubAllGlobals();
   }
 });
+
+it.each([
+  { name: 'negative priming and a shortened tail', frames: [1024, 1024, 768], irregular: false },
+  { name: 'a stretched interior packet', frames: [1024, 2048, 1024], irregular: true },
+  { name: 'a stretched last packet', frames: [1024, 1024, 2048], irregular: true },
+])('checks AAC timing before the native remux for $name', async ({ frames, irregular }) => {
+  const rate = 48_000;
+  let sample = -1024;
+  const packets = frames.map((length, index) => {
+    const packet = { timestamp: sample / rate, duration: length / rate, index };
+    sample += length;
+    return packet;
+  });
+  vi.mocked(loadMediabunny).mockResolvedValueOnce({
+    EncodedPacketSink: class {
+      async getPacket() { return packets[0]; }
+      async getNextPacket(packet: { index: number }) { return packets[packet.index + 1]; }
+    },
+  } as unknown as Awaited<ReturnType<typeof loadMediabunny>>);
+  const track = { computeDuration: async () => sample / rate, getCodec: async () => 'aac',
+    getDecoderConfig: async () => ({ sampleRate: rate }) } as InputAudioTrack;
+  const opened = new Error('native remux reached');
+  vi.stubGlobal('OfflineAudioContext', class { constructor() { throw opened; } });
+  try {
+    const sink = new NativeSink(track);
+    const result = sink.buffers(0, 1, 10, { signal: new AbortController().signal, waitForSource: async () => undefined }).next();
+    if (irregular) await expect(result).rejects.toThrow('Irregular AAC packet clock');
+    else await expect(result).rejects.toBe(opened);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

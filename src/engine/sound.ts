@@ -81,6 +81,18 @@ function sliceBuffer(source: AudioBuffer, from: number, to: number): AudioBuffer
   return part;
 }
 
+function regularAacClock(packets: EncodedPacket[], rate: number): boolean {
+  const full = Math.round(packets[0].duration * rate);
+  let next = Math.round(packets[0].timestamp * rate);
+  return packets.every((packet, index) => {
+    const start = Math.round(packet.timestamp * rate);
+    const length = Math.round(packet.duration * rate);
+    const continuous = start === next;
+    next = start + length;
+    return continuous && length > 0 && (index === packets.length - 1 ? length <= full : length === full);
+  });
+}
+
 /** Decodes a track through decodeAudioData: its packets, window by window, are copied (not re-encoded) into a small file. */
 export class NativeSink implements SoundSink {
   private packets?: EncodedPacketSink;
@@ -128,6 +140,8 @@ export class NativeSink implements SoundSink {
     const codec = await this.track.getCodec();
     const decoderConfig = await this.track.getDecoderConfig();
     if (!codec || !decoderConfig) return null;
+    // A remux decoder can collapse stretched AAC packets. Keep the existing stream for an irregular preview clock.
+    if (signal && codec === 'aac' && !regularAacClock(list, decoderConfig.sampleRate)) throw new Error('Irregular AAC packet clock');
     const base = list[0].timestamp;
     const expected = list[list.length - 1].timestamp + list[list.length - 1].duration - base;
     const ctx = new OfflineAudioContext(1, 1, decoderConfig.sampleRate);
@@ -161,7 +175,7 @@ export class ResilientSink implements SoundSink {
 
   async *buffers(start = 0, end = Infinity, nativeWindowSeconds?: number): AsyncGenerator<SoundBuffer, void, unknown> {
     let from = start;
-    if (this.preview) {
+    if (this.preview && !refused.has(this.track)) {
       try {
         for await (const part of new NativeSink(this.track).buffers(start, end, nativeWindowSeconds, this.preview)) {
           from = part.timestamp + part.duration;

@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 
 import { expect, test, type Page } from '@playwright/test';
+import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from 'mediabunny';
 import type { Project, SoundClip } from '../src/core/types';
 import { audits, exportAs, fx, importFiles, newProject, selectClip, sheet, storedProject, tool } from './qa-platform-kit';
 import { compareSound } from './soundMatch';
@@ -107,13 +108,26 @@ function repeatAudio(source: string, duration: number, out: string) {
     '-vn', '-ac', '1', '-ar', '48000', '-c:a', 'aac', '-b:a', '160k', out]);
 }
 
+// Repeat decoded PCM before encoding, so video edit-list boundaries do not stretch individual AAC packets.
+function regularAac(source: string, duration: number, out: string) {
+  const pcm = execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-i', fx(source), '-t', String(duration),
+    '-vn', '-ac', '1', '-ar', '48000', '-f', 's16le', 'pipe:1'], { maxBuffer: 8 << 20 });
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 's16le', '-ar', '48000', '-ac', '1', '-i', 'pipe:0',
+    '-af', `aloop=loop=-1:size=${pcm.length / 2}`, '-t', String(duration), '-c:a', 'aac', '-b:a', '160k', out], { input: pcm });
+}
+
 for (const kind of ['processed', 'original'] as const) test(`long ${kind} AAC plays through two native window seams and a later entrance (Q-22, Q-23)`, async ({ page }, info) => {
   test.setTimeout(180_000);
   mkdirSync(info.outputDir, { recursive: true });
 
   const first = info.outputPath('first.m4a'), later = info.outputPath(kind === 'original' ? 'later.mp4' : 'later.m4a');
-  repeatAudio(kind === 'original' ? 'speech_en.mp4' : 'noisy_en.m4a', 26, first);
-  repeatAudio(kind === 'original' ? 'eval_ru_live.mp4' : 'speech_en.mp4', 24, later);
+  if (kind === 'original') {
+    regularAac('speech_en.mp4', 26, first);
+    regularAac('eval_ru_live.mp4', 24, later);
+  } else {
+    repeatAudio('noisy_en.m4a', 26, first);
+    repeatAudio('speech_en.mp4', 24, later);
+  }
   await slowRealtimeAAC(page);
   await tapPreviewSound(page);
   await newProject(page);
@@ -231,6 +245,48 @@ ${resumed.rows.join('\n')}`);
   expect(restarted.played.length - resumed.best).toBeGreaterThan(fromSeek.length - rate / 2);
   expect(resumed.drops.length, 'playback from the seek reaches the end without dropouts').toBe(0);
   for (const { name, gain, rest } of resumed.stats) {
+    expect.soft(Math.abs(gain - 1), `level, ${name}`).toBeLessThan(0.03);
+    expect.soft(rest, `left over, ${name}`).toBeLessThan(0.06);
+  }
+});
+
+
+test('AAC with a stretched container packet clock uses the existing streaming path (Q-22, Q-23)', async ({ page }, info) => {
+  mkdirSync(info.outputDir, { recursive: true });
+  const file = info.outputPath('stretched.m4a');
+  repeatAudio('speech_en.mp4', 8, file);
+  const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(readFileSync(file)) });
+  try {
+    const track = await input.getPrimaryAudioTrack();
+    expect(await track?.getCodec()).toBe('aac');
+    const durations = new Set<number>();
+    for await (const packet of new EncodedPacketSink(track!).packets()) {
+      if (packet.timestamp < 7) durations.add(Math.round(packet.duration * 48_000));
+    }
+    expect(durations).toEqual(new Set([1024, 2048]));
+  } finally {
+    input.dispose();
+  }
+
+  await slowRealtimeAAC(page);
+  await tapPreviewSound(page);
+  await newProject(page);
+  await importFiles(page, 'Audio', [file]);
+  await expect(page.locator('.tl-row.audio .clip')).toHaveCount(1);
+  const close = page.getByRole('button', { name: 'Close tools' });
+  if (await close.isVisible()) await close.click();
+  const { played, rate } = await playPreviewSound(page, info, () => page.evaluate(() => { window.previewWindows = []; }));
+  const batches = await page.evaluate(() => {
+    const measured = window.previewWindows;
+    delete window.previewWindows;
+    return measured;
+  });
+  expect(batches, 'irregular AAC was kept out of the native remuxer').toEqual([]);
+  const reference = await exportedSound(await exportAs(page, info, 'Audio', { loudness: false }), rate);
+  const mix = compareSound(played, reference, rate, [['before stretch', 2, 4], ['across stretch', 5.5, 6.5], ['tail', 6.8, 7.8]]);
+  expect(played.length - mix.best).toBeGreaterThan(reference.length - rate / 2);
+  expect(mix.drops.length).toBe(0);
+  for (const { name, gain, rest } of mix.stats) {
     expect.soft(Math.abs(gain - 1), `level, ${name}`).toBeLessThan(0.03);
     expect.soft(rest, `left over, ${name}`).toBeLessThan(0.06);
   }
