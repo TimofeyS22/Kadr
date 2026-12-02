@@ -23,7 +23,7 @@ export function compareSound(played: Float32Array, exported: Float32Array, rate:
     for (let k = 0; k + 10 <= pe.length; k += 10) d += Math.abs(rp[k + l] - re[k]);
     if (d < bestMisfit) { bestMisfit = d; lagMs = l; }
   }
-  const lag = lagMs * ms;
+  const lag = Math.round(lagMs * ms);
   const span = Math.min(5 * rate, exported.length);
   // How alike the preview `o` samples on is to the export over these stretches of the export: their sum of products
   // over the preview's own energy there (the export's is the same for every `o`). The bare sum also grows where the
@@ -35,9 +35,9 @@ export function compareSound(played: Float32Array, exported: Float32Array, rate:
     for (const [a, b2] of spans) for (let i = a; i < b2; i++) { const p = played[i + o]; xy += p * exported[i]; xx += p * p; }
     return xx > 0 ? xy / Math.sqrt(xx) : -Infinity;
   };
-  const mix = [[Math.min(rate, span / 5), span]] as const;
+  const mix = [[Math.ceil(Math.min(rate, span / 5)), span]] as const;
   let best = lag, bestFit = fit(lag, mix);
-  for (let o = lag - 2 * ms; o <= lag + 2 * ms; o++) { if (o < 0) continue; const v = fit(o, mix); if (v > bestFit) { bestFit = v; best = o; } }
+  for (let o = Math.max(0, Math.ceil(lag - 2 * ms)); o <= Math.floor(lag + 2 * ms); o++) { const v = fit(o, mix); if (v > bestFit) { bestFit = v; best = o; } }
 
   const w = 20 * ms;
   const win = (i: number) => {
@@ -68,7 +68,7 @@ export function compareSound(played: Float32Array, exported: Float32Array, rate:
     const heard: [number, number][] = [];
     for (let i = i0; i < i1; i += w) if (!dropped(i - w) && !dropped(i) && !dropped(i + w)) heard.push([i, Math.min(i + w, i1)]);
     let own = 0, ownFit = -Infinity;
-    for (let o = -5 * ms; o <= 5 * ms; o++) { if (i0 + best + o < 0) continue; const v = fit(best + o, heard); if (v > ownFit) { ownFit = v; own = o; } }
+    for (let o = Math.ceil(-5 * ms); o <= Math.floor(5 * ms); o++) { if (i0 + best + o < 0) continue; const v = fit(best + o, heard); if (v > ownFit) { ownFit = v; own = o; } }
     let oxy = 0, oyy = 0, orr = 0;
     for (const [s, e] of heard) for (let j = s; j < e; j++) { oxy += played[j + best + own] * exported[j]; oyy += exported[j] ** 2; }
     for (const [s, e] of heard) for (let j = s; j < e; j++) orr += (played[j + best + own] - (oxy / oyy) * exported[j]) ** 2;

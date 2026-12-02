@@ -87,3 +87,43 @@ describe('compareSound: the timing of each sound', () => {
     expect(voice.shiftMs).toBe(0);
   }, 120_000);
 });
+
+describe('compareSound: sample alignment on short exports', () => {
+  const shortWindows = [['whoosh', 0.57, 1.14], ['voice-over', 2.62, 3.90]] as const;
+
+  it.each([192445, 192448])('recovers the exact lag with %i export samples', (length) => {
+    const exported = scene(Math.PI / 2).subarray(0, length);
+    const { best, drops, stats } = compareSound(preview(exported), exported, rate, shortWindows);
+    expect(best).toBe(9637);
+    expect(drops).toEqual([]);
+    expect(stats.map((stat) => stat.shiftMs)).toEqual([0, 0]);
+  }, 120_000);
+
+  it('still finds a relative shift when the export length is not divisible by five', () => {
+    const exported = scene(Math.PI / 2).subarray(0, 192448);
+    const { stats: [whoosh, voice] } = compareSound(preview(exported, 48), exported, rate, shortWindows);
+    expect(voice.shiftMs - whoosh.shiftMs).toBe(1);
+    expect(fails(whoosh) || fails(voice)).toBe(true);
+  }, 120_000);
+
+  it('refines both mix and individual alignment to whole samples at 44.1 kHz', () => {
+    const sourceRate = 44100;
+    const exported = scene(Math.PI / 2).subarray(0, 64000);
+    const wait = 4427;
+    const played = new Float32Array(wait + exported.length + sourceRate);
+    played.set(exported, wait);
+    const { best, stats: [whoosh] } = compareSound(played, exported, sourceRate, [['whoosh', 0.62, 1.2]]);
+    expect(best).toBe(wait);
+    expect(whoosh.shiftMs).toBe(0);
+    expect(whoosh.rest).toBe(0);
+
+    const boundary = Math.round(0.9 * sourceRate);
+    const late = 44;
+    played.fill(0, wait + boundary);
+    played.set(exported.subarray(boundary), wait + boundary + late);
+    const { stats: [early, shifted] } = compareSound(played, exported, sourceRate, [
+      ['early', 0.62, 0.83], ['shifted', 0.97, 1.2],
+    ]);
+    expect(shifted.shiftMs - early.shiftMs).toBeCloseTo(late * 1000 / sourceRate, 9);
+  }, 120_000);
+});
