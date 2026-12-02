@@ -5,9 +5,8 @@ import { withoutGuides } from '../core/music';
 import { speechRanges } from '../core/silence';
 import { clipEnd, fitFades, soundAssetId, sourceSpan, sourceTime, timelineTimeOf } from '../core/timeline';
 import type { Project, SoundClip } from '../core/types';
-import type { WrappedAudioBuffer } from 'mediabunny';
 import { MediaError, PEAKS_PER_SEC, waveform, type MediaPool } from './media';
-import { ContinuousSoundSink, NATIVE_AUDIO_WINDOW_S, type SoundSink } from './sound';
+import { ContinuousSoundSink, type SoundBuffer, type SoundSink } from './sound';
 import { isStorageError } from '../storage/reader';
 
 export interface SoundEntry { clip: SoundClip; fadeIn: number; fadeOut: number; duck: number }
@@ -84,7 +83,7 @@ interface ScheduleOpts {
   signal?: AbortSignal;
   ducks?: [number, number][];
   /** The clip's buffers from the window start, when they were opened ahead (see `primed`). */
-  stream?: AsyncIterable<WrappedAudioBuffer>;
+  stream?: AsyncIterable<SoundBuffer>;
 }
 
 /** Schedules the part of a clip inside timeline window [from, to). */
@@ -111,7 +110,7 @@ async function scheduleClip(o: ScheduleOpts): Promise<void> {
   for (const x of points.slice(1)) gain.gain.linearRampToValueAtTime(envelope(e, x, ducks), Math.max(floor, at(x)));
 
   const s0 = sourceTime(c, t0), s1 = sourceTime(c, t1);
-  for await (const { buffer, timestamp } of o.stream ?? o.sink.buffers(Math.max(0, s0 - PREROLL_S), s1)) {
+  for await (const { buffer, timestamp, previewWindow } of o.stream ?? o.sink.buffers(Math.max(0, s0 - PREROLL_S), s1)) {
     if (o.signal?.aborted) return;
     const b0 = Math.max(timestamp, s0), b1 = Math.min(timestamp + buffer.duration, s1);
     if (b1 <= b0) continue;
@@ -119,7 +118,7 @@ async function scheduleClip(o: ScheduleOpts): Promise<void> {
     const tl1 = timelineTimeOf(c, b1);
     if (tl1 <= tl0) continue;
     const rate = (b1 - b0) / (tl1 - tl0); // follows speed curves buffer by buffer
-    if (o.pace) await o.pace(tl0);
+    if (!previewWindow && o.pace) await o.pace(tl0);
     if (o.signal?.aborted) return;
     let when = at(tl0);
     let offset = b0 - timestamp;
@@ -146,8 +145,8 @@ const PRIME_S = 0.5;
 const PRIME_MAX_MS = 2000;
 
 /** A buffer stream with its first `seconds` already decoded; `close` releases the decoder if it is never played. */
-async function primed(it: AsyncGenerator<WrappedAudioBuffer, void, unknown>, seconds: number) {
-  const head: WrappedAudioBuffer[] = [];
+async function primed(it: AsyncGenerator<SoundBuffer, void, unknown>, seconds: number) {
+  const head: SoundBuffer[] = [];
   let got = 0, done = false;
   while (got < seconds) {
     const r = await it.next();
@@ -238,8 +237,8 @@ export class AudioEngine {
     this.abort = ac;
     this.startCtx = Infinity; // holds now() at t
     const at = (tl: number) => this.startCtx + (tl - t);
-    const pace = async (tl: number) => {
-      while (!ac.signal.aborted && tl - this.now() > LOOKAHEAD) await sleep(100);
+    const pace = async (tl: number, ahead = LOOKAHEAD) => {
+      while (!ac.signal.aborted && tl - this.now() > ahead) await sleep(100);
     };
     const ready: Promise<unknown>[] = [];
     let go!: () => void;
@@ -254,10 +253,11 @@ export class AudioEngine {
         if (ac.signal.aborted) return null;
         const id = soundAssetId(c);
         const asset = p.assets[id];
-        // These short processed AAC assets can be decoded in one native window while Play already waits for sound.
-        // On Chromium their simultaneous WebCodecs streams fell behind even with packets queued (Q-22, Q-23).
-        const batch = soon && id !== c.assetId && asset.mime === 'audio/mp4' && asset.duration <= NATIVE_AUDIO_WINDOW_S;
-        const sink = await pool.audioSink(id, batch ? ac.signal : undefined);
+        // Native preview windows keep processed AAC ahead of the clock. Curves need WebCodecs' shorter buffers:
+        // the playback rate is constant inside a source node (Q-22, Q-23).
+        const batch = wait && !c.curve && id !== c.assetId && asset.mime === 'audio/mp4';
+        const preview = batch ? { signal: ac.signal, waitForSource: (time: number) => pace(timelineTimeOf(c, time), 0) } : undefined;
+        const sink = await pool.audioSink(id, preview);
         const ducks = entry.duck > 0 ? await duckRanges(p) : undefined;
         if (!sink || ac.signal.aborted) return null;
         const head = soon ? await primed(sink.buffers(Math.max(0, sourceTime(c, Math.max(t, c.start)) - PREROLL_S), sourceTime(c, clipEnd(c))), PRIME_S + PREROLL_S) : null;

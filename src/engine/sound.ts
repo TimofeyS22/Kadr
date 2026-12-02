@@ -6,8 +6,18 @@
 import type { EncodedPacket, EncodedPacketSink, InputAudioTrack, Input, WrappedAudioBuffer } from 'mediabunny';
 import { loadMediabunny } from './mediabunny';
 
+export interface SoundBuffer extends WrappedAudioBuffer {
+  /** Part of a native preview window with its own admission limit; schedule it without per-buffer pacing. */
+  previewWindow?: true;
+}
+
+export interface PreviewAudio {
+  signal: AbortSignal;
+  waitForSource(time: number): Promise<void>;
+}
+
 export interface SoundSink {
-  buffers(start?: number, end?: number, nativeWindowSeconds?: number): AsyncGenerator<WrappedAudioBuffer, void, unknown>;
+  buffers(start?: number, end?: number, nativeWindowSeconds?: number): AsyncGenerator<SoundBuffer, void, unknown>;
 }
 
 /** One forward decoder for a clip's adjacent mix windows. A fresh AAC seek can re-anchor PCM to jittered PTS (V-153). */
@@ -57,13 +67,19 @@ const isAbort = (e: unknown) => ['AbortError', 'InputDisposedError'].includes((e
 const refused = new WeakSet<InputAudioTrack>();
 
 /** Encoded window decoded at once: long enough to keep remuxing cheap, short enough for a phone's memory. */
-export const NATIVE_AUDIO_WINDOW_S = 10;
+const NATIVE_AUDIO_WINDOW_S = 10;
 /** Packets before the window, so the decoder's overlap is warm at the window start. */
 const PREROLL_S = 0.1;
 /** Size of the buffers handed out (one AudioBufferSourceNode each in the preview). */
 const SLICE_S = 2;
 /** Pause before a sound that decoded with neither decoder is tried again. */
 const RETRY_MS = 1000;
+
+function sliceBuffer(source: AudioBuffer, from: number, to: number): AudioBuffer {
+  const part = new AudioBuffer({ length: to - from, numberOfChannels: source.numberOfChannels, sampleRate: source.sampleRate });
+  for (let c = 0; c < source.numberOfChannels; c++) part.copyToChannel(source.getChannelData(c).subarray(from, to), c);
+  return part;
+}
 
 /** Decodes a track through decodeAudioData: its packets, window by window, are copied (not re-encoded) into a small file. */
 export class NativeSink implements SoundSink {
@@ -73,10 +89,14 @@ export class NativeSink implements SoundSink {
 
   constructor(private track: InputAudioTrack) {}
 
-  async *buffers(start = 0, end = Infinity, windowSeconds = NATIVE_AUDIO_WINDOW_S, signal?: AbortSignal): AsyncGenerator<WrappedAudioBuffer, void, unknown> {
+  async *buffers(start = 0, end = Infinity, windowSeconds = NATIVE_AUDIO_WINDOW_S, preview?: PreviewAudio): AsyncGenerator<SoundBuffer, void, unknown> {
+    const signal = preview?.signal;
     signal?.throwIfAborted();
     end = Math.min(end, await this.track.computeDuration());
-    for (let w0 = start; w0 < end; w0 += windowSeconds) {
+    for (let w0 = start, n = 0; w0 < end; w0 += windowSeconds, n++) {
+      // The current and next windows are scheduled whole. Before opening a third, let the oldest finish.
+      if (preview && n >= 2) await preview.waitForSource(w0 - windowSeconds);
+      signal?.throwIfAborted();
       const w1 = Math.min(end, w0 + windowSeconds);
       const got = await this.decode(w0 - PREROLL_S, w1, signal);
       signal?.throwIfAborted();
@@ -88,16 +108,14 @@ export class NativeSink implements SoundSink {
         const i0 = Math.round((t - timestamp) * sr);
         const i1 = Math.min(whole.length, Math.round((Math.min(w1, t + SLICE_S) - timestamp) * sr));
         if (i1 <= i0) break;
-        const buffer = new AudioBuffer({ length: i1 - i0, numberOfChannels: whole.numberOfChannels, sampleRate: sr });
-        for (let c = 0; c < whole.numberOfChannels; c++) buffer.copyToChannel(whole.getChannelData(c).subarray(i0, i1), c);
-        yield { buffer, timestamp: timestamp + i0 / sr, duration: (i1 - i0) / sr };
+        const buffer = sliceBuffer(whole, i0, i1);
+        yield { buffer, timestamp: timestamp + i0 / sr, duration: (i1 - i0) / sr, previewWindow: preview ? true : undefined };
       }
     }
   }
 
   /** The sound from t0 to t1 and the source time of its first sample, or null when nothing decodes. */
   private async decode(t0: number, t1: number, signal?: AbortSignal): Promise<{ buffer: AudioBuffer; timestamp: number } | null> {
-    signal?.throwIfAborted();
     const list: EncodedPacket[] = [];
     const packets = (this.packets ??= new (await loadMediabunny()).EncodedPacketSink(this.track));
     let p = (await packets.getPacket(t0)) ?? (await packets.getFirstPacket());
@@ -137,38 +155,46 @@ export class NativeSink implements SoundSink {
   }
 }
 
-/** WebCodecs first by default, with a native fallback. Primed preview can prefer a single native window. */
+/** WebCodecs first by default, with a native fallback. Preview can prefer bounded native windows. */
 export class ResilientSink implements SoundSink {
-  constructor(private track: InputAudioTrack, private previewBatch?: AbortSignal) {}
+  constructor(private track: InputAudioTrack, private preview?: PreviewAudio) {}
 
-  async *buffers(start = 0, end = Infinity, nativeWindowSeconds?: number): AsyncGenerator<WrappedAudioBuffer, void, unknown> {
-    if (this.previewBatch) {
-      let played = false;
-      try {
-        for await (const buffer of new NativeSink(this.track).buffers(start, end, nativeWindowSeconds, this.previewBatch)) {
-          played = true;
-          yield buffer;
-        }
-        if (played || refused.has(this.track)) return;
-      } catch (e) {
-        this.previewBatch.throwIfAborted();
-        if (played || isAbort(e) || refused.has(this.track)) throw e;
-      }
-      this.previewBatch.throwIfAborted();
-    }
+  async *buffers(start = 0, end = Infinity, nativeWindowSeconds?: number): AsyncGenerator<SoundBuffer, void, unknown> {
     let from = start;
+    if (this.preview) {
+      try {
+        for await (const part of new NativeSink(this.track).buffers(start, end, nativeWindowSeconds, this.preview)) {
+          from = part.timestamp + part.duration;
+          yield part;
+        }
+        if (from > start || refused.has(this.track)) return;
+      } catch (e) {
+        this.preview.signal.throwIfAborted();
+        if (isAbort(e) || refused.has(this.track)) throw e;
+      }
+      this.preview.signal.throwIfAborted();
+    }
+    const resume = from;
+    // A native window can fail after earlier windows were delivered. Warm WebCodecs at the seam and drop the overlap.
+    const seek = resume > start ? Math.max(0, resume - PREROLL_S) : resume;
     if (!refused.has(this.track)) {
       try {
         const { AudioBufferSink } = await loadMediabunny();
-        for await (const b of new AudioBufferSink(this.track).buffers(start, end)) {
-          yield b;
+        for await (const b of new AudioBufferSink(this.track).buffers(seek, end)) {
+          this.preview?.signal.throwIfAborted();
+          const skipped = resume > start ? Math.max(0, Math.round((resume - b.timestamp) * b.buffer.sampleRate)) : 0;
+          if (skipped >= b.buffer.length) continue;
+          if (skipped) {
+            const buffer = sliceBuffer(b.buffer, skipped, b.buffer.length);
+            yield { buffer, timestamp: b.timestamp + skipped / buffer.sampleRate, duration: buffer.duration };
+          } else yield b;
           from = b.timestamp + b.duration;
         }
         return;
       } catch (e) {
         if (isAbort(e)) throw e;
         refused.add(this.track);
-        if (this.previewBatch) throw e; // Native decoding was already tried.
+        if (this.preview) throw e; // Native decoding was already tried.
         console.warn('The browser refused to decode this sound with WebCodecs; decoding it natively', e);
       }
     }

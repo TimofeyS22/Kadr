@@ -13,7 +13,7 @@ import type { ThumbIn, ThumbJob, ThumbPost, ThumbReply } from './thumbs.worker';
 import { getBlob, getPeaks, openReader, putPeaks } from '../storage/db';
 import type { ChunkedMedia, StoredMedia } from '../storage/chunks';
 import { MediaMissing, isStorageError } from '../storage/reader';
-import { ResilientSink, playableAudioTrack, type SoundSink } from './sound';
+import { ResilientSink, playableAudioTrack, type PreviewAudio, type SoundSink } from './sound';
 import { within } from '../lib/limits';
 import { IOS } from '../lib/device';
 import { PLAIN_CONFIG, cannotDecode, tooSmall } from '../core/decodeRefusal';
@@ -645,9 +645,9 @@ export class MediaPool {
     return o;
   }
 
-  async audioSink(assetId: string, previewBatch?: AbortSignal): Promise<SoundSink | null> {
+  async audioSink(assetId: string, preview?: PreviewAudio): Promise<SoundSink | null> {
     const track = await (await this.handle(assetId)).audio();
-    return track ? new ResilientSink(track, previewBatch) : null;
+    return track ? new ResilientSink(track, preview) : null;
   }
 
   /** Closes decoders of clips that were not used recently (hardware decoders are scarce on phones). */

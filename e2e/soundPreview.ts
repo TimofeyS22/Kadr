@@ -105,26 +105,30 @@ export async function tapPreviewSound(page: Page) {
  * most are. Right after its tap the page is kept busy for 0.8 s, as a phone is while it opens files and renders: the
  * sound must still start with the picture, not after.
  */
-export async function playPreviewSound(page: Page, info: TestInfo, beforeMeasuredPlay?: () => Promise<void>): Promise<{ played: Float32Array; rate: number }> {
+export async function playPreviewSound(page: Page, info: TestInfo, beforeMeasuredPlay?: () => Promise<void>, from = 0): Promise<{ played: Float32Array; rate: number }> {
   // From the start: near the end the waking play would end before its Pause (a voice-over leaves the playhead there).
-  await page.locator('.tl-scroll').evaluate((el) => { el.scrollLeft = 0; });
+  await page.locator('.tl-scroll').evaluate((el, seconds) => { el.scrollLeft = seconds * 60; }, from);
   await page.waitForTimeout(300);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.waitForTimeout(700);
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
-  await page.locator('.tl-scroll').evaluate((el) => { el.scrollLeft = 0; });
+  await page.locator('.tl-scroll').evaluate((el, seconds) => { el.scrollLeft = seconds * 60; }, from);
   await page.waitForTimeout(300);
   await page.evaluate(() => {
     const tap = (window as unknown as { __tap: Tap }).__tap;
     tap.chunks.length = 0;
     tap.schedule.length = 0;
-    window.addEventListener('click', (e) => { // after the app's own handler (React listens on its root)
-      // The path, not the target: React has already swapped the Play icon the tap landed on for Pause.
+    const state = window as Window & { __busy: number };
+    state.__busy = 0;
+    const blockPlay = (e: MouseEvent) => { // after the app's own handler (React listens on its root)
+      // The path: React has already swapped the Play icon the tap landed on for Pause.
       if (!e.composedPath().some((n) => n instanceof Element && n.classList.contains('play-btn'))) return;
-      (window as unknown as { __busy: number }).__busy = ((window as unknown as { __busy?: number }).__busy ?? 0) + 1;
+      window.removeEventListener('click', blockPlay);
+      state.__busy++;
       const until = performance.now() + 800;
       while (performance.now() < until) { /* busy */ }
-    });
+    };
+    window.addEventListener('click', blockPlay);
   });
   await beforeMeasuredPlay?.();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
@@ -159,8 +163,9 @@ export async function playPreviewSound(page: Page, info: TestInfo, beforeMeasure
     return { b64: btoa(s), rate, gaps, clock, error, count: chunks.length };
   });
   const report = JSON.stringify({ rate, chunks: count, gaps, error, ...clock });
-  if (captureSchedule) writeFileSync(info.outputPath('preview-audio-clock.json'), report);
-  await info.attach('preview-audio-clock.json', { body: report, contentType: 'application/json' });
+  const name = from === 0 ? 'preview-audio-clock.json' : `preview-audio-clock-${from}s.json`;
+  if (captureSchedule) writeFileSync(info.outputPath(name), report);
+  await info.attach(name, { body: report, contentType: 'application/json' });
   expect(error, 'the tap worklet loads').toBe('');
   expect(await page.evaluate(() => (window as unknown as { __busy?: number }).__busy), 'the page was kept busy after the tap').toBe(1);
   expect(count, 'the tap heard the preview').toBeGreaterThan(0);

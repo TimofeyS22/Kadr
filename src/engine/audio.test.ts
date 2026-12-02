@@ -2,6 +2,10 @@
 // two are 150–300 ms apart, and the picture ran ahead of its sound.
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AudioEngine as Engine } from './audio';
+import { expectedAudioKey, timelineTimeOf } from '../core/timeline';
+import type { Project, SoundClip } from '../core/types';
+import type { MediaPool } from './media';
+import type { PreviewAudio } from './sound';
 
 // The engine's imports reach code that makes canvases at load; Node has none.
 let AudioEngine: typeof Engine;
@@ -50,4 +54,48 @@ describe('the audible clock', () => {
   it('a wired speaker barely moves: 20 ms', () => {
     expect(playing({ currentTime: 10, outputLatency: 0.02 }).heard()).toBeCloseTo(6.98, 3);
   });
+});
+
+it.each([{ curve: undefined }, { curve: [0.5, 1, 2] }])('limits native window admission to constant speed (0.25× with curve $curve)', async ({ curve }) => {
+  vi.useFakeTimers();
+  try {
+    const ctx = { currentTime: 0 };
+    const engine = new AudioEngine();
+    Object.assign(engine, { ctx, master: {} });
+    const clip = {
+      kind: 'audio', id: 'clip', assetId: 'original', audioAssetId: 'processed',
+      start: 3, in: 0, speed: 0.25, duration: 104, curve, keepPitch: false, enhance: true,
+      volume: 1, muted: false, fadeIn: 0, fadeOut: 0,
+    } as SoundClip;
+    const c = { ...clip, audioKey: expectedAudioKey(clip) };
+    const p = {
+      tracks: [{ kind: 'audio', clips: [c] }],
+      assets: { processed: { hasAudio: true, mime: 'audio/mp4', duration: 26 } },
+    } as unknown as Project;
+    const audioSink = vi.fn(async (_id: string, _preview?: PreviewAudio) => null);
+    engine.start(p, clip.start, { audioSink } as unknown as MediaPool, true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const preview = audioSink.mock.calls[0][1];
+    if (curve) {
+      expect(preview).toBeUndefined();
+      return;
+    }
+    expect(preview).toBeDefined();
+    const opens = vi.fn();
+    const waiting = preview!.waitForSource(10).then(opens);
+    const boundary = 0.05 + timelineTimeOf(clip, 10) - clip.start;
+    expect(boundary).toBeCloseTo(40.05);
+    ctx.currentTime = boundary - 0.01;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(opens).not.toHaveBeenCalled();
+    ctx.currentTime = boundary + 0.01;
+    await vi.advanceTimersByTimeAsync(100);
+    await waiting;
+    expect(opens).toHaveBeenCalledTimes(1);
+    engine.stop();
+    expect(preview!.signal.aborted).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });
