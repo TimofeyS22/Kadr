@@ -31,12 +31,12 @@ try {
   replace(join(temp, 'src/core/timeline.ts'), /const SOUND_FIELDS: Record<keyof Sound, 1> = \{/, '$& auditSoundFlag: 1,');
   replace(join(temp, 'src/core/types.ts'), /export interface TextStyle \{/, '$&\n  auditTextStyleLimit?: number;');
   replace(join(temp, 'src/core/types.ts'), /export interface ProjectSettings \{/, '$&\n  auditSettingsFlag?: boolean;');
-  replace(join(temp, 'src/core/types.ts'), /export interface LineLook \{/, '$&\n  auditLineFlag?: boolean;');
-  replace(join(temp, 'src/core/types.ts'), /background: \{ color: string; opacity: number;/, '$& auditTextBoxFlag?: boolean;');
+  replace(join(temp, 'src/core/types.ts'), /export interface LineLook \{/, '$&\n  auditLineLimit?: number;');
+  replace(join(temp, 'src/core/types.ts'), /background: \{ color: string; opacity: number;/, '$& auditTextBoxLimit?: number;');
   replace(join(temp, 'src/core/types.ts'), /background: \{ mode: 'color' \| 'blur'; color: string/, '$&; auditCanvasBackgroundFlag?: boolean;');
-  replace(join(temp, 'src/core/types.ts'), /stroke: \{ color: string; width: number/, '$&; auditStrokeFlag?: boolean');
-  replace(join(temp, 'src/core/types.ts'), /outline2\?: \{ color: string; width: number/, '$&; auditOutlineFlag?: boolean');
-  replace(join(temp, 'src/core/types.ts'), /copies\?: \{ color: string; x: number; y: number; depth\?: boolean/, '$&; auditCopyFlag?: boolean');
+  replace(join(temp, 'src/core/types.ts'), /stroke: \{ color: string; width: number/, '$&; auditStrokeLimit?: number');
+  replace(join(temp, 'src/core/types.ts'), /outline2\?: \{ color: string; width: number/, '$&; auditOutlineLimit?: number');
+  replace(join(temp, 'src/core/types.ts'), /copies\?: \{ color: string; x: number; y: number; depth\?: boolean/, '$&; auditCopyLimit?: number');
   const expected = [
     ['src/core/frame.ts', 'auditLookFlag'],
     ['src/core/restore.ts', 'auditLookFlag'],
@@ -45,31 +45,45 @@ try {
     ['src/core/restore.ts', 'auditTextStyleLimit'],
     ['src/core/style.ts', 'auditTextStyleLimit'],
     ['src/core/restore.ts', 'auditSettingsFlag'],
-    ['src/core/restore.ts', 'auditLineFlag'],
-    ['src/core/restore.ts', 'auditTextBoxFlag'],
+    ['src/core/restore.ts', 'auditLineLimit'],
+    ['src/core/style.ts', 'auditLineLimit'],
+    ['src/core/restore.ts', 'auditTextBoxLimit'],
+    ['src/core/style.ts', 'auditTextBoxLimit'],
     ['src/core/restore.ts', 'auditCanvasBackgroundFlag'],
-    ['src/core/restore.ts', 'auditStrokeFlag'],
-    ['src/core/restore.ts', 'auditOutlineFlag'],
-    ['src/core/restore.ts', 'auditCopyFlag'],
+    ['src/core/restore.ts', 'auditStrokeLimit'],
+    ['src/core/style.ts', 'auditStrokeLimit'],
+    ['src/core/restore.ts', 'auditOutlineLimit'],
+    ['src/core/style.ts', 'auditOutlineLimit'],
+    ['src/core/restore.ts', 'auditCopyLimit'],
+    ['src/core/style.ts', 'auditCopyLimit'],
   ];
   const result = spawnSync(process.execPath, args, run);
   if (result.error) throw result.error;
   const diagnostics = (result.stdout + result.stderr).split('\n').filter((line) => line.includes('error TS'));
-  assert.notEqual(result.status, 0, 'the new fields must require restore and frame rules');
+  // Teach restore about each new style field to isolate the drawing limits.
+  const restore = join(temp, 'src/core/restore.ts');
+  replace(restore, /const REPAIR_TEXT_STYLE: [^\n]+ = \{/, '$&\n  auditTextStyleLimit: (st) => optional(st, "auditTextStyleLimit", isNum),');
+  replace(restore, /const REPAIR_LINE_LOOK: [^\n]+ = \{/, '$& auditLineLimit: isNum,');
+  replace(restore, /const REPAIR_TEXT_BACKGROUND: [^\n]+ = \{/, '$& auditTextBoxLimit: isNum,');
+  replace(restore, /const REPAIR_TEXT_COPY: [^\n]+ = \{/, '$& auditCopyLimit: isNum,');
+  replace(restore, /const STROKE_RULES: ([^\n]+) = COLOR_WIDTH_REQUIRED;/, 'const STROKE_RULES: $1 = { ...COLOR_WIDTH_REQUIRED, auditStrokeLimit: (st) => st.auditStrokeLimit === undefined || isNum(st.auditStrokeLimit) };');
+  replace(restore, /const OUTLINE2_RULES: ([^\n]+) = COLOR_WIDTH_REQUIRED;/, 'const OUTLINE2_RULES: $1 = { ...COLOR_WIDTH_REQUIRED, auditOutlineLimit: (st) => st.auditOutlineLimit === undefined || isNum(st.auditOutlineLimit) };');
+  const limits = spawnSync(process.execPath, args, run);
+  if (limits.error) throw limits.error;
+  const limitErrors = (limits.stdout + limits.stderr).split('\n').filter((line) => line.includes('error TS'));
+  const styleFields = expected.filter(([file]) => file === 'src/core/style.ts').map(([, field]) => field);
+  assert.equal(limitErrors.length, expected.length - styleFields.length, limitErrors.join('\n'));
+  for (const field of styleFields) {
+    const fieldErrors = limitErrors.filter((line) => line.includes(field));
+    assert.equal(fieldErrors.length, 1, limitErrors.join('\n'));
+    assert.match(fieldErrors[0], /^src\/core\/style\.ts.*TS2741/);
+  }
+  assert.notEqual(result.status, 0, 'the new fields must require model rules');
   assert.equal(diagnostics.length, expected.length, diagnostics.join('\n'));
   for (const [file, field] of expected) {
     assert.ok(diagnostics.some((line) => line.startsWith(file) && line.includes('TS2741') && line.includes(field)), diagnostics.join('\n'));
   }
-  // Teaching restore about the new style field must leave a separate error at the drawing boundary.
-  replace(join(temp, 'src/core/restore.ts'), /const REPAIR_TEXT_STYLE: [^\n]+ = \{/, '$&\n  auditTextStyleLimit: (st) => optional(st, "auditTextStyleLimit", isNum),');
-  const limits = spawnSync(process.execPath, args, run);
-  if (limits.error) throw limits.error;
-  const limitErrors = (limits.stdout + limits.stderr).split('\n').filter((line) => line.includes('error TS'));
-  assert.equal(limitErrors.length, expected.length - 1, limitErrors.join('\n'));
-  const styleErrors = limitErrors.filter((line) => line.includes('auditTextStyleLimit'));
-  assert.equal(styleErrors.length, 1, limitErrors.join('\n'));
-  assert.match(styleErrors[0], /^src\/core\/style\.ts.*TS2741/);
-  console.log('Compilation rejects missing model rules, including text drawing limits after teaching restore.');
+  console.log(`Compilation rejects ${expected.length} missing model rules, including ${styleFields.length} drawing limits after teaching restore.`);
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
