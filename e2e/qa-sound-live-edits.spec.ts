@@ -170,7 +170,8 @@ for (const edit of ['mute', 'zero volume'] as const) test(`an AAC ${edit} round 
   const solo = await exportedSound(await exportAs(page, info, 'Audio', { loudness: false }), rate);
   const pre = compareSound(played, mixed.subarray(0, 2 * rate), rate, [['both before', 0.25, 1.8]]);
   const mid = compareSound(played.subarray(4 * rate), solo.subarray(4 * rate, 6 * rate), rate, [['backing alone', 0.1, 1.6]]);
-  const post = compareSound(played.subarray(8 * rate), mixed.subarray(8 * rate), rate, [['both restored', 0.1, 3.5]]);
+  // The matcher indexes from one fifth of the reference length. Use the fixed window instead of the AAC-padded tail.
+  const post = compareSound(played.subarray(8 * rate), mixed.subarray(8 * rate, 11.5 * rate), rate, [['both restored', 0.1, 3.5]]);
   const delta = [mid.best - pre.best, post.best - pre.best];
 
   // Infer the two changes from the PCM, evaluating every sample and leaving the backing at its original phase.
