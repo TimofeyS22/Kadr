@@ -2,7 +2,7 @@
 // voice» or «Reduce background noise» on one clip and the «Deep» voice effect on another, together.
 // The preview is tapped on the audio thread, as in «WYSIWYG for sound» (e2e/editor.spec.ts). The check proves it can
 // fail: the same preview against a file without the processing is far off.
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { tapPreviewSound, playPreviewSound, exportedSound } from './soundPreview';
 import type { Project } from '../src/core/types';
 import { switchableNetwork } from './network';
