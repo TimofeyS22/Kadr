@@ -345,3 +345,67 @@ it('starts late audio at the interpolated gain and skips automation if the clip 
     vi.unstubAllGlobals();
   }
 });
+
+it('keeps the original source through successive split mappings and releases it on mute', async () => {
+  vi.useFakeTimers();
+  class Source {
+    buffer?: AudioBuffer;
+    playbackRate = { value: 1 };
+    connect = vi.fn();
+    disconnect = vi.fn();
+    start = vi.fn();
+    stop = vi.fn();
+  }
+  vi.stubGlobal('AudioScheduledSourceNode', Source);
+  const makeGain = () => ({
+    gain: { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+    connect: vi.fn(), disconnect: vi.fn(),
+  });
+  const ctx = { currentTime: 0, createGain: vi.fn(makeGain), createBufferSource: vi.fn(() => new Source()) };
+  const makeClip = (start: number, duration: number) => ({
+    id: 'clip', kind: 'audio', assetId: 'original', start, duration, in: start, speed: 1,
+    volume: 1, muted: false, fadeIn: 0, fadeOut: 0,
+  }) as SoundClip;
+  const p = {
+    tracks: [{ kind: 'audio', clips: [makeClip(0, 12)] }],
+    assets: { original: { hasAudio: true } },
+  } as unknown as Project;
+  const mix = (clips: SoundClip[]) => clips.map((clip) => ({ clip, fadeIn: 0, fadeOut: 0, duck: 0 }));
+  const audioSink = vi.fn(async () => ({
+    async *buffers() { yield { buffer: { duration: 12 } as AudioBuffer, timestamp: 0, duration: 12 }; },
+  }));
+  const engine = new AudioEngine();
+  Object.assign(engine, { ctx, master: makeGain() });
+  try {
+    engine.start(p, 0, { audioSink } as unknown as MediaPool, true);
+    await vi.advanceTimersByTimeAsync(0);
+    const source = ctx.createBufferSource.mock.results[0].value;
+    const gain = ctx.createGain.mock.results[1].value.gain;
+    const first = makeClip(0, 3), second = makeClip(3, 3), tail = makeClip(6, 6);
+    ctx.currentTime = 3.125;
+    engine.updateAudibility(p, mix([first, makeClip(3, 9)]), [undefined, 0]);
+    ctx.currentTime = 6.125;
+    engine.updateAudibility(p, mix([first, second, tail]), [0, undefined, 1]);
+    engine.updateVolumes(mix([first, second, { ...tail, volume: 0.6 }]));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audioSink).toHaveBeenCalledTimes(1);
+    expect(source.stop).toHaveBeenCalledExactlyOnceWith(12.05);
+    expect(gain.setValueAtTime).toHaveBeenCalledExactlyOnceWith(0.6, 6.125);
+
+    engine.updateAudibility(p, mix([first, second]), [0, 1]);
+    expect(source.stop).toHaveBeenLastCalledWith();
+    expect(source.disconnect).toHaveBeenCalledOnce();
+    engine.updateAudibility(p, mix([first, second, tail]), [0, 1, undefined]);
+    await vi.advanceTimersByTimeAsync(0);
+    const reopened = ctx.createBufferSource.mock.results[1].value;
+    expect(reopened.start).toHaveBeenCalledExactlyOnceWith(6.125, 6.075);
+    engine.stop();
+    expect(reopened.stop).toHaveBeenLastCalledWith();
+    expect(reopened.disconnect).toHaveBeenCalledOnce();
+    expect(source.disconnect).toHaveBeenCalledOnce();
+  } finally {
+    engine.stop();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});

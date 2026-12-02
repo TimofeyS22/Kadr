@@ -1,6 +1,6 @@
 // Preview playback: audio clock drives time; frames render asynchronously and drop when late.
 import { buildFrame, withoutLook } from '../core/frame';
-import { clamp, findClip, isMedia, projectDuration, soundAssetId } from '../core/timeline';
+import { clamp, clipEnd, findClip, isMedia, projectDuration, soundAssetId, sourceTime } from '../core/timeline';
 import type { Project, SoundClip } from '../core/types';
 import { AudioEngine, duckRanges, soundEntries, type SoundEntry } from './audio';
 import { Compositor, type LayerBounds } from './compositor';
@@ -146,6 +146,43 @@ function membershipMapping(before: Project, after: Project): SoundSlotMapping | 
   return { previous, remapDucks, changedEnvelopes };
 }
 
+/** Keeps the old source for the future half of a split that leaves its PCM unchanged. */
+function splitMapping(before: Project, after: Project, entries: SoundEntry[], now: number): SoundSlotMapping | null {
+  if (before.id !== after.id) return null;
+  const old = soundEntries(before);
+  if (entries.length !== old.length + 1 || [...old, ...entries].some((entry) => entry.duck > 0)) return null;
+  const split = old.findIndex((entry, i) => entry.clip !== entries[i].clip);
+  if (split < 0) return null;
+  const original = old[split], left = entries[split], right = entries[split + 1];
+  const whole = original.clip, first = left.clip, second = right.clip;
+  if (whole.kind !== 'audio' || whole.curve || !Number.isFinite(whole.speed) || whole.speed <= 0
+    || !Number.isFinite(whole.volume) || whole.volume <= 0 || original.fadeIn || original.fadeOut
+    || !sameEnvelope(original, left) || !sameEnvelope(original, right)) return null;
+
+  // Allow arithmetic roundoff, well below the precision of persisted edits or a sample.
+  const equalTime = (a: number, b: number) => Math.abs(a - b) <= 1e-9;
+  if (first.id !== whole.id || second.id === whole.id || first.start !== whole.start || first.in !== whole.in
+    || first.duration <= 0 || second.duration <= 0 || now < Math.max(clipEnd(first), second.start)
+    || now >= clipEnd(whole) || !equalTime(clipEnd(first), second.start)
+    || !equalTime(clipEnd(second), clipEnd(whole)) || !equalTime(second.in, sourceTime(whole, second.start))) return null;
+
+  const asset = soundAssetId(whole);
+  if (before.assets[asset] !== after.assets[asset]
+    || [first, second].some((part) => soundAssetId(part) !== asset
+      || !sameClipFields(whole, part, ['id', 'start', 'in', 'duration']))) return null;
+  for (const [i, entry] of old.entries()) {
+    if (i === split) continue;
+    const retained = entries[i > split ? i + 1 : i];
+    const id = soundAssetId(entry.clip);
+    if (entry.clip !== retained.clip || !sameEnvelope(entry, retained) || before.assets[id] !== after.assets[id]) return null;
+  }
+  return {
+    previous: entries.map((_entry, i) => i === split ? undefined : i > split ? i - 1 : i),
+    remapDucks: false,
+    changedEnvelopes: false,
+  };
+}
+
 export class Player {
   readonly pool = new MediaPool(PREVIEW_MAX_DIM);
   private rasterizer = new TextRasterizer();
@@ -242,7 +279,9 @@ export class Player {
         const recheckDucks = previous ? retainedEnvelopes(previous, p, entries) : null;
         if (recheckDucks !== null) this.audio.updateEnvelopes(p, entries, recheckDucks);
         else {
-          const previousSlots = previous ? audibilityMapping(previous, p) ?? membershipMapping(previous, p) : null;
+          const previousSlots = previous
+            ? audibilityMapping(previous, p) ?? membershipMapping(previous, p) ?? splitMapping(previous, p, entries, this.audio.now())
+            : null;
           if (previousSlots) {
             this.audio.updateAudibility(p, entries, previousSlots.previous);
             if (previousSlots.remapDucks || previousSlots.changedEnvelopes) {

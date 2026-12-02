@@ -2,6 +2,7 @@ import { produce } from 'immer';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createAudioClip, createCaptionClip, createProject, createTextClip, createVideoClip } from '../core/defaults';
 import { CAPTION_PRESETS } from '../core/presets';
+import { splitClip } from '../core/timeline';
 import type { Asset, Project } from '../core/types';
 import { Player } from './player';
 
@@ -175,6 +176,60 @@ it('updates the surviving crossfade when an added or removed neighbor affects it
   expect(envelopes).toHaveBeenLastCalledWith(project, expect.arrayContaining([
     expect.objectContaining({ clip: project.tracks[0].clips[0], fadeOut: 0.5 }),
   ]), false);
+});
+
+it('retains the future half across successive splits and applies later volume and mute to it', () => {
+  const project = produce(fixture(), (draft) => {
+    const clip = draft.tracks[1].clips[0];
+    if (clip.kind === 'audio') clip.duck = 0;
+  });
+  const { player, start, levels } = playing(project);
+  const clock = vi.spyOn(player.audio, 'now').mockReturnValue(3.125);
+  const mapping = vi.spyOn(player.audio, 'updateAudibility');
+  const stop = vi.spyOn(player.audio, 'stop');
+  const first = produce(project, (draft) => { splitClip(draft, project.tracks[1].clips[0].id, 3); });
+  player.setProject(first);
+  expect(start).not.toHaveBeenCalled();
+  expect(mapping).toHaveBeenLastCalledWith(first, expect.any(Array), [0, undefined, 1]);
+
+  clock.mockReturnValue(6.125);
+  const second = produce(first, (draft) => { splitClip(draft, first.tracks[1].clips[1].id, 6); });
+  player.setProject(second);
+  expect(start).not.toHaveBeenCalled();
+  expect(mapping).toHaveBeenLastCalledWith(second, expect.any(Array), [0, 1, undefined, 2]);
+  const quieter = produce(second, (draft) => {
+    const clip = draft.tracks[1].clips[2];
+    if (clip.kind === 'audio') clip.volume = 0.5;
+  });
+  player.setProject(quieter);
+  expect(levels).toHaveBeenLastCalledWith(expect.arrayContaining([
+    expect.objectContaining({ clip: quieter.tracks[1].clips[2] }),
+  ]));
+  const muted = produce(quieter, (draft) => {
+    const clip = draft.tracks[1].clips[2];
+    if (clip.kind === 'audio') clip.muted = true;
+  });
+  player.setProject(muted);
+  expect(start).not.toHaveBeenCalled();
+  expect(mapping).toHaveBeenLastCalledWith(muted, expect.any(Array), [0, 1, 2]);
+  player.pause();
+  expect(stop).toHaveBeenCalledOnce();
+});
+
+it.each(['future cut', 'active ducking', 'different source mapping'] as const)('restarts on a split with %s', (reason) => {
+  const project = produce(fixture(), (draft) => {
+    const clip = draft.tracks[1].clips[0];
+    if (clip.kind === 'audio' && reason !== 'active ducking') clip.duck = 0;
+  });
+  const { player, start } = playing(project);
+  vi.spyOn(player.audio, 'now').mockReturnValue(reason === 'future cut' ? 2 : 3.125);
+  const edited = produce(project, (draft) => {
+    splitClip(draft, project.tracks[1].clips[0].id, 3);
+    const right = draft.tracks[1].clips[1];
+    if (reason === 'different source mapping' && right.kind === 'audio') right.in += 0.001;
+  });
+  player.setProject(edited);
+  expect(start).toHaveBeenCalledExactlyOnceWith(edited, 3.125, player.pool);
 });
 
 const audioChanges: [string, (draft: Project) => void][] = [
