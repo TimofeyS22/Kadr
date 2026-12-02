@@ -273,7 +273,7 @@ export class AudioEngine {
     this.abort = ac;
     this.startCtx = Infinity; // holds now() at t
     const at = (tl: number) => this.startCtx + (tl - t);
-    const ready: Promise<unknown>[] = [];
+    const ready: Promise<void>[] = [];
     let go!: () => void;
     const clock = new Promise<void>((r) => { go = r; });
     ac.signal.addEventListener('abort', () => go()); // waiting tasks see the abort and release what they opened
@@ -295,7 +295,7 @@ export class AudioEngine {
         const head = soon ? await primed(sink.buffers(Math.max(0, sourceTime(c, Math.max(from, c.start)) - PREROLL_S), sourceTime(c, clipEnd(c))), PRIME_S + PREROLL_S) : null;
         return { sink, ducks, head };
       })();
-      if (soon) ready.push(opened.catch(() => undefined));
+      if (soon) ready.push(opened.then(() => undefined, () => undefined));
       void (async () => {
         const o = await opened;
         if (!o) return;
