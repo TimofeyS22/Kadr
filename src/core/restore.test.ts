@@ -84,6 +84,19 @@ describe('repairBackup (the rest of a backup is not trusted either)', () => {
     expect(malformed.settings).not.toHaveProperty('fpsSet');
   });
 
+  it('keeps a text background but discards a non-boolean per-line setting', () => {
+    const p = project();
+    const clip = createTextClip(0, 'First line\nSecond line');
+    Object.assign(clip.style, {
+      background: { color: '#222222', opacity: 0.8, padding: 0.2, radius: 0.3, lines: 'false' },
+    });
+    p.tracks[1].clips = [clip];
+
+    expect(repairBackup(p)).toBe(0);
+    expect(p.tracks[1].clips).toHaveLength(1);
+    expect(clip.style.background).toEqual({ color: '#222222', opacity: 0.8, padding: 0.2, radius: 0.3 });
+  });
+
   it('makes the canvas one the app can make', () => {
     const p = project();
     Object.assign(p.settings, { aspect: '7:3', width: 100_000, height: -1, fps: 0, background: { mode: 'disco', color: 'url(x)' } });
