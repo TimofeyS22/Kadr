@@ -44,6 +44,7 @@ function layout(o: {
   lang: Lang; title: string; description: string; url: string; alternates: Record<Lang, string>;
   ld: unknown; body: string; switchHref: string; root: string;
 }): string {
+  const brand = o.lang === 'ru' ? 'Чётко' : 'Chetko';
   const other = o.lang === 'ru' ? 'en' : 'ru';
   return `<!doctype html>
 <html lang="${o.lang}">
@@ -57,7 +58,7 @@ function layout(o: {
 ${LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${o.alternates[l]}">`).join('\n')}
 <link rel="alternate" hreflang="x-default" href="${o.alternates.en}">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Kadr">
+<meta property="og:site_name" content="${brand}">
 <meta property="og:title" content="${esc(o.title)}">
 <meta property="og:description" content="${esc(o.description)}">
 <meta property="og:url" content="${o.url}">
@@ -68,7 +69,7 @@ ${LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${o.alternates[l
 </head>
 <body>
 <main>
-<header><a class="brand" href="${o.root}">Kadr</a><a href="${o.switchHref}" hreflang="${other}" lang="${other}">${UI[o.lang].other}</a></header>
+<header><a class="brand" href="${o.root}">${brand}</a><a href="${o.switchHref}" hreflang="${other}" lang="${other}">${UI[o.lang].other}</a></header>
 ${o.body}
 <footer>${esc(UI[o.lang].footer)}</footer>
 </main>
@@ -77,8 +78,8 @@ ${o.body}
 `;
 }
 
-const app = (site: string) => ({
-  '@type': 'SoftwareApplication', name: 'Kadr', url: site, applicationCategory: 'MultimediaApplication',
+const app = (site: string, lang: Lang) => ({
+  '@type': 'SoftwareApplication', name: lang === 'ru' ? 'Чётко' : 'Chetko', url: site, applicationCategory: 'MultimediaApplication',
   operatingSystem: 'iOS, Android, Windows, macOS (web browser)', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
 });
 
@@ -103,7 +104,7 @@ ${p.faq[lang].map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join('\n')}
   const ld = {
     '@context': 'https://schema.org',
     '@graph': [
-      app(site),
+      app(site, lang),
       {
         '@type': 'HowTo', name: p.h1[lang], description: p.description[lang], inLanguage: lang,
         step: p.steps[lang].map((text, i) => ({ '@type': 'HowToStep', position: i + 1, text })),
@@ -135,7 +136,7 @@ export function renderHub(lang: Lang, site: string): string {
   const other = lang === 'ru' ? 'en' : 'ru';
   return layout({
     lang, title: ui.hubTitle, description: ui.hubDescription, url: site + hubPath(lang), alternates,
-    ld: { '@context': 'https://schema.org', ...app(site), description: ui.hubDescription, inLanguage: lang }, body, switchHref: `../${hubPath(other)}`, root: '../',
+    ld: { '@context': 'https://schema.org', ...app(site, lang), description: ui.hubDescription, inLanguage: lang }, body, switchHref: `../${hubPath(other)}`, root: '../',
   });
 }
 
@@ -176,7 +177,7 @@ ${urls.map((u) => `<url><loc>${u}</loc></url>`).join('\n')}
 }
 
 /** The app's own <title> (index.html), the same as its Open Graph title. */
-export const APP_TITLE = 'Chetko — free video editor in your phone’s browser';
+export const APP_TITLE = UI.en.hubTitle;
 
 /** Title, description and Open Graph for the app's own index.html. */
 export function appMeta(site: string): string {

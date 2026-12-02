@@ -57,7 +57,7 @@ test('a speech engine error: the toast has Details, they copy, name no file, and
   const details = toast.locator('.error-details');
   await expect(details).toBeVisible();
   const text = await copied(page, browserName, details);
-  expect(text).toMatch(/^Kadr \d+\.\d+\.\d+, \d{4}-\d\d-\d\dT/);
+  expect(text).toMatch(/^Chetko \d+\.\d+\.\d+, \d{4}-\d\d-\d\dT/);
   expect(text).toMatch(browserName === 'webkit' ? /iPhone, iOS [\d.]+/ : /Android [\d.]+, Chrome \d+/);
   expect(text).toMatch(/captions: MediaError: Not enough memory on this device for the speech model/);
   expect(text).not.toContain('speech_en');
@@ -65,7 +65,7 @@ test('a speech engine error: the toast has Details, they copy, name no file, and
   await expect(toast).toHaveCount(0);
 
   await page.goto('./?diag');
-  await expect(page.locator('.diag-report')).toContainText(/## Error log\n\S+: Kadr [\d.]+, captions: MediaError: Not enough memory/, { timeout: 60_000 });
+  await expect(page.locator('.diag-report')).toContainText(/## Error log\n\S+: Chetko [\d.]+, captions: MediaError: Not enough memory/, { timeout: 60_000 });
   await context.unrouteAll({ behavior: 'ignoreErrors' }); // ?diag starts the speech worker again: its route is not for the next test
 });
 

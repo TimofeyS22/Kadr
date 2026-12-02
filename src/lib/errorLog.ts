@@ -73,7 +73,7 @@ export async function errorLog(): Promise<ErrorEntry[]> {
 
 /** One entry as text to paste into a message to support. */
 export const reportText = (x: ErrorEntry): string =>
-  `Kadr ${x.version}, ${new Date(x.at).toISOString()}\n${x.device}\n${x.where}: ${x.kind}: ${x.message}`;
+  `Chetko ${x.version}, ${new Date(x.at).toISOString()}\n${x.device}\n${x.where}: ${x.kind}: ${x.message}`;
 
 /** Keeps an error that is shown outside a toast (the export sheet, a crash) and returns its entry. */
 export function keepError(e: unknown, where: string): ErrorEntry {

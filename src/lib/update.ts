@@ -87,9 +87,9 @@ export const setUpdateApplier = (f: () => Promise<boolean>): void => { applier =
 
 /** What the person reads instead of the browser's words: the page reloads, or (the reload already tried) what to do. */
 export function updatingMessage(): string {
-  if (!pending) return navigator.onLine ? t('Part of Kadr did not load. Reload the page.') : t('No internet. Part of Kadr did not load. Reload the page when you are online.');
-  if (updated) return holds > 0 ? t('Kadr has been updated. The page reloads when the current job ends.') : t('Kadr has been updated. Reloading the page…');
-  return holds > 0 ? t('Part of Kadr did not load. The page reloads when the current job ends.') : t('Part of Kadr did not load. Reloading the page…');
+  if (!pending) return navigator.onLine ? t('Part of Chetko did not load. Reload the page.') : t('No internet. Part of Chetko did not load. Reload the page when you are online.');
+  if (updated) return holds > 0 ? t('Chetko has been updated. The page reloads when the current job ends.') : t('Chetko has been updated. Reloading the page…');
+  return holds > 0 ? t('Part of Chetko did not load. The page reloads when the current job ends.') : t('Part of Chetko did not load. Reloading the page…');
 }
 
 function reloadWhenFree() {
@@ -132,7 +132,7 @@ export function takeUpdateNotice(): string | null {
     const why = sessionStorage.getItem(NOTICE);
     if (!why) return null;
     sessionStorage.removeItem(NOTICE);
-    return why === 'updated' ? t('Kadr was updated. Please do that again.') : t('The page was reloaded. Please do that again.');
+    return why === 'updated' ? t('Chetko was updated. Please do that again.') : t('The page was reloaded. Please do that again.');
   } catch {
     return null;
   }

@@ -14,7 +14,7 @@ export interface Refusal { message: string; vars?: Record<string, string | numbe
 /** A video too small to decode on a phone, or nothing to say. */
 export function tooSmall(width: number, height: number): Refusal | null {
   if (width >= MIN_VIDEO_SIDE && height >= MIN_VIDEO_SIDE) return null;
-  return { message: 'This video is too small to play: {width}×{height} pixels. Kadr plays videos from {min}×{min} pixels.', vars: { width, height, min: MIN_VIDEO_SIDE } };
+  return { message: 'This video is too small to play: {width}×{height} pixels. Chetko plays videos from {min}×{min} pixels.', vars: { width, height, min: MIN_VIDEO_SIDE } };
 }
 
 /**

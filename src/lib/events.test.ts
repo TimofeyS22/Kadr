@@ -38,7 +38,7 @@ describe('what leaves the device (G-3)', () => {
     const ev = await load();
     ev.sinkEvent('export_started', { format: 'video', resolution: 1080, fps: 30, quality: 'high', loudness: true, quick: false, duration: 12.6, name: MARKS[0] });
     ev.sinkEvent('export_failed', { resolution: 1080, fps: 30, quick: false, error: `Could not add ${MARKS[0]}: Load failed` });
-    ev.sinkEvent('media_import_failed', { error: RU['Not enough storage for Kadr on this device. Delete old projects or free up space, then try again.'] }); // as a Russian interface says it
+    ev.sinkEvent('media_import_failed', { error: RU['Not enough storage for Chetko on this device. Delete old projects or free up space, then try again.'] }); // as a Russian interface says it
     ev.sinkEvent('captions_generated', { model: 'ru', engine: MARKS[1], seconds: 41.2, words: 120, lang: 'auto' });
     ev.sinkEvent('text_added', { text: MARKS[1] }); // not an outcome: stays in the tab
     ev.sinkEvent('project_renamed', { name: MARKS[2] });
@@ -131,11 +131,18 @@ describe('the lists match what the app says', () => {
     expect([...(await load()).SPEECH_MODELS]).toEqual(choices);
   });
 
+  it('keeps the previous code for legacy and renamed messages', async () => {
+    const { errorCode } = await load();
+    const legacy = 'Not enough storage for Kadr on this device. Delete old projects or free up space, then try again.';
+    const current = 'Not enough storage for Chetko on this device. Delete old projects or free up space, then try again.';
+    expect([errorCode(legacy), errorCode(current), errorCode(RU[current])]).toEqual([legacy, legacy, legacy]);
+  });
+
   it('every error a sink may name is a sentence of the catalog, in either language', async () => {
     const { errorCode } = await load();
     const [en, ru] = Object.entries(RU).find(([k]) => !k.includes('{'))!;
-    expect(errorCode(en)).toBe(en);
-    expect(errorCode(ru)).toBe(en);
+    expect(errorCode(en)).toBe(en.replace(/\bChetko\b/g, 'Kadr'));
+    expect(errorCode(ru)).toBe(en.replace(/\bChetko\b/g, 'Kadr'));
     expect(errorCode('Load failed')).toBe('other');
     expect(errorCode(undefined)).toBe('other');
   });

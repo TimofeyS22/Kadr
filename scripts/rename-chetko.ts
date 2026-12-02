@@ -18,7 +18,9 @@ export const KEEP: RegExp[] = [
   /Kadr Custom/, // the CSS family of a person's own font: an inner name (src/engine/text.ts)
   /Kadr font check/, // the FontFace a font file is tried with (src/engine/customFonts.ts)
   /TimofeyS22\/Kadr/, /\/Kadr\//, /KADR_BASE/, // the repo and the site's address stay
-  /withKadr/, // a test helper's name
+  /withKadr/,
+  /LEGACY_BRAND_CODE/, // Existing analytics labels survive display copy changes.
+  /p[.]name = 'Kadr'/, // Restore still applies its longstanding missing-name fallback. // a test helper's name
   /Hello from Kadr|hello from Kadr|Kadr 2026|fill\('Kadr'\)|"text":"Kadr"|welcome to Kadr/, // words typed into a project or a subtitle file
 ];
 
@@ -51,23 +53,22 @@ const codeOf = (line: string): [string, string] => {
 
 /** Exact pairs: [file, before, after]. Each must find its line on today's tree (or its result, once renamed). */
 export const PAIRS: [string, string, string][] = [
-  ['src/ui/Home.tsx', "{t('Projects and media are stored in this browser.')} Kadr v{__APP_VERSION__}", "{t('Projects and media are stored in this browser.')} {locale === 'ru' ? 'Чётко' : 'Chetko'} v{__APP_VERSION__}"],
+  ['src/ui/Home.tsx', "{t('Projects and media are stored in this browser.')} Kadr v{__APP_VERSION__}", "{t('Projects and media are stored in this browser.')} {t('Chetko')} v{__APP_VERSION__}"],
   ['public/boot.js', "'Kadr не запустился: версия на устройстве не загрузилась. Ваши проекты не тронуты.' : 'Kadr did not start:", "'«Чётко» не запустилось: версия на устройстве не загрузилась. Ваши проекты не тронуты.' : 'Chetko did not start:"],
-  ['index.html', '    <title>Kadr</title>\n', '    <meta name="apple-mobile-web-app-title" content="Chetko" />\n    <title>Chetko</title>\n'],
+  ['index.html', '    <title>Kadr</title>\n', '    <title>Chetko</title>\n'],
   ['vite.config.ts', "html.replace('<title>Kadr</title>',", "html.replace('<title>Chetko</title>',"],
   ['vite.config.ts', "        name: 'Kadr — video editor',\n        short_name: 'Kadr',", "        name: 'Chetko — video editor',\n        short_name: 'Chetko',"],
   ['vite.config.ts', "'Open-source software in Kadr, and the notices", "'Open-source software in Chetko, and the notices"],
   ['vite.config.ts', '// Android: "Share → Kadr" from the gallery', '// Android: "Share → Chetko" from the gallery'],
-  ['seo/render.ts', '<meta property="og:site_name" content="Kadr">\n<meta property="og:title"', "<meta property=\"og:site_name\" content=\"${o.lang === 'ru' ? 'Чётко' : 'Chetko'}\">\n<meta property=\"og:title\""],
-  ['seo/render.ts', '<header><a class="brand" href="${o.root}">Kadr</a>', "<header><a class=\"brand\" href=\"${o.root}\">${o.lang === 'ru' ? 'Чётко' : 'Chetko'}</a>"],
-  ['seo/render.ts', "'@type': 'SoftwareApplication', name: 'Kadr', url: site,", "'@type': 'SoftwareApplication', name: 'Chetko', alternateName: 'Чётко', url: site,"],
+  ['seo/render.ts', '<meta property="og:site_name" content="Kadr">\n<meta property="og:title"', "<meta property=\"og:site_name\" content=\"${brand}\">\n<meta property=\"og:title\""],
+  ['seo/render.ts', '<header><a class="brand" href="${o.root}">Kadr</a>', "<header><a class=\"brand\" href=\"${o.root}\">${brand}</a>"],
+  ['seo/render.ts', "'@type': 'SoftwareApplication', name: 'Kadr', url: site,", "'@type': 'SoftwareApplication', name: lang === 'ru' ? 'Чётко' : 'Chetko', url: site,"],
   ['seo/render.ts', "    '<meta property=\"og:site_name\" content=\"Kadr\">',", "    '<meta property=\"og:site_name\" content=\"Chetko\">',"],
   ['seo/tasks.verify.test.ts', "    const shown: Record<Lang, Set<string>> = { ru: new Set(Object.values(RU)), en: new Set(Object.keys(RU)) };", "    // The product's own name is in quotes in Russian text (it reads as a word otherwise), and Home shows it as its mark.\n    const shown: Record<Lang, Set<string>> = { ru: new Set([...Object.values(RU), 'Чётко']), en: new Set([...Object.keys(RU), 'Chetko']) };"],
   ['seo/tasks-steps.test.ts', "const shown: Record<Lang, Set<string>> = { ru: new Set(Object.values(RU)), en: new Set(Object.keys(RU)) };", "// The product's own name is quoted in Russian text and shown on Home as its mark (Ч5).\nconst shown: Record<Lang, Set<string>> = { ru: new Set([...Object.values(RU), 'Чётко']), en: new Set([...Object.keys(RU), 'Chetko']) };"],
   ['seo/render.test.ts', '/в меню «Поделиться» Kadr не появится/', '/в меню «Поделиться» «Чётко» не появится/'],
   ['seo/render.test.ts', '/Kadr won’t appear in its Share menu/', '/Chetko won’t appear in its Share menu/'],
   ['src/lib/events.test.ts', "RU['Not enough storage for Kadr on this device.", "RU['Not enough storage for Chetko on this device."],
-  ['src/lib/events.test.ts', ".toBe('Not enough storage for Kadr on this device.", ".toBe('Not enough storage for Chetko on this device."],
   ['src/lib/update.test.ts', "'Part of Kadr did not load. Reload the page.'", "'Part of Chetko did not load. Reload the page.'"],
   ['src/lib/update.test.ts', "'Part of Kadr did not load. The page reloads when the current job ends.'", "'Part of Chetko did not load. The page reloads when the current job ends.'"],
   ['src/lib/update.test.ts', "'Kadr has been updated. The page reloads when the current job ends.'", "'Chetko has been updated. The page reloads when the current job ends.'"],
@@ -75,7 +76,7 @@ export const PAIRS: [string, string, string][] = [
   ['e2e/editor.spec.ts', "{ name: 'Open Kadr' }", "{ name: 'Open Chetko' }"],
   ['e2e/editor.spec.ts', 'toContainText(`Kadr v${version}`)', 'toContainText(`Chetko v${version}`)'],
   ['e2e/editor.spec.ts', "toContain('not a Kadr project backup')", "toContain('not a Chetko project backup')"],
-  ['e2e/qa-chetko-screens.spec.ts', 'toContainText(/Kadr v\\d/)', 'toContainText(/(Chetko|Чётко) v\\d/)'],
+  ['e2e/qa-chetko-screens.spec.ts', 'toContainText(/Kadr v\\d/)', 'toContainText(/Чётко v\\d/)'],
   ['e2e/qa-chetko-screens.spec.ts', "toContainText('Kadr ')", "toContainText('Chetko ')"],
   ['e2e/qa-deploy-skew.spec.ts', '/^info: (Kadr обновился|Часть Kadr не загрузилась)\\. Перезагру/', '/^info: («Чётко» обновилось|Часть «Чётко» не загрузилась)\\. Перезагру/'],
   ['e2e/qa-error-details.spec.ts', '/^Kadr \\d+\\.\\d+\\.\\d+, \\d{4}', '/^Chetko \\d+\\.\\d+\\.\\d+, \\d{4}'],

@@ -493,7 +493,7 @@ export function CaptionsBody() {
       <p className="ck-hint">{t('Pick the language if the video mixes languages or the result looks wrong.')}</p>
       <h3>{t('Recognition')}</h3>
       <Chips options={models} value={model} onChange={setModel} render={chip} label={t('Recognition')} />
-      {model === 'auto' ? <p className="ck-hint">{t('Kadr picks the model for the language of the speech: “{name}” reads Russian, “{other}” the other languages.', { name: t(ASR_MODELS[startingModel('auto', 'russian')].label), other: t(ASR_MODELS.base.label) })}</p>
+      {model === 'auto' ? <p className="ck-hint">{t('Chetko picks the model for the language of the speech: “{name}” reads Russian, “{other}” the other languages.', { name: t(ASR_MODELS[startingModel('auto', 'russian')].label), other: t(ASR_MODELS.base.label) })}</p>
         : fittingModel(model) !== model
         ? <p className="ck-hint">{t('This device ran out of memory for it before: captions are made by “{name}”.', { name: t(ASR_MODELS[fittingModel(model)].label) })}</p>
         : model === 'ru' ? <p className="ck-hint">{t('GigaAM reads Russian speech best. Speech in other languages is recognized by “Accurate”.')}</p>

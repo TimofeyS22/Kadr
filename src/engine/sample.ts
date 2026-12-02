@@ -113,7 +113,7 @@ export async function createSampleProject(): Promise<Project> {
     c2.filter = { id: 'vivid', intensity: 0.8 };
     insertMain(d, c2, 99);
     setTransition(d, c2.id, { type: 'slideLeft', duration: 0.6 });
-    const title = createTextClip(0.3, t('Made with Kadr'));
+    const title = createTextClip(0.3, t('Made with Chetko'));
     title.duration = 3;
     title.animIn = { type: 'pop', duration: 0.5 };
     title.transform.y = anim(-0.3);

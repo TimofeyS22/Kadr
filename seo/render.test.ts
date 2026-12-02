@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TASK_IDS } from '../src/core/taskIds';
-import { LANGS, buildSite } from './render';
+import { APP_TITLE, LANGS, appMeta, buildSite } from './render';
 import { PAGES } from './tasks';
 
 const SITE = 'https://example.test/Kadr/';
@@ -17,6 +17,17 @@ describe('task pages (docs/08 C)', () => {
   it('cover every app task once, in both languages: 10 × 2 pages plus two hubs', () => {
     expect(PAGES.map((p) => p.task).sort()).toEqual([...TASK_IDS].sort());
     expect(html.length).toBe(PAGES.length * LANGS.length + LANGS.length);
+  });
+
+  it('shows the localized public brand while links keep the existing site address', () => {
+    expect(APP_TITLE).toMatch(/^Chetko — /);
+    expect(appMeta(SITE)).toContain('<meta property="og:site_name" content="Chetko">');
+    expect(appMeta(SITE)).toContain(`<link rel="canonical" href="${SITE}">`);
+    for (const [file, text] of all) {
+      const brand = file.startsWith('ru/') ? 'Чётко' : 'Chetko';
+      expect(text, file).toContain(`<meta property="og:site_name" content="${brand}">`);
+      expect(text, file).toMatch(new RegExp(`<a class="brand" href="[^"]+">${brand}</a>`));
+    }
   });
 
   it('every page fits the limits: title ≤ 60, description ≤ 160, 3–5 steps, 3–4 questions, ≤ 20 KB', () => {
@@ -68,8 +79,8 @@ describe('task pages (docs/08 C)', () => {
 
   it('the hub says how a video gets in on an iPhone: from Photos or Files, not the Share menu, which Safari keeps from sites (V-148, docs/16 §8)', () => {
     const said: Record<string, RegExp[]> = {
-      ru: [/<h2>Как добавить видео<\/h2>/, /На iPhone — из «Фото» или «Файлов»/, /в меню «Поделиться» Kadr не появится/],
-      en: [/<h2>How to add a video<\/h2>/, /On an iPhone, from Photos or Files/, /Kadr won’t appear in its Share menu/],
+      ru: [/<h2>Как добавить видео<\/h2>/, /На iPhone — из «Фото» или «Файлов»/, /в меню «Поделиться» «Чётко» не появится/],
+      en: [/<h2>How to add a video<\/h2>/, /On an iPhone, from Photos or Files/, /Chetko won’t appear in its Share menu/],
     };
     for (const l of LANGS) for (const re of said[l]) expect(decode(files[`${l}/index.html`]), `${l}: ${re}`).toMatch(re);
   });

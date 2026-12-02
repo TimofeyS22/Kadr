@@ -36,7 +36,7 @@ test('a project saved by a newer version is not opened and saved back in this ol
   const newer = { ...(await record(page, id))!, version: 99, futureField: { kept: true } };
   await write(page, id, newer);
   await page.reload();
-  await expect(page.locator('.toast.error')).toContainText('newer version of Kadr', { timeout: 30_000 });
+  await expect(page.locator('.toast.error')).toContainText('newer version of Chetko', { timeout: 30_000 });
   await page.waitForTimeout(2000); // past an autosave
   const after = await record(page, id);
   expect(after?.version, 'the record keeps its version').toBe(99);

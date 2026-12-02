@@ -272,7 +272,7 @@ function engineError(message: string, error: string, download?: string): MediaEr
   console.error('speech engine:', message);
   // `download`: the notes of this download, under the toast's "Details" → "Copy for support" (SW-S-2).
   if (message.includes(DOWNLOAD_STOPPED)) return new MediaError(navigator.onLine ? 'The speech model download stopped: the server stopped answering. Tap again: it continues from where it stopped.' : 'No internet. The speech model download stopped. Tap again when you are online: it continues from where it stopped.', download ? { error: download } : undefined);
-  if (/quota/i.test(message)) return new MediaError('Not enough storage for Kadr on this device. Delete old projects or free up space, then try again.');
+  if (/quota/i.test(message)) return new MediaError('Not enough storage for Chetko on this device. Delete old projects or free up space, then try again.');
   return outOfMemory(message)
     ? new MediaError('Not enough memory on this device for the speech model. Close other tabs and apps and try again, or choose a smaller model.')
     : new MediaError(error, { error: message });

@@ -40,7 +40,7 @@ const STEPS: Record<number, (p: Project) => void> = {};
  */
 export class ProjectTooNew extends Error {
   constructor() {
-    super('This project was saved by a newer version of Kadr. Reload the page to update, then open it again.');
+    super('This project was saved by a newer version of Chetko. Reload the page to update, then open it again.');
     this.name = 'ProjectTooNew';
   }
 }

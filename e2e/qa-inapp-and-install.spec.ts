@@ -158,16 +158,19 @@ test.describe('Instagram on Android', () => {
   });
 });
 
-test('Home shows the localized Chetko brand', async ({ page }) => {
+test('Home shows the localized Chetko brand', async ({ page }, info) => {
+  await page.setViewportSize({ width: 375, height: 812 });
   await page.addInitScript(() => localStorage.setItem('kadr.locale', 'en'));
   await page.goto('./');
   await expect(page.getByRole('heading', { name: 'Chetko', level: 1, exact: true })).toBeVisible();
   await expect(page.locator('.home-foot')).toContainText('Chetko v');
+  await page.screenshot({ path: info.outputPath('home-brand-en.png') });
   await page.getByRole('radio', { name: 'RU', exact: true }).click();
   const heading = page.getByRole('heading', { name: 'Чётко', level: 1, exact: true });
   await expect(heading).toBeVisible();
   await expect(heading.locator('.ck-yo')).toHaveText('е');
   await expect(page.locator('.home-foot')).toContainText('Чётко v');
+  await page.screenshot({ path: info.outputPath('home-brand-ru.png') });
 });
 
 test('a browser of its own (Safari on iPhone, Chrome on Android): no notice, on Home or in the export sheet', async ({ page }) => {

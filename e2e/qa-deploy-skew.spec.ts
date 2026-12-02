@@ -200,7 +200,7 @@ test('a tab whose files are gone reloads into the new version, keeps the project
     const reloaded = page.waitForEvent('load', { timeout: 60_000 });
     await makeReel(page);
     await reloaded; // the page reloads into the new version by itself
-    expect(toasts.some((x) => /^info: (Kadr обновился|Часть Kadr не загрузилась)\. Перезагру/.test(x)), toasts.join(' | ')).toBe(true); // now, or when the failed reel ends
+    expect(toasts.some((x) => /^info: («Чётко» обновилось|Часть «Чётко» не загрузилась)\. Перезагру/.test(x)), toasts.join(' | ')).toBe(true); // now, or when the failed reel ends
     await expect.poll(() => toasts.some((x) => x.includes('Повторите')), { timeout: 20_000 }).toBe(true);
     expect(toasts.filter((x) => x.startsWith('error'))).toEqual([]);
     await expect(page.locator('.tl-row.main .clip')).toHaveCount(1); // the project is where it was
@@ -231,7 +231,7 @@ test('a lazy chunk that is gone (the home screen\'s example) reloads the page in
     const reloaded = page.waitForEvent('load', { timeout: 60_000 });
     await example.click();
     await reloaded;
-    expect(toasts.some((x) => /^info: (Kadr обновился|Часть Kadr не загрузилась)\. Перезагру/.test(x)), toasts.join(' | ')).toBe(true);
+    expect(toasts.some((x) => /^info: («Чётко» обновилось|Часть «Чётко» не загрузилась)\. Перезагру/.test(x)), toasts.join(' | ')).toBe(true);
     await expect.poll(() => toasts.some((x) => x.includes('Повторите')), { timeout: 20_000 }).toBe(true);
     expect(toasts.filter((x) => x.startsWith('error'))).toEqual([]);
     expect(await scriptOf(page)).not.toBe(before);

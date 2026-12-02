@@ -25,7 +25,7 @@ describe('stale code (deploy skew, docs/12)', () => {
 
   it('turns the browser\'s words into what a person can act on', async () => {
     const { errorMessage } = await import('./telemetry');
-    expect(errorMessage(new TypeError('Importing a module script failed.'))).toBe('Part of Kadr did not load. Reload the page.');
+    expect(errorMessage(new TypeError('Importing a module script failed.'))).toBe('Part of Chetko did not load. Reload the page.');
     expect(errorMessage(new DOMException('The quota has been exceeded.', 'QuotaExceededError'))).toMatch(/^Not enough storage/);
     expect(errorMessage(new TypeError('Load failed'))).toBe('The server did not answer. Try again in a minute, or on another network.');
     vi.stubGlobal('navigator', { onLine: false, language: 'en' });
@@ -36,9 +36,9 @@ describe('stale code (deploy skew, docs/12)', () => {
     const { holdUpdates, reloadIntoUpdate, updatingMessage } = await import('./update');
     const release = holdUpdates(); // an export
     expect(reloadIntoUpdate()).toBe(true);
-    expect(updatingMessage()).toBe('Part of Kadr did not load. The page reloads when the current job ends.');
+    expect(updatingMessage()).toBe('Part of Chetko did not load. The page reloads when the current job ends.');
     reloadIntoUpdate(true); // the site turned out to have a newer version
-    expect(updatingMessage()).toBe('Kadr has been updated. The page reloads when the current job ends.');
+    expect(updatingMessage()).toBe('Chetko has been updated. The page reloads when the current job ends.');
     vi.advanceTimersByTime(60_000);
     expect(reload).not.toHaveBeenCalled();
     release();
@@ -74,7 +74,7 @@ describe('stale code (deploy skew, docs/12)', () => {
     store.set('kadr.reloadedForUpdate', String(Date.now() - 10_000));
     const { reloadIntoUpdate, updatingMessage } = await import('./update');
     expect(reloadIntoUpdate()).toBe(false);
-    expect(updatingMessage()).toBe('Part of Kadr did not load. Reload the page.');
+    expect(updatingMessage()).toBe('Part of Chetko did not load. Reload the page.');
     vi.advanceTimersByTime(5000);
     expect(reload).not.toHaveBeenCalled();
   });

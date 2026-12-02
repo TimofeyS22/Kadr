@@ -6,7 +6,8 @@ import { PAGES, type Lang } from './tasks';
 
 const page = (task: string) => PAGES.find((p) => p.task === task)!;
 const quotes = (line: string, l: Lang) => [...line.matchAll(l === 'ru' ? /«([^»]+)»/g : /“([^”]+)”/g)].map((m) => m[1]);
-const shown: Record<Lang, Set<string>> = { ru: new Set(Object.values(RU)), en: new Set(Object.keys(RU)) };
+// The product's own name is quoted in Russian text and shown on Home as its mark (Ч5).
+const shown: Record<Lang, Set<string>> = { ru: new Set([...Object.values(RU), 'Чётко']), en: new Set([...Object.keys(RU), 'Chetko']) };
 
 describe('task pages: each step as the screen shows it (V-200)', () => {
   it('music: every control a step names is one the interface shows', () => {

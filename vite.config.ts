@@ -52,7 +52,7 @@ const eventsHost = eventsAt ? new URL(eventsAt).host : '';
 const STAGE = process.env.VITE_STAGE === 'next' ? 'next' : '';
 const own = (name: string) => (STAGE ? `${STAGE}:${name}` : name);
 const base = process.env.KADR_BASE ?? '/';
-/** The candidate's name on the Home Screen: the live one's, marked (no new «Kadr» to rename at Ч5, docs/17). */
+/** The candidate's name on the Home Screen: the live one's, marked. */
 const stageManifest = (m: Partial<ManifestOptions>): Partial<ManifestOptions> => (STAGE ? { ...m, name: `${m.name ?? ''} · ${STAGE}`, short_name: `${m.short_name ?? ''} ${STAGE}` } : m);
 /** The worker's caches under the candidate's own names (the live ones keep theirs, written out for the tests). */
 type Caching = NonNullable<NonNullable<VitePWAOptions['workbox']>['runtimeCaching']>;
@@ -104,7 +104,7 @@ const thirdPartyLicenses: Plugin = {
       if (item.type !== 'chunk') continue;
       for (const id of item.moduleIds) for (const m of id.matchAll(pkgName)) names.add(m[1]);
     }
-    const out: string[] = ['Open-source software in Kadr, and the notices its licenses ask to be kept with it.', ''];
+    const out: string[] = ['Open-source software in Chetko, and the notices its licenses ask to be kept with it.', ''];
     for (const name of [...names].sort()) {
       const dir = join('node_modules', name);
       if (!existsSync(join(dir, 'package.json'))) continue;
@@ -153,7 +153,7 @@ export default defineConfig({
         display: 'standalone',
         orientation: 'portrait',
         icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
-        // Android: "Share → Kadr" from the gallery (installed PWA). Handled by public/share-target.js (docs/08 B).
+        // Android: "Share → Chetko" from the gallery (installed PWA). Handled by public/share-target.js (docs/08 B).
         share_target: {
           action: 'share-target', method: 'POST', enctype: 'multipart/form-data',
           params: { files: [{ name: 'media', accept: ['video/*', 'image/*', 'audio/*'] }] },

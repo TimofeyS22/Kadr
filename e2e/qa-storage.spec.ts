@@ -66,7 +66,7 @@ test('the disk fills while a file is written in chunks: the chunks already writt
   });
   await newProject(page);
   await importVideo(page, 'long_1.mp4'); // 62 MB: four chunks
-  await expect.poll(() => toasts(page), { timeout: 60_000 }).toContainEqual(expect.stringContaining('Not enough storage for Kadr on this device'));
+  await expect.poll(() => toasts(page), { timeout: 60_000 }).toContainEqual(expect.stringContaining('Not enough storage for Chetko on this device'));
   await expect(page.locator('.tl-row.main .clip')).toHaveCount(0);
   expect(await mediaKeys(page)).toEqual([]);
 });

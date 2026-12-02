@@ -10,7 +10,7 @@
     box.setAttribute('role', 'alert');
     box.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;background:#161616;color:#fff;font:16px/1.4 system-ui,sans-serif;text-align:center';
     var text = document.createElement('p');
-    text.textContent = ru ? 'Kadr не запустился: версия на устройстве не загрузилась. Ваши проекты не тронуты.' : 'Kadr did not start: this version did not load. Your projects are safe.';
+    text.textContent = ru ? '«Чётко» не запустилось: версия на устройстве не загрузилась. Ваши проекты не тронуты.' : 'Chetko did not start: this version did not load. Your projects are safe.';
     var button = document.createElement('button');
     button.textContent = ru ? 'Загрузить заново' : 'Load again';
     button.style.cssText = 'min-height:44px;padding:0 24px;border:0;border-radius:12px;background:#fff;color:#161616;font:inherit';

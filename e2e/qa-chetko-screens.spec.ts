@@ -186,7 +186,7 @@ test('home: nothing scrolls sideways at 320 px, every control is 44 px and named
     return r.width > 0 && !b.closest('[inert], .ck-sheet-layer[data-open="false"]') && (r.width < 43.5 || r.height < 43.5 || !(b.getAttribute('aria-label') || b.textContent?.trim()));
   }).map((b) => `${(b.getAttribute('aria-label') || b.textContent || b.className).trim().slice(0, 30)} ${Math.round(b.getBoundingClientRect().width)}×${Math.round(b.getBoundingClientRect().height)}`));
   expect(small).toEqual([]);
-  await expect(page.locator('.home-foot')).toContainText(/Chetko v\d/);
+  await expect(page.locator('.home-foot')).toContainText(/Чётко v\d/);
 });
 
 // ---- release 3: the frame of the editor on the components of the system ----
@@ -720,7 +720,7 @@ test('support at 375 px: the report of ?styles wraps inside the screen, no line 
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('./?styles');
   const pre = page.getByTestId('styles-summary');
-  await expect(pre).toContainText('Kadr ');
+  await expect(pre).toContainText('Chetko ');
   expect(await pre.evaluate((p) => p.scrollWidth - p.clientWidth), 'nothing of a line is cut').toBeLessThanOrEqual(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing scrolls sideways').toBeLessThanOrEqual(0);
 });

@@ -42,7 +42,8 @@ const STILL_OPEN: string[] = [];
 
 describe('the task pages\' instructions name controls the interface has (audit V-200)', () => {
   it('every label quoted in the steps and answers is one the interface shows', () => {
-    const shown: Record<Lang, Set<string>> = { ru: new Set(Object.values(RU)), en: new Set(Object.keys(RU)) };
+    // The product's own name is in quotes in Russian text (it reads as a word otherwise), and Home shows it as its mark.
+    const shown: Record<Lang, Set<string>> = { ru: new Set([...Object.values(RU), 'Чётко']), en: new Set([...Object.keys(RU), 'Chetko']) };
     const quote: Record<Lang, RegExp> = { ru: /«([^»]+)»/g, en: /“([^”]+)”/g };
     const missing: string[] = [];
     for (const p of PAGES) for (const l of ['ru', 'en'] as const) {

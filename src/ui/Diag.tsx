@@ -183,7 +183,7 @@ async function sample(): Promise<Float32Array> {
 async function errors(): Promise<Rows> {
   const list = await errorLog();
   if (!list.length) return [['entries', 'none']];
-  return list.slice(-20).reverse().map((x) => [new Date(x.at).toISOString(), `Kadr ${x.version}, ${x.where}: ${x.kind}: ${x.message}`]);
+  return list.slice(-20).reverse().map((x) => [new Date(x.at).toISOString(), `Chetko ${x.version}, ${x.where}: ${x.kind}: ${x.message}`]);
 }
 
 const STEPS: [string, () => Promise<Rows>][] = [
@@ -235,7 +235,7 @@ export function Diag() {
   return (
     <div className="diag ck-diag">
       <h1>{t('Diagnostics')}</h1>
-      <p className="ck-hint">{t('What this device can do for Kadr. Nothing is sent anywhere: copy the report and send it yourself.')}</p>
+      <p className="ck-hint">{t('What this device can do for Chetko. Nothing is sent anywhere: copy the report and send it yourself.')}</p>
       <div className="diag-actions ck-diag-actions">
         <Button variant="primary" onClick={() => void copy()} disabled={!!busy}>{copied ? t('Copied') : t('Copy report')}</Button>
         <Button onClick={() => void all()} disabled={!!busy}>{t('Check again')}</Button>
@@ -249,7 +249,7 @@ export function Diag() {
       </div>
       {busy && <p className="ck-hint" role="status">{t('Checking: {step}…', { step: busy })}</p>}
       <pre className="diag-report ck-diag-report" aria-label={t('Report')}>{report}</pre>
-      <a className="ck-btn ck-quiet" href={import.meta.env.BASE_URL}>{t('Back to Kadr')}</a>
+      <a className="ck-btn ck-quiet" href={import.meta.env.BASE_URL}>{t('Back to Chetko')}</a>
     </div>
   );
 }

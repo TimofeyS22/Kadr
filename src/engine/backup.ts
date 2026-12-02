@@ -94,7 +94,7 @@ async function addEntries(zip: ZipWriter, projects: Project[], onProgress?: (f: 
   return missing;
 }
 
-const NOT_A_BACKUP = 'This file is not a Kadr project backup (or it was made by a newer version).';
+const NOT_A_BACKUP = 'This file is not a Chetko project backup (or it was made by a newer version).';
 
 function validate(x: unknown): Project {
   const p = x as Project;

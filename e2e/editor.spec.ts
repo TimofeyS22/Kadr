@@ -1896,13 +1896,13 @@ test('reel in one tap: from the home card to a shorter reel with captions, title
   expect(await right(page.locator('.clip-caption'))).toBeLessThanOrEqual(await right(main.last()) + 1);
   const lang = done.getByRole('combobox', { name: 'Speech language' });
   await expect(lang).toHaveValue('russian');
-  await expect(done).toContainText('found by Kadr');
+  await expect(done).toContainText('found by Chetko');
   // Another language redoes the reel in it, once: the saved options keep "Auto".
   await lang.selectOption('english');
   await expect(done).toBeVisible({ timeout: 300_000 });
   // The old report may still be on screen for a moment after the choice: the new one is the one in English.
   await expect(lang).toHaveValue('english', { timeout: 300_000 });
-  await expect(done).not.toContainText('found by Kadr');
+  await expect(done).not.toContainText('found by Chetko');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kadr.reel') ?? '{}').language ?? '')).toBe('');
   // Undo all: back to the single untouched clip.
   await page.getByRole('button', { name: 'Undo all' }).click();
@@ -1992,7 +1992,7 @@ test('task pages: a static page leads into Kadr with the task banner, and the pi
   await expect(page).toHaveTitle(/captions/i);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   expect(await page.locator('script:not([type="application/ld+json"])').count()).toBe(0);
-  await page.getByRole('link', { name: 'Open Kadr' }).click();
+  await page.getByRole('link', { name: 'Open Chetko' }).click();
   await expect(page).toHaveURL(/#\/start\/captions$/);
   const banner = page.locator('.task-banner');
   await expect(banner).toContainText('Add captions to a video');
@@ -4351,7 +4351,7 @@ test('hostile backups: garbage, broken JSON, a re-zipped copy, corrupt clips, a 
       // A message for people: no parser or library jargon.
       expect.soft(text, what).not.toMatch(/JSON|token|Unexpected|undefined|null|TypeError|compression|zip data|position \d/i);
       // Stopped while unpacking, not after holding all 300 MB (then it would be "damaged": the spaces are not a project).
-      if (what.startsWith('a zip bomb')) expect.soft(text, what).toContain('not a Kadr project backup');
+      if (what.startsWith('a zip bomb')) expect.soft(text, what).toContain('not a Chetko project backup');
     }
     await expect(page.getByRole('button', { name: 'Open Mine', exact: true })).toBeVisible(); // the original is untouched
   }

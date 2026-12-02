@@ -18,10 +18,10 @@ export interface LegalPage { title: string; description: string; h1: string; int
 /** Text with [label](url) links; everything else is escaped by the renderer. */
 export const PRIVACY: Record<Lang, LegalPage> = {
   ru: {
-    title: 'Конфиденциальность — Kadr',
-    description: 'Как Kadr обращается с вашими видео и данными: всё обрабатывается на устройстве, ничего не загружается на сервер.',
+    title: 'Конфиденциальность — «Чётко»',
+    description: 'Как «Чётко» обращается с вашими видео и данными: всё обрабатывается на устройстве, ничего не загружается на сервер.',
     h1: 'Конфиденциальность',
-    intro: 'Kadr — видеоредактор, который работает целиком на вашем устройстве. Ваши видео, фото, звук, текст и речь не покидают телефон или компьютер.',
+    intro: '«Чётко» — видеоредактор, который работает целиком на вашем устройстве. Ваши видео, фото, звук, текст и речь не покидают телефон или компьютер.',
     sections: [
       { h: 'Что обрабатывается на устройстве', items: [
         'Видео, фото и звук: импорт, монтаж, эффекты, экспорт. Файлы никуда не загружаются.',
@@ -29,12 +29,12 @@ export const PRIVACY: Record<Lang, LegalPage> = {
         'Удаление фона, скрытие лиц, авторефрейм, шумоподавление — тоже на устройстве.',
       ] },
       { h: 'Что скачивается и откуда', items: [
-        'Сам Kadr — с этого сайта (GitHub Pages). После первого визита он работает и без интернета.',
+        'Сам Само «Чётко» — с этого сайта (GitHub Pages). После первого визита оно работает и без интернета.',
         'Модели распознавания речи (41–249 МБ) — один раз, при первом использовании субтитров, с этого же сайта; если он недоступен, и для самой большой модели («Максимально точно», Whisper small) — с [Hugging Face](https://huggingface.co). Запрос содержит только адрес файла модели; ваши данные в нём не передаются. Сайт, с которого идёт файл, видит ваш IP-адрес, как любой сайт.',
         'Музыка из библиотеки — с этого сайта, когда вы её выбираете.',
       ] },
       { h: 'Что хранится и где', items: [
-        'Проекты, медиа, модели и журнал ошибок хранятся в браузере на этом устройстве (IndexedDB, Cache API, файловая система сайта). Удалить их можно, удалив проекты в Kadr или данные сайта в настройках браузера.',
+        'Проекты, медиа, модели и журнал ошибок хранятся в браузере на этом устройстве (IndexedDB, Cache API, файловая система сайта). Удалить их можно, удалив проекты в «Чётко» или данные сайта в настройках браузера.',
         'Safari на iPhone стирает данные сайта, который не открывали 7 дней, если он не добавлен на экран «Домой». Для важных проектов сохраняйте бэкап.',
       ] },
       { h: 'Чего нет', items: [
@@ -42,16 +42,16 @@ export const PRIVACY: Record<Lang, LegalPage> = {
         'Нет телеметрии, уходящей с устройства: счётчики действий хранятся только в памяти открытой вкладки. Если когда-нибудь появится обезличенная статистика, она будет без содержимого, с возможностью отказа, и эта страница изменится до неё.',
       ] },
       { h: 'Ошибки', p: [
-        'Когда что-то не получается, Kadr показывает «Подробнее»: версию, устройство, где и какая ошибка. Это же хранится на устройстве (последние 50 записей) и видно на странице диагностики. Ничего не отправляется само: кнопка «Скопировать для поддержки» кладёт текст в буфер обмена, а отправите ли вы его — решаете вы. Имён файлов и вашего текста в нём нет.',
+        'Когда что-то не получается, «Чётко» показывает «Подробнее»: версию, устройство, где и какая ошибка. Это же хранится на устройстве (последние 50 записей) и видно на странице диагностики. Ничего не отправляется само: кнопка «Скопировать для поддержки» кладёт текст в буфер обмена, а отправите ли вы его — решаете вы. Имён файлов и вашего текста в нём нет.',
       ] },
-      { h: 'Связь', p: [`Вопросы и сообщения об ошибках — в [GitHub Issues](${ISSUES}). Исходный код Kadr открыт: [${REPO.replace('https://', '')}](${REPO}).`] },
+      { h: 'Связь', p: [`Вопросы и сообщения об ошибках — в [GitHub Issues](${ISSUES}). Исходный код «Чётко» открыт: [${REPO.replace('https://', '')}](${REPO}).`] },
     ],
   },
   en: {
-    title: 'Privacy — Kadr',
-    description: 'How Kadr treats your videos and data: everything is processed on your device, nothing is uploaded.',
+    title: 'Privacy — Chetko',
+    description: 'How Chetko treats your videos and data: everything is processed on your device, nothing is uploaded.',
     h1: 'Privacy',
-    intro: 'Kadr is a video editor that runs entirely on your device. Your videos, photos, sound, text and speech never leave your phone or computer.',
+    intro: 'Chetko is a video editor that runs entirely on your device. Your videos, photos, sound, text and speech never leave your phone or computer.',
     sections: [
       { h: 'What is processed on the device', items: [
         'Video, photos and sound: import, editing, effects, export. Files are never uploaded.',
@@ -59,12 +59,12 @@ export const PRIVACY: Record<Lang, LegalPage> = {
         'Background removal, face hiding, auto reframe and noise reduction run on the device too.',
       ] },
       { h: 'What is downloaded, and from where', items: [
-        'Kadr itself, from this site (GitHub Pages). After the first visit it works offline.',
+        'Chetko itself, from this site (GitHub Pages). After the first visit it works offline.',
         'Speech recognition models (41–249 MB), once, the first time you make captions, from this same site; if it cannot be reached, and for the largest one (“Most accurate”, Whisper small), from [Hugging Face](https://huggingface.co). The request holds only the model file’s address, none of your data. The site a file comes from sees your IP address, as any website does.',
         'Library music, from this site, when you pick it.',
       ] },
       { h: 'What is stored, and where', items: [
-        'Projects, media, models and the error log are stored in the browser on this device (IndexedDB, Cache API, the site’s file system). Delete them by deleting projects in Kadr or the site’s data in the browser settings.',
+        'Projects, media, models and the error log are stored in the browser on this device (IndexedDB, Cache API, the site’s file system). Delete them by deleting projects in Chetko or the site’s data in the browser settings.',
         'Safari on iPhone erases the data of a site not opened for 7 days unless it is on the Home Screen. Keep a backup of important projects.',
       ] },
       { h: 'What there is not', items: [
@@ -72,9 +72,9 @@ export const PRIVACY: Record<Lang, LegalPage> = {
         'No telemetry leaves the device: action counters live only in the memory of the open tab. If anonymous statistics ever come, they will carry no content, have an opt-out, and this page will change before they do.',
       ] },
       { h: 'Errors', p: [
-        'When something fails, Kadr offers “Details”: the version, the device, where and what kind of error. The same is kept on the device (the last 50 entries) and shown on the diagnostics page. Nothing is sent by itself: “Copy for support” puts the text on the clipboard, and whether you send it is up to you. File names and your text are not in it.',
+        'When something fails, Chetko offers “Details”: the version, the device, where and what kind of error. The same is kept on the device (the last 50 entries) and shown on the diagnostics page. Nothing is sent by itself: “Copy for support” puts the text on the clipboard, and whether you send it is up to you. File names and your text are not in it.',
       ] },
-      { h: 'Contact', p: [`Questions and bug reports: [GitHub Issues](${ISSUES}). Kadr’s source code is open: [${REPO.replace('https://', '')}](${REPO}).`] },
+      { h: 'Contact', p: [`Questions and bug reports: [GitHub Issues](${ISSUES}). Chetko’s source code is open: [${REPO.replace('https://', '')}](${REPO}).`] },
     ],
   },
 };
@@ -84,7 +84,7 @@ const lic = (name: string, by: string, license: string, url: string, note = '') 
 const MODELS: Record<Lang, string[]> = {
   ru: [
     lic('GigaAM v3', 'Sber (ai-sage), экспорт в ONNX — istupakov', 'MIT', 'https://huggingface.co/istupakov/gigaam-v3-onnx', 'Русская речь'),
-    lic('FastConformer Hybrid Large RU P&C', 'NVIDIA, экспорт в ONNX int8 — istupakov', '[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)', 'https://huggingface.co/nvidia/stt_ru_fastconformer_hybrid_large_pc', 'Русская речь на телефонах. Изменения: преобразована в ONNX и квантована в int8 ([istupakov/stt_ru_fastconformer_hybrid_large_pc_onnx](https://huggingface.co/istupakov/stt_ru_fastconformer_hybrid_large_pc_onnx)); Kadr берёт выход CTC'),
+    lic('FastConformer Hybrid Large RU P&C', 'NVIDIA, экспорт в ONNX int8 — istupakov', '[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)', 'https://huggingface.co/nvidia/stt_ru_fastconformer_hybrid_large_pc', 'Русская речь на телефонах. Изменения: преобразована в ONNX и квантована в int8 ([istupakov/stt_ru_fastconformer_hybrid_large_pc_onnx](https://huggingface.co/istupakov/stt_ru_fastconformer_hybrid_large_pc_onnx)); «Чётко» берёт выход CTC'),
     lic('Whisper tiny, base, small', 'OpenAI, преобразование в ONNX — onnx-community (Hugging Face)', 'Apache-2.0', 'https://huggingface.co/openai/whisper-base', 'Речь на других языках'),
     lic('Silero VAD', 'Silero Team, ONNX — onnx-community', 'MIT', 'https://huggingface.co/onnx-community/silero-vad', 'Поиск речи'),
     lic('Selfie Segmenter', 'Google (MediaPipe)', 'Apache-2.0', 'https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter', 'Удаление фона'),
@@ -93,7 +93,7 @@ const MODELS: Record<Lang, string[]> = {
   ],
   en: [
     lic('GigaAM v3', 'Sber (ai-sage), ONNX export by istupakov', 'MIT', 'https://huggingface.co/istupakov/gigaam-v3-onnx', 'Russian speech'),
-    lic('FastConformer Hybrid Large RU P&C', 'NVIDIA, ONNX int8 export by istupakov', '[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)', 'https://huggingface.co/nvidia/stt_ru_fastconformer_hybrid_large_pc', 'Russian speech on phones. Changes: converted to ONNX and quantized to int8 ([istupakov/stt_ru_fastconformer_hybrid_large_pc_onnx](https://huggingface.co/istupakov/stt_ru_fastconformer_hybrid_large_pc_onnx)); Kadr uses its CTC output'),
+    lic('FastConformer Hybrid Large RU P&C', 'NVIDIA, ONNX int8 export by istupakov', '[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)', 'https://huggingface.co/nvidia/stt_ru_fastconformer_hybrid_large_pc', 'Russian speech on phones. Changes: converted to ONNX and quantized to int8 ([istupakov/stt_ru_fastconformer_hybrid_large_pc_onnx](https://huggingface.co/istupakov/stt_ru_fastconformer_hybrid_large_pc_onnx)); Chetko uses its CTC output'),
     lic('Whisper tiny, base, small', 'OpenAI, ONNX conversion by onnx-community (Hugging Face)', 'Apache-2.0', 'https://huggingface.co/openai/whisper-base', 'Speech in other languages'),
     lic('Silero VAD', 'Silero Team, ONNX by onnx-community', 'MIT', 'https://huggingface.co/onnx-community/silero-vad', 'Finding speech'),
     lic('Selfie Segmenter', 'Google (MediaPipe)', 'Apache-2.0', 'https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter', 'Background removal'),
@@ -157,8 +157,8 @@ const SOVA: Record<Lang, string> = {
 export function privacyWithEvents(lang: Lang, host: string): LegalPage {
   const aptabase = /(^|\.)aptabase\.com$/.test(host);
   const line = lang === 'ru'
-    ? `Обезличенная статистика: Kadr сообщает только, получились ли экспорт, субтитры, рилс и импорт, и короткий код ошибки — с типом устройства (iPhone, iPad, Android, компьютер), версиями системы и Kadr. Без видео, имён файлов, текста и идентификаторов, без cookie. Получатель — ${host}${aptabase ? ' (Aptabase; адрес запроса и браузер там не хранятся)' : ''}. Отключить — «Обезличенная статистика» внизу главного экрана.`
-    : `Anonymous statistics: Kadr reports only whether an export, captions, a reel and an import worked, and a short error code — with the device type (iPhone, iPad, Android, computer) and the system and Kadr versions. No videos, file names, text or identifiers, no cookies. They go to ${host}${aptabase ? ' (Aptabase; the request’s address and browser are not stored there)' : ''}. To turn them off: “Anonymous statistics” at the bottom of the home screen.`;
+    ? `Обезличенная статистика: «Чётко» сообщает только, получились ли экспорт, субтитры, рилс и импорт, и короткий код ошибки — с типом устройства (iPhone, iPad, Android, компьютер), версиями системы и «Чётко». Без видео, имён файлов, текста и идентификаторов, без cookie. Получатель — ${host}${aptabase ? ' (Aptabase; адрес запроса и браузер там не хранятся)' : ''}. Отключить — «Обезличенная статистика» внизу главного экрана.`
+    : `Anonymous statistics: Chetko reports only whether an export, captions, a reel and an import worked, and a short error code — with the device type (iPhone, iPad, Android, computer) and the system and Chetko versions. No videos, file names, text or identifiers, no cookies. They go to ${host}${aptabase ? ' (Aptabase; the request’s address and browser are not stored there)' : ''}. To turn them off: “Anonymous statistics” at the bottom of the home screen.`;
   const was = lang === 'ru' ? 'Нет телеметрии' : 'No telemetry';
   const page = PRIVACY[lang];
   return { ...page, sections: page.sections.map((s) => (s.items ? { ...s, items: s.items.map((i) => (i.startsWith(was) ? line : i)) } : s)) };
@@ -166,35 +166,35 @@ export function privacyWithEvents(lang: Lang, host: string): LegalPage {
 
 export const LICENSES: Record<Lang, LegalPage> = {
   ru: {
-    title: 'Лицензии — Kadr',
-    description: 'Модели, библиотеки, шрифты, музыка и записи, на которых построен Kadr, и их лицензии.',
+    title: 'Лицензии — «Чётко»',
+    description: 'Модели, библиотеки, шрифты, музыка и записи, на которых построен «Чётко», и их лицензии.',
     h1: 'Лицензии',
-    intro: 'Kadr построен на открытых моделях и библиотеках. Спасибо их авторам. Ниже — всё, что приходит в браузер, и лицензии.',
+    intro: 'Приложение «Чётко» построено на открытых моделях и библиотеках. Спасибо их авторам. Ниже — всё, что приходит в браузер, и лицензии.',
     sections: [
       { h: 'Модели (скачиваются при первом использовании)', items: MODELS.ru },
       { h: 'Библиотеки', items: LIBRARIES.map(([n, l, u]) => `[${n}](${u}) — ${l}`) },
       { h: 'Исходный код под MPL-2.0', p: [
-        'Mediabunny и SoundTouchJS распространяются по [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/); их исходный код — по ссылкам выше. Kadr при сборке меняет три места библиотеки Mediabunny: в src/target.js буфер в памяти растёт обычными ArrayBuffer вместо резервирования 4 ГиБ адресного пространства, в src/media-source.js проверка задержки кодировщика ограничена по времени и не может остановить экспорт, а в src/media-sink.js закрытый видеодекодер отпускает холст, через который на Android копирует кадры. Изменения — [scripts/no-reserve.ts](https://github.com/TimofeyS22/Kadr/blob/main/scripts/no-reserve.ts) в открытом репозитории Kadr.',
+        'Mediabunny и SoundTouchJS распространяются по [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/); их исходный код — по ссылкам выше. «Чётко» при сборке меняет три места библиотеки Mediabunny: в src/target.js буфер в памяти растёт обычными ArrayBuffer вместо резервирования 4 ГиБ адресного пространства, в src/media-source.js проверка задержки кодировщика ограничена по времени и не может остановить экспорт, а в src/media-sink.js закрытый видеодекодер отпускает холст, через который на Android копирует кадры. Изменения — [scripts/no-reserve.ts](https://github.com/TimofeyS22/Kadr/blob/main/scripts/no-reserve.ts) в открытом репозитории «Чётко».',
       ] },
       { h: 'Шрифты', p: [`${FONTS.join(', ')} — [SIL Open Font License 1.1](https://openfontlicense.org), пакеты [Fontsource](https://fontsource.org).`] },
-      { h: 'Музыка', p: [`Авторы треков библиотеки: ${ARTISTS.ru}. Все треки — [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (общественное достояние), источник — [Free Music Archive](https://freemusicarchive.org/). Название, автор и ссылка на источник каждого трека есть в Kadr, в кнопке «Скопировать лицензию».`] },
+      { h: 'Музыка', p: [`Авторы треков библиотеки: ${ARTISTS.ru}. Все треки — [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (общественное достояние), источник — [Free Music Archive](https://freemusicarchive.org/). Название, автор и ссылка на источник каждого трека есть в «Чётко», в кнопке «Скопировать лицензию».`] },
       { h: 'Тексты лицензий', p: ['Полные тексты и уведомления об авторских правах всех библиотек и шрифтов: [third-party-licenses.txt](../../third-party-licenses.txt).'] },
       { h: 'Записи', p: [SOVA.ru] },
     ],
   },
   en: {
-    title: 'Licenses — Kadr',
-    description: 'The models, libraries, fonts, music and recordings Kadr is built on, and their licenses.',
+    title: 'Licenses — Chetko',
+    description: 'The models, libraries, fonts, music and recordings Chetko is built on, and their licenses.',
     h1: 'Licenses',
-    intro: 'Kadr is built on open models and libraries. Thanks to their authors. Below is everything that reaches your browser, with its license.',
+    intro: 'Chetko is built on open models and libraries. Thanks to their authors. Below is everything that reaches your browser, with its license.',
     sections: [
       { h: 'Models (downloaded on first use)', items: MODELS.en },
       { h: 'Libraries', items: LIBRARIES.map(([n, l, u]) => `[${n}](${u}) — ${l}`) },
       { h: 'Source code under MPL-2.0', p: [
-        'Mediabunny and SoundTouchJS are distributed under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/); their source code is at the links above. When Kadr is built, it changes three places in Mediabunny: in src/target.js an in-memory buffer grows with plain ArrayBuffers instead of reserving 4 GiB of address space, in src/media-source.js the encoder delay probe is bounded in time and cannot stop an export, and in src/media-sink.js a closed video decoder lets go of the canvas it copies frames through on Android. The changes are [scripts/no-reserve.ts](https://github.com/TimofeyS22/Kadr/blob/main/scripts/no-reserve.ts) in Kadr’s open repository.',
+        'Mediabunny and SoundTouchJS are distributed under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/); their source code is at the links above. When Chetko is built, it changes three places in Mediabunny: in src/target.js an in-memory buffer grows with plain ArrayBuffers instead of reserving 4 GiB of address space, in src/media-source.js the encoder delay probe is bounded in time and cannot stop an export, and in src/media-sink.js a closed video decoder lets go of the canvas it copies frames through on Android. The changes are [scripts/no-reserve.ts](https://github.com/TimofeyS22/Kadr/blob/main/scripts/no-reserve.ts) in Chetko’s open repository.',
       ] },
       { h: 'Fonts', p: [`${FONTS.join(', ')}: [SIL Open Font License 1.1](https://openfontlicense.org), [Fontsource](https://fontsource.org) packages.`] },
-      { h: 'Music', p: [`Library tracks are by ${ARTISTS.en}. All of them are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain), from the [Free Music Archive](https://freemusicarchive.org/). The title, artist and source link of each track are in Kadr, under “Copy license”.`] },
+      { h: 'Music', p: [`Library tracks are by ${ARTISTS.en}. All of them are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain), from the [Free Music Archive](https://freemusicarchive.org/). The title, artist and source link of each track are in Chetko, under “Copy license”.`] },
       { h: 'License texts', p: ['The full texts and copyright notices of every library and font: [third-party-licenses.txt](../../third-party-licenses.txt).'] },
       { h: 'Recordings', p: [SOVA.en] },
     ],

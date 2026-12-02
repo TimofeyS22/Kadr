@@ -28,11 +28,11 @@ const own = (url: string) => new URL(url, self.location.href).origin === self.lo
 const nativeFetch = self.fetch.bind(self);
 self.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = input instanceof Request ? input.url : String(input);
-  return own(url) ? nativeFetch(input, init) : Promise.reject(new TypeError(`Kadr's vision worker does not connect to ${new URL(url, self.location.href).host}`));
+  return own(url) ? nativeFetch(input, init) : Promise.reject(new TypeError(`Chetko's vision worker does not connect to ${new URL(url, self.location.href).host}`));
 };
 const nativeOpen = XMLHttpRequest.prototype.open as (this: XMLHttpRequest, method: string, url: string | URL, ...rest: unknown[]) => void;
 XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: unknown[]) {
-  if (!own(String(url))) throw new TypeError(`Kadr's vision worker does not connect to ${new URL(String(url), self.location.href).host}`);
+  if (!own(String(url))) throw new TypeError(`Chetko's vision worker does not connect to ${new URL(String(url), self.location.href).host}`);
   nativeOpen.call(this, method, url, ...rest);
 } as typeof XMLHttpRequest.prototype.open;
 

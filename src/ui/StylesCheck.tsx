@@ -227,14 +227,14 @@ export function StylesCheck() {
   const weak = report.rows.filter((r) => Math.min(...BACKGROUNDS.map((b) => r.edge[b])) < 3);
   const slowest = [...report.rows].sort((a, b) => b.ms - a.ms).slice(0, 3);
   const text = [
-    `Kadr ${__APP_VERSION__} · ${report.userAgent}`,
+    `Chetko ${__APP_VERSION__} · ${report.userAgent}`,
     `${report.rows.length} drawings${report.done ? '' : ' (running…)'}; edge contrast under 3: ${weak.map((r) => `${r.kind}:${r.id}:${r.lang}`).join(', ') || 'none'}`,
     `slowest (export / preview size): ${slowest.map((r) => `${r.id} ${r.ms} / ${r.msPreview} ms`).join(', ')}`,
     `fonts missing letters: ${report.fonts.filter((f) => f.cyrillic || f.latin).map((f) => `${f.id} [${f.cyrillic}${f.latin}]`).join(', ') || 'none'}`,
   ].join('\n');
   return (
     <main className="diag ck-diag">
-      <h1>Kadr: templates</h1>
+      <h1>Chetko: templates</h1>
       <pre className="ck-diag-report" data-testid="styles-summary">{text}</pre>
       <div className="ck-diag-actions">
         <Button onClick={() => void navigator.clipboard?.writeText(`${text}\n${report.rows.map((r) => `${r.kind} ${r.id} ${r.lang} ${BACKGROUNDS.map((b) => r.edge[b]).join(' ')} ${r.ms} ${r.msPreview}`).join('\n')}`)}>Copy report</Button>

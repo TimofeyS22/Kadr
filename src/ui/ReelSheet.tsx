@@ -119,7 +119,7 @@ export function ReelBody() {
         </ul>
         {r.language && (
           <label className="reel-lang ck-work-field">
-            <span>{r.detected ? t('Speech language (found by Kadr)') : t('Speech language')}</span>
+            <span>{r.detected ? t('Speech language (found by Chetko)') : t('Speech language')}</span>
             <select className="ck-select" value={r.language} aria-label={t('Speech language')} onChange={(e) => {
               track('reel_language_changed', { from: r.language ?? '', to: e.target.value, detected: r.detected });
               void run({ ...o, language: e.target.value }, r.steps);

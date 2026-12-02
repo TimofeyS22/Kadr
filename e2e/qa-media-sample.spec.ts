@@ -11,9 +11,9 @@ test('the sample project in the Russian interface is named and titled in Russian
   await page.goto('./');
   await page.getByRole('button', { name: 'Открыть пример' }).click();
   await expect(page.locator('.tl-row.main .clip').first()).toBeVisible({ timeout: 60_000 });
-  const text = page.locator('.tl-row .clip', { hasText: 'Kadr' });
+  const text = page.locator('.tl-row .clip', { hasText: 'Чётко' });
   await expect(text, 'the title on the timeline').toHaveCount(1);
-  await expect(text).toContainText('Сделано в Kadr');
+  await expect(text).toContainText('Сделано в «Чётко»');
   await page.getByRole('button', { name: 'К проектам' }).click();
   await expect(page.getByText('Пример проекта').first(), 'the project in the list').toBeVisible({ timeout: 20_000 });
   await expect(page.getByText('Sample project')).toHaveCount(0);

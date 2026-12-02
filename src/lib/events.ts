@@ -79,8 +79,15 @@ export function setOptedOut(no: boolean): void {
 const on = (): boolean => !!sinkConfig() && !optedOut() && !navigator.webdriver;
 
 // Kadr's sentences in either language → the English one; with a placeholder ({name}) the filled text may hold a name.
+const LEGACY_BRAND_CODE = 'Kadr';
 const SENTENCES = new Map<string, string>();
-for (const [en, ru] of Object.entries(RU)) if (!en.includes('{')) { SENTENCES.set(en, en); SENTENCES.set(ru, en); }
+for (const [en, ru] of Object.entries(RU)) if (!en.includes('{')) {
+  // Keep the existing analytics code when only the displayed brand changed.
+  const code = en.replace(/\bChetko\b/g, LEGACY_BRAND_CODE);
+  SENTENCES.set(code, code);
+  SENTENCES.set(en, code);
+  SENTENCES.set(ru, code);
+}
 
 /** A failure as one of Kadr's own whole sentences, in English; anything else — a browser's words, a name — is «other». */
 export function errorCode(v: unknown): string {
