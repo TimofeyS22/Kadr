@@ -7,7 +7,7 @@ import { clipEnd, fitFades, soundAssetId, sourceSpan, sourceTime, timelineTimeOf
 import type { Project, SoundClip } from '../core/types';
 import type { WrappedAudioBuffer } from 'mediabunny';
 import { MediaError, PEAKS_PER_SEC, waveform, type MediaPool } from './media';
-import { ContinuousSoundSink, type SoundSink } from './sound';
+import { ContinuousSoundSink, NATIVE_AUDIO_WINDOW_S, type SoundSink } from './sound';
 import { isStorageError } from '../storage/reader';
 
 export interface SoundEntry { clip: SoundClip; fadeIn: number; fadeOut: number; duck: number }
@@ -252,7 +252,12 @@ export class AudioEngine {
       const opened = (async () => {
         if (!soon) { await clock; await pace(c.start); }
         if (ac.signal.aborted) return null;
-        const sink = await pool.audioSink(soundAssetId(c));
+        const id = soundAssetId(c);
+        const asset = p.assets[id];
+        // These short processed AAC assets can be decoded in one native window while Play already waits for sound.
+        // On Chromium their simultaneous WebCodecs streams fell behind even with packets queued (Q-22, Q-23).
+        const batch = soon && id !== c.assetId && asset.mime === 'audio/mp4' && asset.duration <= NATIVE_AUDIO_WINDOW_S;
+        const sink = await pool.audioSink(id, batch ? ac.signal : undefined);
         const ducks = entry.duck > 0 ? await duckRanges(p) : undefined;
         if (!sink || ac.signal.aborted) return null;
         const head = soon ? await primed(sink.buffers(Math.max(0, sourceTime(c, Math.max(t, c.start)) - PREROLL_S), sourceTime(c, clipEnd(c))), PRIME_S + PREROLL_S) : null;

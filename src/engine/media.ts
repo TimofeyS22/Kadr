@@ -645,9 +645,9 @@ export class MediaPool {
     return o;
   }
 
-  async audioSink(assetId: string): Promise<SoundSink | null> {
+  async audioSink(assetId: string, previewBatch?: AbortSignal): Promise<SoundSink | null> {
     const track = await (await this.handle(assetId)).audio();
-    return track ? new ResilientSink(track) : null;
+    return track ? new ResilientSink(track, previewBatch) : null;
   }
 
   /** Closes decoders of clips that were not used recently (hardware decoders are scarce on phones). */
