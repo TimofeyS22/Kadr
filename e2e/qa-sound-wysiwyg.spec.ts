@@ -2,18 +2,26 @@
 // voice» or «Reduce background noise» on one clip and the «Deep» voice effect on another, together.
 // The preview is tapped on the audio thread, as in «WYSIWYG for sound» (e2e/editor.spec.ts). The check proves it can
 // fail: the same preview against a file without the processing is far off.
+import { writeFileSync } from 'node:fs';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import type { Project } from '../src/core/types';
 import { switchableNetwork } from './network';
 import { compareSound } from './soundMatch';
 import { audits, decodeErrors, expectedConsole, exportAs, importFiles, newProject, probe, rmsDb, samples, selectClip, sheet, storedProject, tool } from './qa-platform-kit';
 
+const captureSchedule = process.env.KADR_QA_AUDIO_SCHEDULE === '1';
+
 type QuantumGap = { offset: number; previous: number; frame: number };
 type TapSamples = { frame: number; d: Float32Array; seq: number; quantumGaps?: QuantumGap[] };
 type TapChunk = TapSamples & { context: number; node: number };
+type ScheduledBuffer = {
+  context: number; now: number; when: number; available: number; stopped?: number;
+};
+
 type Tap = {
   chunks: TapChunk[]; rate: number; error: string;
   sources: { context: number; node: number; rate: number }[];
+  schedule: ScheduledBuffer[];
 };
 
 // The preview tap of e2e/editor.spec.ts («WYSIWYG for sound»), as it is there.
@@ -45,11 +53,35 @@ async function tapPreviewSound(page: Page) {
       }
     });`;
   await page.route('**/__tap-worklet.js', (r) => r.fulfill({ contentType: 'text/javascript', body: TAP }));
-  await page.addInitScript((code) => {
+  await page.addInitScript(({ code, captureSchedule }) => {
     const blob = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
-    const tap: Tap = { chunks: [], rate: 0, error: '', sources: [] };
+    const tap: Tap = { chunks: [], rate: 0, error: '', sources: [], schedule: [] };
     const contexts = new WeakMap<AudioContext, number>();
     let nextContext = 0;
+    if (captureSchedule) {
+      const scheduled = new WeakMap<AudioBufferSourceNode, ScheduledBuffer>();
+      const start = AudioBufferSourceNode.prototype.start;
+      const stop = AudioBufferSourceNode.prototype.stop;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        const now = this.context.currentTime;
+        const result = start.apply(this, args);
+        const context = this.context instanceof AudioContext ? contexts.get(this.context) : undefined;
+        if (context !== undefined && this.buffer) {
+          const [when = 0, offset = 0, duration = Infinity] = args;
+          const available = Math.min(duration, this.buffer.duration - offset) / this.playbackRate.value;
+          const row = { context, now, when, available };
+          scheduled.set(this, row);
+          tap.schedule.push(row);
+        }
+        return result;
+      };
+      AudioBufferSourceNode.prototype.stop = function (...args) {
+        const result = stop.apply(this, args);
+        const row = scheduled.get(this);
+        if (row) row.stopped = Math.max(this.context.currentTime, args[0] ?? 0);
+        return result;
+      };
+    }
     (window as unknown as { __tap: Tap }).__tap = tap;
     const connect = AudioNode.prototype.connect as (this: AudioNode, ...a: unknown[]) => AudioNode;
     AudioNode.prototype.connect = function (this: AudioNode, ...args: unknown[]) {
@@ -72,7 +104,7 @@ async function tapPreviewSound(page: Page) {
       }
       return connect.apply(this, args);
     } as typeof AudioNode.prototype.connect;
-  }, TAP);
+  }, { code: TAP, captureSchedule });
 }
 
 /**
@@ -91,7 +123,9 @@ async function playPreviewSound(page: Page, info: TestInfo): Promise<{ played: F
   await page.locator('.tl-scroll').evaluate((el) => { el.scrollLeft = 0; });
   await page.waitForTimeout(300);
   await page.evaluate(() => {
-    (window as unknown as { __tap: { chunks: unknown[] } }).__tap.chunks.length = 0;
+    const tap = (window as unknown as { __tap: Tap }).__tap;
+    tap.chunks.length = 0;
+    tap.schedule.length = 0;
     window.addEventListener('click', (e) => { // after the app's own handler (React listens on its root)
       // The path, not the target: React has already swapped the Play icon the tap landed on for Pause.
       if (!e.composedPath().some((n) => n instanceof Element && n.classList.contains('play-btn'))) return;
@@ -103,7 +137,7 @@ async function playPreviewSound(page: Page, info: TestInfo): Promise<{ played: F
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 30_000 }); // stopped at the end
   const { b64, rate, gaps, error, count, clock } = await page.evaluate(() => {
-    const { chunks, rate, sources, error } = (window as unknown as { __tap: Tap }).__tap;
+    const { chunks, rate, sources, error, schedule } = (window as unknown as { __tap: Tap }).__tap;
     const sequences = new Map<number, number>();
     const sequenceDiscontinuities: { chunk: number; node: number; previousSeq: number; seq: number }[] = [];
     const quantumGaps: ({ chunk: number; node: number } & QuantumGap)[] = [];
@@ -128,12 +162,12 @@ async function playPreviewSound(page: Page, info: TestInfo): Promise<{ played: F
     const u = new Uint8Array(all.buffer);
     let s = '';
     for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
-    const clock = { sources, activeNodes: [...sequences.keys()], discontinuities, sequenceDiscontinuities, quantumGaps };
+    const clock = { firstFrame: chunks[0]?.frame, schedule, sources, activeNodes: [...sequences.keys()], discontinuities, sequenceDiscontinuities, quantumGaps };
     return { b64: btoa(s), rate, gaps, clock, error, count: chunks.length };
   });
-  await info.attach('preview-audio-clock.json', {
-    body: JSON.stringify({ rate, chunks: count, gaps, error, ...clock }), contentType: 'application/json',
-  });
+  const report = JSON.stringify({ rate, chunks: count, gaps, error, ...clock });
+  if (captureSchedule) writeFileSync(info.outputPath('preview-audio-clock.json'), report);
+  await info.attach('preview-audio-clock.json', { body: report, contentType: 'application/json' });
   expect(error, 'the tap worklet loads').toBe('');
   expect(await page.evaluate(() => (window as unknown as { __busy?: number }).__busy), 'the page was kept busy after the tap').toBe(1);
   expect(count, 'the tap heard the preview').toBeGreaterThan(0);
