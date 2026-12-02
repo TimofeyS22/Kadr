@@ -6,13 +6,22 @@ import type { MediaPool } from './media';
 import { ContinuousSoundSink, NativeSink, ResilientSink, type SoundSink } from './sound';
 
 let AudioWindowMix: typeof Mix;
+const scheduledPcm: number[] = [];
 beforeAll(async () => {
   vi.stubGlobal('OffscreenCanvas', class { getContext() { return null; } });
   vi.stubGlobal('self', globalThis);
   vi.stubGlobal('OfflineAudioContext', class {
     readonly currentTime = 0;
     createGain() { return { connect() {}, gain: { setValueAtTime() {}, linearRampToValueAtTime() {} } }; }
-    createBufferSource() { return { playbackRate: { value: 1 }, connect() {}, start() {}, stop() {} }; }
+    createBufferSource() {
+      return {
+        buffer: null as AudioBuffer | null, playbackRate: { value: 1 }, connect() {}, stop() {},
+        start() {
+          const samples = this.buffer?.getChannelData?.(0);
+          if (samples) scheduledPcm.push(samples[0]);
+        },
+      };
+    }
     startRendering() { return Promise.resolve(null); }
   });
   ({ AudioWindowMix } = await import('./audio'));
@@ -55,6 +64,49 @@ it('reuses a trimmed 2× clip decoder across mix windows, then releases it befor
   expect(finishes).toEqual([1, 2]);
   mix.dispose();
   await expect(mix.render(4, 6)).rejects.toHaveProperty('name', 'AbortError');
+});
+
+it('renders distinct sources for restored clips sharing an ID and closes their cursors independently', async () => {
+  const clip = { kind: 'audio', id: 'shared', assetId: 'left', start: 0, duration: 2, in: 0, speed: 1, volume: 1, muted: false, fadeIn: 0, fadeOut: 0 };
+  const p = {
+    assets: { left: { hasAudio: true }, right: { hasAudio: true } },
+    tracks: [{ kind: 'audio', clips: [clip] }, { kind: 'audio', clips: [{ ...clip, assetId: 'right', duration: 4 }] }],
+  } as unknown as Project;
+  const opened: string[] = [];
+  const closed: string[] = [];
+  const pool = {
+    audioSink: vi.fn(async (id: string): Promise<SoundSink> => ({
+      async *buffers() {
+        opened.push(id);
+        const pcm = Float32Array.of(id === 'left' ? -0.5 : 0.25);
+        const buffer = { duration: 1, getChannelData: () => pcm } as unknown as AudioBuffer;
+        try {
+          for (let timestamp = 0; timestamp < 5; timestamp++) yield { timestamp, duration: 1, buffer };
+        } finally {
+          closed.push(id);
+        }
+      },
+    })),
+  };
+  const mix = new AudioWindowMix(p, pool as unknown as MediaPool, 48_000, new AbortController().signal, 2);
+  try {
+    await mix.render(0, 1);
+    expect(scheduledPcm.splice(0)).toEqual([-0.5, 0.25]);
+    expect(pool.audioSink.mock.calls).toEqual([['left'], ['right']]);
+    expect(closed).toEqual([]);
+
+    await mix.render(1, 2);
+    expect(scheduledPcm.splice(0)).toEqual([-0.5, 0.25]);
+    expect(closed).toEqual(['left']);
+
+    await mix.render(2, 3);
+    expect(scheduledPcm.splice(0)).toEqual([0.25]);
+    expect(opened).toEqual(['left', 'right']);
+  } finally {
+    mix.dispose();
+    scheduledPcm.length = 0;
+  }
+  await vi.waitFor(() => expect(closed).toEqual(['left', 'right']));
 });
 
 it('requests decoder return without waiting and discards a buffer that arrives after close', async () => {

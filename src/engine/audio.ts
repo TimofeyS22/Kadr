@@ -435,7 +435,8 @@ export function renderAudioWindow(p: Project, pool: MediaPool, from: number, to:
 
 /** Owns the forward-only clip decoders for one export mix pass. Offline contexts still render bounded windows. */
 export class AudioWindowMix {
-  private readonly active = new Map<string, { sink: ContinuousSoundSink; end: number }>();
+  // The export snapshot keeps clip objects across windows; restored clip IDs can repeat.
+  private readonly active = new Map<SoundClip, { sink: ContinuousSoundSink; end: number }>();
   private stopRender?: () => void;
   private closed = false;
 
@@ -451,14 +452,14 @@ export class AudioWindowMix {
 
   private async sinkFor(clip: SoundClip): Promise<SoundSink | null> {
     this.checkOpen();
-    const existing = this.active.get(clip.id);
+    const existing = this.active.get(clip);
     if (existing) return existing.sink;
     const sink = await this.pool.audioSink(soundAssetId(clip));
     this.checkOpen();
     if (!sink) return null;
     const end = clipEnd(clip);
     const cursor = new ContinuousSoundSink(sink, sourceTime(clip, end), this.nativeWindowSeconds);
-    this.active.set(clip.id, { sink: cursor, end });
+    this.active.set(clip, { sink: cursor, end });
     return cursor;
   }
 
@@ -479,10 +480,10 @@ export class AudioWindowMix {
     } finally {
       this.stopRender = undefined;
       this.signal.removeEventListener('abort', abort);
-      for (const [id, { sink, end }] of this.active) {
+      for (const [clip, { sink, end }] of this.active) {
         if (end > to) continue;
         sink.close();
-        this.active.delete(id);
+        this.active.delete(clip);
       }
     }
   }
