@@ -120,8 +120,26 @@ it.each(envelopeEdits)('updates automation in place on %s', (_name, remapDucks, 
   expect(envelopes).toHaveBeenCalledExactlyOnceWith(edited, expect.any(Array), remapDucks);
 });
 
+it('retains the music slots and refreshes their envelopes when a speaker is muted or restored', () => {
+  const project = fixture();
+  const { player, start } = playing(project);
+  const audibility = vi.spyOn(player.audio, 'updateAudibility');
+  const envelopes = vi.spyOn(player.audio, 'updateEnvelopes');
+  const muted = produce(project, (draft) => {
+    const clip = draft.tracks[0].clips[0];
+    if (clip.kind === 'video') clip.muted = true;
+  });
+  player.setProject(muted);
+  expect(start).not.toHaveBeenCalled();
+  expect(audibility).toHaveBeenLastCalledWith(muted, expect.any(Array), [1]);
+  expect(envelopes).toHaveBeenLastCalledWith(muted, expect.any(Array), true);
+  player.setProject(project);
+  expect(start).not.toHaveBeenCalled();
+  expect(audibility).toHaveBeenLastCalledWith(project, expect.any(Array), [undefined, 0]);
+  expect(envelopes).toHaveBeenLastCalledWith(project, expect.any(Array), true);
+});
+
 const audioChanges: [string, (draft: Project) => void][] = [
-  ['mute the speaker under ducked music', (p) => { const clip = p.tracks[0].clips[0]; if (clip.kind === 'video') clip.muted = true; }],
   ['mute and change an unknown field', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') Object.assign(clip, { muted: true, newSoundField: true }); }],
   ['non-finite clip volume', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.volume = Infinity; }],
   ['volume and an unknown field', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') Object.assign(clip, { volume: 0.75, newSoundField: true }); }],

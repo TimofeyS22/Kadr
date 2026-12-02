@@ -67,14 +67,15 @@ function sameClipFields(before: SoundClip, after: SoundClip, ignore: (keyof Soun
     && previous.every((key) => Object.hasOwn(after, key) && Object.is(before[key], after[key]));
 }
 
+interface AudibilityMapping { previous: (number | undefined)[]; remapDucks: boolean }
+
 /** Matches audible slots by timeline order so duplicate restored clip IDs remain independent. */
-function audibilityMapping(before: Project, after: Project): (number | undefined)[] | null {
+function audibilityMapping(before: Project, after: Project): AudibilityMapping | null {
   if (before.id !== after.id) return null;
   const previous = soundEntries(before, true), next = soundEntries(after, true);
   if (previous.length !== next.length) return null;
-  const ducks = [...previous, ...next].some((entry) => !entry.silent && entry.duck > 0);
   const indices: (number | undefined)[] = [];
-  let oldIndex = 0, changed = false;
+  let oldIndex = 0, changed = false, remapDucks = false;
   for (const [i, entry] of next.entries()) {
     const old = previous[i];
     const c = entry.clip, prev = old.clip;
@@ -86,14 +87,13 @@ function audibilityMapping(before: Project, after: Project): (number | undefined
       || !sameClipFields(prev, c, ['volume', 'muted'])
     )) return null;
     if (entry.silent !== old.silent) {
-      // Changing the speakers changes another slot's scheduled duck envelope.
-      if (ducks && entry.duck <= 0 && !c.guide) return null;
+      if (entry.duck <= 0 && !c.guide) remapDucks = true;
       changed = true;
     }
     if (!entry.silent) indices.push(old.silent ? undefined : oldIndex);
     if (!old.silent) oldIndex++;
   }
-  return changed ? indices : null;
+  return changed ? { previous: indices, remapDucks } : null;
 }
 
 export class Player {
@@ -193,8 +193,10 @@ export class Player {
         if (recheckDucks !== null) this.audio.updateEnvelopes(p, entries, recheckDucks);
         else {
           const previousSlots = previous ? audibilityMapping(previous, p) : null;
-          if (previousSlots) this.audio.updateAudibility(p, entries, previousSlots);
-          else this.audio.start(p, this.audio.heard(), this.pool);
+          if (previousSlots) {
+            this.audio.updateAudibility(p, entries, previousSlots.previous);
+            if (previousSlots.remapDucks) this.audio.updateEnvelopes(p, entries, true);
+          } else this.audio.start(p, this.audio.heard(), this.pool);
         }
       }
     }
