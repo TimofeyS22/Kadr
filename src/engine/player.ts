@@ -1,8 +1,8 @@
 // Preview playback: audio clock drives time; frames render asynchronously and drop when late.
 import { buildFrame, withoutLook } from '../core/frame';
-import { clamp, findClip, isMedia, projectDuration } from '../core/timeline';
+import { clamp, findClip, isMedia, projectDuration, soundAssetId } from '../core/timeline';
 import type { Project } from '../core/types';
-import { AudioEngine, duckRanges, soundEntries } from './audio';
+import { AudioEngine, duckRanges, soundEntries, type SoundEntry } from './audio';
 import { Compositor, type LayerBounds } from './compositor';
 import { MediaPool } from './media';
 import { resolveDrawables } from './render';
@@ -14,6 +14,18 @@ const PREVIEW_MAX_DIM = 1280;
 const PRELOAD_S = 0.7;
 /** How long a lost GPU context may take to come back before the preview gets a new canvas. */
 const CONTEXT_MS = 2500;
+
+/** Snapshot identity covers each clip's timing, sound settings and guide membership. Effective fades can also depend on its neighbors. */
+function sameSound(before: Project, after: Project, entries: SoundEntry[]): boolean {
+  if (before.id !== after.id) return false;
+  const previous = soundEntries(before);
+  return previous.length === entries.length && entries.every((entry, i) => {
+    const old = previous[i];
+    if (entry.clip !== old.clip || entry.fadeIn !== old.fadeIn || entry.fadeOut !== old.fadeOut || entry.duck !== old.duck) return false;
+    const asset = soundAssetId(entry.clip);
+    return before.assets[asset] === after.assets[asset];
+  });
+}
 
 export class Player {
   readonly pool = new MediaPool(PREVIEW_MAX_DIM);
@@ -95,15 +107,17 @@ export class Player {
   }
 
   setProject(p: Project | null): void {
-    const changed = p !== this.project;
+    const previous = this.project;
     this.project = p;
     if (!p) { this.pause(); return; }
-    if (!changed) return;
+    if (p === previous) return;
+    const entries = soundEntries(p);
     // Music lowered under speech cannot play until the speech is mapped. Mapped at Play, a talking video's sound was
     // decoded alongside the starting playback (seconds on Chromium) and the music came in late (QA, docs/11 §3.2).
-    if (soundEntries(p).some((e) => e.duck > 0)) setTimeout(() => { if (this.project === p) void duckRanges(p).catch(() => undefined); }, 0);
-    if (this.playing) this.audio.start(p, this.audio.heard(), this.pool); // on from what was heard: no jump of the latency
-    else this.requestRender();
+    if (entries.some((e) => e.duck > 0)) setTimeout(() => { if (this.project === p) void duckRanges(p).catch(() => undefined); }, 0);
+    if (!this.playing) this.requestRender();
+    // Keep scheduled sound for visual edits. A changed mix continues from the heard time, without a latency jump.
+    else if (!previous || !sameSound(previous, p, entries)) this.audio.start(p, this.audio.heard(), this.pool);
   }
 
   play(): void {

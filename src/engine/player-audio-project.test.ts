@@ -1,0 +1,86 @@
+import { produce } from 'immer';
+import { afterEach, expect, it, vi } from 'vitest';
+import { createAudioClip, createCaptionClip, createProject, createTextClip, createVideoClip } from '../core/defaults';
+import { CAPTION_PRESETS } from '../core/presets';
+import type { Asset, Project } from '../core/types';
+import { Player } from './player';
+
+function fixture() {
+  const project = createProject('Edit while playing', '9:16');
+  const speech: Asset = { id: 'speech', kind: 'video', name: 'Speech', mime: 'video/mp4',
+    size: 100, duration: 10, width: 640, height: 480, hasAudio: true };
+  const silent: Asset = { ...speech, id: 'silent', name: 'Silent', hasAudio: false };
+  const music: Asset = { ...speech, id: 'music', kind: 'audio', name: 'Music', mime: 'audio/mp4', width: 0, height: 0 };
+  project.assets = { speech, silent, music };
+  project.tracks[0].clips.push(createVideoClip(speech), createVideoClip(silent, 10));
+  project.tracks.push(
+    { id: 'music-track', kind: 'audio', clips: [{ ...createAudioClip(music), duck: 0.6 }] },
+    { id: 'titles', kind: 'overlay', clips: [
+      createTextClip(0, 'First title'),
+      createCaptionClip([{ t0: 0, t1: 1, text: 'Spoken' }], CAPTION_PRESETS[0]),
+    ] },
+  );
+  return project;
+}
+
+function playing(project: Project) {
+  vi.useFakeTimers();
+  vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  const player = new Player();
+  vi.spyOn(player.audio, 'unlock').mockImplementation(() => undefined);
+  vi.spyOn(player.audio, 'heard').mockReturnValue(3.125);
+  const start = vi.spyOn(player.audio, 'start').mockImplementation(() => undefined);
+  player.setProject(project);
+  player.play();
+  expect(start).toHaveBeenCalledExactlyOnceWith(project, 0, player.pool, true);
+  start.mockClear();
+  return { player, start };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+it('keeps the active mix when caption words and title style change', () => {
+  const project = fixture();
+  const { player, start } = playing(project);
+  const edited = produce(project, (draft) => {
+    const [title, caption] = draft.tracks[2].clips;
+    if (title.kind !== 'text' || caption.kind !== 'caption') throw new Error('Expected title and captions');
+    title.style.size = 0.08;
+    caption.words[0].text = 'Corrected';
+    title.duration = 25;
+  });
+  player.setProject(edited);
+  expect(start).not.toHaveBeenCalled();
+  expect(player.playing).toBe(true);
+  expect(player.duration).toBe(25);
+});
+
+const audioChanges: [string, (draft: Project) => void][] = [
+  ['clip volume', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.volume = 0.5; }],
+  ['clip mute', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.muted = true; }],
+  ['track mute', (p) => { p.tracks[1].muted = true; }],
+  ['add an audible clip', (p) => { p.tracks[1].clips.push(createAudioClip(p.assets.music, 11)); }],
+  ['remove an audible clip', (p) => { p.tracks[1].clips.pop(); }],
+  ['replace the referenced asset', (p) => { p.assets.music = { ...p.assets.music, size: 200 }; }],
+  ['switch the source asset', (p) => { const clip = p.tracks[0].clips[0]; if (clip.kind === 'video') clip.assetId = 'music'; }],
+  ['exclude the speaker as a guide', (p) => { const clip = p.tracks[0].clips[0]; if (clip.kind === 'video') clip.guide = true; }],
+  ['change ducking depth', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.duck = 0.25; }],
+  ['alter the audio crossfade from a silent neighbor', (p) => {
+    const clip = p.tracks[0].clips[1];
+    if (clip.kind === 'video') clip.transitionIn = { type: 'fade', duration: 0.5 };
+  }],
+  ['switch projects', (p) => { p.id = 'different-project'; }],
+];
+
+it.each(audioChanges)('restarts from the heard time after %s', (_name, update) => {
+  const project = fixture();
+  const { player, start } = playing(project);
+  const edited = produce(project, update);
+  player.setProject(edited);
+  expect(start).toHaveBeenCalledExactlyOnceWith(edited, 3.125, player.pool);
+});
