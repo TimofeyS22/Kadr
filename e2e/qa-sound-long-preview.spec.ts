@@ -195,6 +195,19 @@ for (const kind of ['processed', 'original'] as const) test(`long ${kind} AAC pl
     expect.soft(Math.abs(gain - 1), `level, ${name}`).toBeLessThan(0.03);
     expect.soft(rest, `left over, ${name}`).toBeLessThan(0.06);
   }
+  if (kind === 'original') {
+    // The usual dropout check starts at 50 ms. Verify the audible source edge independently.
+    const decoded = execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-i', first, '-ar', String(rate), '-ac', '1',
+      '-f', 'f32le', 'pipe:1'], { maxBuffer: 8 << 20 });
+    const samples = new Float32Array(decoded.buffer, decoded.byteOffset, decoded.byteLength / 4);
+    let error = 0, energy = 0;
+    for (let i = 0; i < Math.round(0.02 * rate); i++) {
+      error += (played[same.best + i] - samples[i]) ** 2;
+      energy += samples[i] ** 2;
+    }
+    expect(energy).toBeGreaterThan(0);
+    expect(Math.sqrt(error / energy), 'native Play keeps the first 20 ms of authored PCM').toBeLessThan(0.06);
+  }
   expect(batches, 'three decoded windows for each clip').toHaveLength(6);
   expect(Math.max(...batches), 'ten seconds plus preroll and the boundary AAC packets').toBeLessThan(10.15);
   await expect.poll(() => page.evaluate(() => window.previewBudget?.nodes.size)).toBe(0);

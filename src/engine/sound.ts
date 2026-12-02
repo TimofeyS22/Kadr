@@ -75,9 +75,9 @@ const SLICE_S = 2;
 /** Pause before a sound that decoded with neither decoder is tried again. */
 const RETRY_MS = 1000;
 
-function sliceBuffer(source: AudioBuffer, from: number, to: number): AudioBuffer {
-  const part = new AudioBuffer({ length: to - from, numberOfChannels: source.numberOfChannels, sampleRate: source.sampleRate });
-  for (let c = 0; c < source.numberOfChannels; c++) part.copyToChannel(source.getChannelData(c).subarray(from, to), c);
+function sliceBuffer(source: AudioBuffer, from: number, to: number, leading = 0): AudioBuffer {
+  const part = new AudioBuffer({ length: to - from + leading, numberOfChannels: source.numberOfChannels, sampleRate: source.sampleRate });
+  for (let c = 0; c < source.numberOfChannels; c++) part.copyToChannel(source.getChannelData(c).subarray(from, to), c, leading);
   return part;
 }
 
@@ -112,22 +112,54 @@ export class NativeSink implements SoundSink {
       const w1 = Math.min(end, w0 + windowSeconds);
       const got = await this.decode(w0 - PREROLL_S, w1, signal);
       signal?.throwIfAborted();
-      if (!got) continue;
-      const { buffer: whole, timestamp } = got;
+      if (!got) {
+        if (preview) throw new Error('Empty native audio window');
+        continue;
+      }
+      const { buffer: whole, timestamp, first } = got;
       const sr = whole.sampleRate;
-      for (let t = Math.max(w0, timestamp); t < w1 - 1e-6; t += SLICE_S) {
+      const from = Math.max(w0, preview ? first : timestamp);
+      const lost = Math.max(0, Math.round((timestamp - from) * sr));
+      if (preview && (lost > Math.round(PREROLL_S * sr) || Math.round((w1 - timestamp) * sr) > whole.length || timestamp >= w1)) {
+        throw new Error('Incomplete native audio window');
+      }
+      for (let t = from; t < w1 - 1e-6; t += SLICE_S) {
         signal?.throwIfAborted();
-        const i0 = Math.round((t - timestamp) * sr);
+        const i0 = Math.max(0, Math.round((t - timestamp) * sr));
         const i1 = Math.min(whole.length, Math.round((Math.min(w1, t + SLICE_S) - timestamp) * sr));
         if (i1 <= i0) break;
-        const buffer = sliceBuffer(whole, i0, i1);
-        yield { buffer, timestamp: timestamp + i0 / sr, duration: (i1 - i0) / sr, previewWindow: preview ? true : undefined };
+        const leading = t === from ? lost : 0;
+        const buffer = sliceBuffer(whole, i0, i1, leading);
+        if (leading && signal) await this.restoreLead(buffer, t, leading, signal);
+        yield { buffer, timestamp: leading ? t : timestamp + i0 / sr, duration: buffer.duration, previewWindow: preview ? true : undefined };
       }
     }
   }
 
-  /** The sound from t0 to t1 and the source time of its first sample, or null when nothing decodes. */
-  private async decode(t0: number, t1: number, signal?: AbortSignal): Promise<{ buffer: AudioBuffer; timestamp: number } | null> {
+  /** Refills only the short prefix that decodeAudioData trimmed, using the same real samples as export. */
+  private async restoreLead(out: AudioBuffer, start: number, frames: number, signal: AbortSignal): Promise<void> {
+    const { AudioBufferSink } = await loadMediabunny();
+    signal.throwIfAborted();
+    const rate = out.sampleRate;
+    const first = Math.round(start * rate);
+    const end = (first + frames) / rate;
+    let filled = 0;
+    for await (const { buffer, timestamp } of new AudioBufferSink(this.track).buffers(Math.max(0, start - PREROLL_S), end)) {
+      signal.throwIfAborted();
+      const offset = Math.round(timestamp * rate) - first;
+      if (offset > filled || buffer.sampleRate !== rate || buffer.numberOfChannels !== out.numberOfChannels) break;
+      const skip = filled - offset;
+      const count = Math.min(frames - filled, buffer.length - skip);
+      if (count <= 0) continue;
+      for (let c = 0; c < out.numberOfChannels; c++) out.copyToChannel(buffer.getChannelData(c).subarray(skip, skip + count), c, filled);
+      filled += count;
+      if (filled === frames) return;
+    }
+    throw new Error('Incomplete native audio prefix');
+  }
+
+  /** The decoded window, its anchored start time and the first authored packet's timestamp. */
+  private async decode(t0: number, t1: number, signal?: AbortSignal): Promise<{ buffer: AudioBuffer; timestamp: number; first: number } | null> {
     const list: EncodedPacket[] = [];
     const packets = (this.packets ??= new (await loadMediabunny()).EncodedPacketSink(this.track));
     let p = (await packets.getPacket(t0)) ?? (await packets.getFirstPacket());
@@ -140,10 +172,17 @@ export class NativeSink implements SoundSink {
     const codec = await this.track.getCodec();
     const decoderConfig = await this.track.getDecoderConfig();
     if (!codec || !decoderConfig) return null;
-    // A remux decoder can collapse stretched AAC packets. Keep the existing stream for an irregular preview clock.
-    if (signal && codec === 'aac' && !regularAacClock(list, decoderConfig.sampleRate)) throw new Error('Irregular AAC packet clock');
+    const rate = decoderConfig.sampleRate;
     const base = list[0].timestamp;
-    const expected = list[list.length - 1].timestamp + list[list.length - 1].duration - base;
+    let tail = list[list.length - 1];
+    if (signal && codec === 'aac') {
+      const short = Math.round(tail.duration * rate) < Math.round(list[0].duration * rate);
+      // A remux decoder can collapse irregular timing. Only the real end of the file can shorten a frame.
+      if (!regularAacClock(list, rate) || (short && p)) throw new Error('Irregular AAC packet clock');
+      // Keep the full encoded frame in the remux. buffers() clips playback to the real end of the track.
+      if (short) tail = list[list.length - 1] = tail.clone({ duration: list[0].duration });
+    }
+    const expected = tail.timestamp + tail.duration - base;
     const ctx = new OfflineAudioContext(1, 1, decoderConfig.sampleRate);
     const { CONTAINERS, packetsAsFile } = await import('./soundFile'); // only for a track the browser refused
     const tries = this.container >= 0 ? [this.container] : CONTAINERS.map((_, i) => i);
@@ -159,7 +198,7 @@ export class NativeSink implements SoundSink {
         signal?.throwIfAborted();
         this.container = i;
         // A decoder that trims its priming returns less than the packets hold: the cut is at the start.
-        return { buffer, timestamp: base + Math.max(0, expected - buffer.duration) };
+        return { buffer, timestamp: base + Math.max(0, expected - buffer.duration), first: base };
       } catch (e) {
         if (signal?.aborted) throw e;
         lastError = e;

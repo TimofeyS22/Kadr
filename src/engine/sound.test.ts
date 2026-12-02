@@ -32,7 +32,7 @@ class TestAudioBuffer {
   }
 
   getChannelData() { return this.samples; }
-  copyToChannel(samples: Float32Array) { this.samples.set(samples); }
+  copyToChannel(samples: Float32Array, _channel = 0, offset = 0) { this.samples.set(samples, offset); }
 }
 
 it('resumes WebCodecs at a failed native preview window without replaying overlap', async () => {
@@ -79,6 +79,7 @@ it('decodes two preview windows and aborts a waiting third before opening it', a
   const native = vi.spyOn(sink as unknown as { decode(): Promise<unknown> }, 'decode').mockImplementation(async () => ({
     buffer: new TestAudioBuffer({ length: 100 }),
     timestamp: native.mock.calls.length === 1 ? 0 : 10,
+    first: native.mock.calls.length === 1 ? 0 : 10,
   }));
   const stream = sink.buffers(0, 26, 10, { signal: controller.signal, waitForSource });
   try {
@@ -103,16 +104,17 @@ it('decodes two preview windows and aborts a waiting third before opening it', a
 });
 
 it.each([
-  { name: 'negative priming and a shortened tail', frames: [1024, 1024, 768], irregular: false },
-  { name: 'a stretched interior packet', frames: [1024, 2048, 1024], irregular: true },
-  { name: 'a stretched last packet', frames: [1024, 1024, 2048], irregular: true },
-])('checks AAC timing before the native remux for $name', async ({ frames, irregular }) => {
+  { name: 'negative priming and a shortened tail', frames: [1024, 1024, 768], irregular: false, more: false },
+  { name: 'a shortened packet before the tail', frames: [1024, 1024, 768, 1024], irregular: true, more: true },
+  { name: 'a stretched interior packet', frames: [1024, 2048, 1024], irregular: true, more: false },
+  { name: 'a stretched last packet', frames: [1024, 1024, 2048], irregular: true, more: false },
+])('checks AAC timing before the native remux for $name', async ({ frames, irregular, more }) => {
   const rate = 48_000;
   let sample = -1024;
   const packets = frames.map((length, index) => {
     const packet = { timestamp: sample / rate, duration: length / rate, index };
     sample += length;
-    return packet;
+    return { ...packet, clone: vi.fn((changes: Partial<typeof packet>) => ({ ...packet, ...changes })) };
   });
   vi.mocked(loadMediabunny).mockResolvedValueOnce({
     EncodedPacketSink: class {
@@ -126,10 +128,56 @@ it.each([
   vi.stubGlobal('OfflineAudioContext', class { constructor() { throw opened; } });
   try {
     const sink = new NativeSink(track);
-    const result = sink.buffers(0, 1, 10, { signal: new AbortController().signal, waitForSource: async () => undefined }).next();
-    if (irregular) await expect(result).rejects.toThrow('Irregular AAC packet clock');
-    else await expect(result).rejects.toBe(opened);
+    const end = more ? packets.at(-1)!.timestamp : 1;
+    const result = sink.buffers(0, end, 10, { signal: new AbortController().signal, waitForSource: async () => undefined }).next();
+    if (irregular) {
+      await expect(result).rejects.toThrow('Irregular AAC packet clock');
+      expect(packets.some((packet) => packet.clone.mock.calls.length > 0)).toBe(false);
+    } else {
+      await expect(result).rejects.toBe(opened);
+      expect(packets.at(-1)!.clone).toHaveBeenCalledExactlyOnceWith({ duration: 1024 / rate });
+    }
   } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(['prefix', 'gap', 'tail'] as const)('checks that a native preview window covers the authored %s', async (scenario) => {
+  vi.stubGlobal('AudioBuffer', TestAudioBuffer);
+  const whole = new TestAudioBuffer({ length: scenario === 'tail' ? 18 : 19 });
+  whole.getChannelData().fill(6);
+  const track = { computeDuration: async () => 2 } as InputAudioTrack;
+  const sink = new NativeSink(track);
+  vi.spyOn(sink as unknown as { decode(): Promise<unknown> }, 'decode').mockResolvedValue({
+    buffer: whole, timestamp: 0.1, first: -0.1,
+  });
+  const closed = vi.fn();
+  const head = new TestAudioBuffer({ length: 2 });
+  head.getChannelData().set([2, 5]);
+  vi.mocked(loadMediabunny).mockResolvedValue({
+    AudioBufferSink: class {
+      async *buffers() {
+        try {
+          yield { buffer: head, timestamp: scenario === 'gap' ? 0.1 : -0.1, duration: 0.2 };
+        } finally {
+          closed();
+        }
+      }
+    },
+  } as unknown as Awaited<ReturnType<typeof loadMediabunny>>);
+  const stream = sink.buffers(0, 2, 10, { signal: new AbortController().signal, waitForSource: async () => undefined });
+  try {
+    if (scenario === 'prefix') {
+      const { value } = await stream.next();
+      expect(value).toMatchObject({ timestamp: 0, duration: 2, previewWindow: true });
+      expect([...(value as { buffer: AudioBuffer }).buffer.getChannelData(0)]).toEqual([5, ...new Array<number>(19).fill(6)]);
+    } else {
+      await expect(stream.next()).rejects.toThrow(scenario === 'gap' ? 'Incomplete native audio prefix' : 'Incomplete native audio window');
+    }
+    expect(closed).toHaveBeenCalledTimes(scenario === 'tail' ? 0 : 1);
+  } finally {
+    await stream.return();
+    vi.mocked(loadMediabunny).mockReset();
     vi.unstubAllGlobals();
   }
 });
