@@ -71,3 +71,17 @@ export function timeFractionToU(points: number[], f: number): number {
 export function subCurve(points: number[], u0: number, u1: number, n = CURVE_POINTS): number[] {
   return Array.from({ length: n }, (_, i) => Math.round(clampRate(curveAt(points, u0 + ((u1 - u0) * i) / (n - 1))) * 1000) / 1000);
 }
+
+/** Split a source interval at the existing table knots, where the source-to-timeline slope changes. */
+export function* curveSourceIntervals(inPoint: number, span: number, from: number, to: number): Generator<[number, number]> {
+  const first = Math.max(1, Math.floor(((from - inPoint) / span) * K) + 1);
+  let start = from;
+  for (let k = first; k < K; k++) {
+    const end = inPoint + span * (k / K);
+    if (end >= to) break;
+    if (end <= start) continue;
+    yield [start, end];
+    start = end;
+  }
+  if (to > start) yield [start, to];
+}

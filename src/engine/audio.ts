@@ -3,6 +3,7 @@
 import { duckBreakpoints, duckGain, mergeRanges } from '../core/duck';
 import { withoutGuides } from '../core/music';
 import { speechRanges } from '../core/silence';
+import { curveSourceIntervals } from '../core/speed';
 import { clipEnd, fitFades, soundAssetId, sourceSpan, sourceTime, timelineTimeOf } from '../core/timeline';
 import type { Project, SoundClip } from '../core/types';
 import { MediaError, PEAKS_PER_SEC, waveform, type MediaPool } from './media';
@@ -110,30 +111,35 @@ async function scheduleClip(o: ScheduleOpts): Promise<void> {
   for (const x of points.slice(1)) gain.gain.linearRampToValueAtTime(envelope(e, x, ducks), Math.max(floor, at(x)));
 
   const s0 = sourceTime(c, t0), s1 = sourceTime(c, t1);
+  const span = c.curve ? sourceSpan(c) : 0;
   for await (const { buffer, timestamp, previewWindow } of o.stream ?? o.sink.buffers(Math.max(0, s0 - PREROLL_S), s1)) {
     if (o.signal?.aborted) return;
     const b0 = Math.max(timestamp, s0), b1 = Math.min(timestamp + buffer.duration, s1);
     if (b1 <= b0) continue;
-    const tl0 = timelineTimeOf(c, b0);
-    const tl1 = timelineTimeOf(c, b1);
-    if (tl1 <= tl0) continue;
-    const rate = (b1 - b0) / (tl1 - tl0); // follows speed curves buffer by buffer
-    if (!previewWindow && o.pace) await o.pace(tl0);
-    if (o.signal?.aborted) return;
-    let when = at(tl0);
-    let offset = b0 - timestamp;
-    const now = ctx.currentTime;
-    if (when < now) { offset += (now - when) * rate; when = now; } // started late: skip what already passed
-    const end = at(tl1);
-    if (end <= when) continue;
-    const node = ctx.createBufferSource();
-    node.buffer = buffer;
-    node.playbackRate.value = rate;
-    node.connect(gain);
-    node.start(when, offset);
-    node.stop(end);
-    o.keep(node);
-    node.onended = () => o.drop?.(node); // one node per decoded buffer: release them as they finish
+    // The curve's table is linear within each source cell. A decoder boundary may trim a cell but cannot change its rate.
+    const parts = c.curve ? curveSourceIntervals(c.in, span, b0, b1) : [[b0, b1]];
+    for (const [start, stop] of parts) {
+      const tl0 = timelineTimeOf(c, start);
+      const tl1 = timelineTimeOf(c, stop);
+      if (tl1 <= tl0) continue;
+      const rate = (stop - start) / (tl1 - tl0);
+      if (!previewWindow && o.pace) await o.pace(tl0);
+      if (o.signal?.aborted) return;
+      let when = at(tl0);
+      let offset = start - timestamp;
+      const now = ctx.currentTime;
+      if (when < now) { offset += (now - when) * rate; when = now; } // started late: skip what already passed
+      const end = at(tl1);
+      if (end <= when) continue;
+      const node = ctx.createBufferSource();
+      node.buffer = buffer;
+      node.playbackRate.value = rate;
+      node.connect(gain);
+      node.start(when, offset);
+      node.stop(end);
+      o.keep(node);
+      node.onended = () => o.drop?.(node);
+    }
   }
 }
 
