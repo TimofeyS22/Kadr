@@ -4,7 +4,14 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
 const captureSchedule = process.env.KADR_QA_AUDIO_SCHEDULE === '1';
 
 type QuantumGap = { offset: number; previous: number; frame: number };
-type TapSamples = { frame: number; d: Float32Array; seq: number; quantumGaps?: QuantumGap[] };
+const QUANTUM = 128;
+const BLOCK = 4096;
+// Integers through 2²⁴ are exactly representable in Float32. Keep a bit of headroom for interpolation.
+const MARKER_FRAMES = 2 ** 23;
+const MARKER_TOLERANCE = 2;
+
+type TransportChunk = { node: number; seq: number; frames: number; markers: number[] };
+type TapSamples = { frame: number; d: Float32Array; seq: number; markers: number[]; quantumGaps?: QuantumGap[] };
 type TapChunk = TapSamples & { context: number; node: number };
 type ScheduledBuffer = {
   context: number; now: number; when: number; available: number; stopped?: number;
@@ -16,21 +23,45 @@ type Tap = {
   schedule: ScheduledBuffer[];
 };
 
+/** Validate each quantum against a native ramp carried alongside its PCM, including across messages. */
+export function captureError(chunks: readonly TransportChunk[]): string | null {
+  const first = chunks[0];
+  const anchor = first?.markers[0];
+  if (anchor === undefined || !Number.isFinite(anchor)) return 'missing native marker';
+  let frames = 0;
+  let previousSeq = first.seq - 1;
+  for (const { node, seq, frames: count, markers } of chunks) {
+    if (node !== first.node || seq !== previousSeq + 1) return `capture message sequence: node ${node}, seq ${seq}, previous ${previousSeq}`;
+    if (count !== BLOCK || markers.length !== BLOCK / QUANTUM * 2) return `incomplete capture message ${seq}`;
+    for (let i = 0; i < markers.length; i += 2) {
+      const expected = anchor + frames;
+      if (expected >= MARKER_FRAMES - QUANTUM
+        || ![markers[i] - expected, markers[i + 1] - (expected + QUANTUM - 1)].every((offset) => Math.abs(offset) <= MARKER_TOLERANCE)) {
+        return `native marker discontinuity at frame ${frames}: expected ${expected}, got ${markers[i]}…${markers[i + 1]}`;
+      }
+      frames += QUANTUM;
+    }
+    previousSeq = seq;
+  }
+  return null;
+}
+
 // The preview tap of e2e/editor.spec.ts («WYSIWYG for sound»), as it is there.
 /**
  * Taps the preview mixer on the audio thread: an AudioWorklet sees every 128-sample render quantum of what the
  * realtime context sends to the speakers, numbered, and outputs silence. (A ScriptProcessor runs on the main
  * thread and repeats or drops blocks when it is busy — it made dropouts that were not in the preview.)
  */
-export async function tapPreviewSound(page: Page) {
-  const TAP = `
+export const PREVIEW_TAP = `
     registerProcessor('tap', class extends AudioWorkletProcessor {
       constructor() {
         super(); this.buf = new Float32Array(4096); this.n = 0; this.seq = 0;
-        this.previous = undefined; this.quantumGaps = undefined;
+        this.previous = undefined; this.quantumGaps = undefined; this.markers = [];
       }
       process(inputs) {
         const ch = inputs[0];
+        const marker = inputs[1][0];
+        this.markers.push(marker?.[0] ?? NaN, marker?.[127] ?? NaN);
         if (this.previous !== undefined && currentFrame !== this.previous + 128) {
           (this.quantumGaps ??= []).push({ offset: this.n, previous: this.previous, frame: currentFrame });
         }
@@ -38,14 +69,16 @@ export async function tapPreviewSound(page: Page) {
         for (let i = 0; i < 128; i++) this.buf[this.n + i] = ch.length > 1 ? (ch[0][i] + ch[1][i]) / 2 : ch.length ? ch[0][i] : 0;
         this.n += 128;
         if (this.n === 4096) {
-          this.port.postMessage({ frame: currentFrame + 128 - 4096, d: this.buf, seq: this.seq++, quantumGaps: this.quantumGaps });
-          this.buf = new Float32Array(4096); this.n = 0; this.quantumGaps = undefined;
+          this.port.postMessage({ frame: currentFrame + 128 - 4096, d: this.buf, seq: this.seq++, markers: this.markers, quantumGaps: this.quantumGaps });
+          this.buf = new Float32Array(4096); this.n = 0; this.quantumGaps = undefined; this.markers = [];
         }
         return true;
       }
     });`;
-  await page.route('**/__tap-worklet.js', (r) => r.fulfill({ contentType: 'text/javascript', body: TAP }));
-  await page.addInitScript(({ code, captureSchedule }) => {
+
+export async function tapPreviewSound(page: Page) {
+  await page.route('**/__tap-worklet.js', (r) => r.fulfill({ contentType: 'text/javascript', body: PREVIEW_TAP }));
+  await page.addInitScript(({ code, captureSchedule, markerFrames }) => {
     const blob = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
     const tap: Tap = { chunks: [], rate: 0, error: '', sources: [], schedule: [] };
     const contexts = new WeakMap<AudioContext, number>();
@@ -86,7 +119,13 @@ export async function tapPreviewSound(page: Page) {
         tap.sources.push({ context, node: nodeId, rate: ctx.sampleRate });
         tap.rate = ctx.sampleRate;
         void ctx.audioWorklet.addModule(new URL('__tap-worklet.js', location.href).href).catch(() => ctx.audioWorklet.addModule(blob)).then(() => {
-          const node = new AudioWorkletNode(ctx, 'tap');
+          const node = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 2 });
+          // Native audio automation advances with rendering even when the worklet's JS frame label is stale.
+          const clock = new ConstantSourceNode(ctx, { offset: 0 });
+          clock.offset.setValueAtTime(0, 0);
+          clock.offset.linearRampToValueAtTime(markerFrames, markerFrames / ctx.sampleRate);
+          clock.start();
+          connect.call(clock, node, 0, 1);
           node.port.onmessage = (event: MessageEvent<TapSamples>) =>
             tap.chunks.push({ ...event.data, context, node: nodeId });
           connect.call(master, node);
@@ -96,7 +135,7 @@ export async function tapPreviewSound(page: Page) {
       }
       return connect.apply(this, args);
     } as typeof AudioNode.prototype.connect;
-  }, { code: TAP, captureSchedule });
+  }, { code: PREVIEW_TAP, captureSchedule, markerFrames: MARKER_FRAMES });
 }
 
 /**
@@ -133,7 +172,7 @@ export async function playPreviewSound(page: Page, info: TestInfo, beforeMeasure
   await beforeMeasuredPlay?.();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 30_000 }); // stopped at the end
-  const { b64, rate, gaps, error, count, clock } = await page.evaluate(() => {
+  const { b64, rate, error, count, clock, transport } = await page.evaluate(() => {
     const { chunks, rate, sources, error, schedule } = (window as unknown as { __tap: Tap }).__tap;
     const sequences = new Map<number, number>();
     const sequenceDiscontinuities: { chunk: number; node: number; previousSeq: number; seq: number }[] = [];
@@ -160,16 +199,18 @@ export async function playPreviewSound(page: Page, info: TestInfo, beforeMeasure
     let s = '';
     for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
     const clock = { firstFrame: chunks[0]?.frame, schedule, sources, activeNodes: [...sequences.keys()], discontinuities, sequenceDiscontinuities, quantumGaps };
-    return { b64: btoa(s), rate, gaps, clock, error, count: chunks.length };
+    const transport = chunks.map(({ node, seq, d, markers }) => ({ node, seq, frames: d.length, markers }));
+    return { b64: btoa(s), rate, clock: { gaps, ...clock }, error, count: chunks.length, transport };
   });
-  const report = JSON.stringify({ rate, chunks: count, gaps, error, ...clock });
+  const transportError = captureError(transport);
+  const report = JSON.stringify({ rate, chunks: count, error, ...clock, transportError });
   const name = from === 0 ? 'preview-audio-clock.json' : `preview-audio-clock-${from}s.json`;
   if (captureSchedule) writeFileSync(info.outputPath(name), report);
   await info.attach(name, { body: report, contentType: 'application/json' });
   expect(error, 'the tap worklet loads').toBe('');
   expect(await page.evaluate(() => (window as unknown as { __busy?: number }).__busy), 'the page was kept busy after the tap').toBe(1);
   expect(count, 'the tap heard the preview').toBeGreaterThan(0);
-  expect.soft(gaps, 'the tap saw every render quantum').toBe(0);
+  expect.soft(transportError, 'the tap saw every render quantum and message').toBeNull();
   const tb = Buffer.from(b64, 'base64');
   return { played: new Float32Array(tb.buffer, tb.byteOffset, tb.byteLength / 4), rate };
 }
