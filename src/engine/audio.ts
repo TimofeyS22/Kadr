@@ -76,8 +76,11 @@ interface EnvelopeSchedule {
 }
 
 function scheduleEnvelope({ param, from, to }: EnvelopeSchedule, knots: EnvelopeKnot[], at: (tl: number) => number, floor: number, cut?: number): void {
-  const points = envelopeWindow(knots, cut ?? from, to);
-  if (cut !== undefined) param.cancelScheduledValues(Math.max(floor, at(cut)));
+  // A decoder that opened late joins the gain curve at the same clock position as its PCM.
+  const resume = cut ?? Math.max(from, from + (floor - at(from)));
+  if (resume >= to) return;
+  const points = envelopeWindow(knots, resume, to);
+  if (cut !== undefined) param.cancelScheduledValues(Math.max(floor, at(resume)));
   const [[start, gain], ...later] = points;
   param.setValueAtTime(gain, Math.max(floor, at(start)));
   for (const [tl, value] of later) param.linearRampToValueAtTime(value, Math.max(floor, at(tl)));

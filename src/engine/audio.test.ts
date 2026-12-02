@@ -297,3 +297,51 @@ it('applies the newest envelope at the current clock and ignores a superseded du
     vi.unstubAllGlobals();
   }
 });
+
+it('starts late audio at the interpolated gain and skips automation if the clip already ended', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('AudioScheduledSourceNode', class {});
+  const makeGain = () => ({
+    gain: { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+    connect: vi.fn(), disconnect: vi.fn(),
+  });
+  const master = makeGain();
+  const ctx = { currentTime: 0, createGain: vi.fn(makeGain) };
+  const makeClip = (assetId: string, duration: number) => ({
+    id: assetId, kind: 'audio', assetId, start: 0, duration, in: 0, speed: 1, volume: 1,
+    muted: false, fadeIn: 0, fadeOut: 5,
+  }) as SoundClip;
+  const playing = makeClip('playing', 12), expired = makeClip('expired', 7);
+  const p = {
+    tracks: [{ kind: 'audio', clips: [playing, expired] }],
+    assets: { playing: { hasAudio: true }, expired: { hasAudio: true } },
+  } as unknown as Project;
+  let release!: () => void;
+  const pending = new Promise<void>((ready) => { release = ready; });
+  const drain = vi.fn();
+  const pool = {
+    async audioSink() {
+      await pending;
+      return { async *buffers() { drain(); } };
+    },
+  } as unknown as MediaPool;
+  const engine = new AudioEngine();
+  Object.assign(engine, { ctx, master });
+  try {
+    engine.start(p, 0, pool);
+    await vi.advanceTimersByTimeAsync(0);
+    ctx.currentTime = 8.05;
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    const [active, , ended] = ctx.createGain.mock.results.map(({ value }) => value.gain);
+    expect(active.setValueAtTime).toHaveBeenCalledExactlyOnceWith(0.8, 8.05);
+    expect(active.linearRampToValueAtTime).toHaveBeenCalledExactlyOnceWith(0, 12.05);
+    expect(ended.setValueAtTime).not.toHaveBeenCalled();
+    expect(drain).toHaveBeenCalledTimes(2);
+  } finally {
+    engine.stop();
+    release();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
