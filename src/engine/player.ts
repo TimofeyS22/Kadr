@@ -42,6 +42,37 @@ function retainedSound(before: Project, after: Project, entries: SoundEntry[]): 
   return volumes ? 'volumes' : 'same';
 }
 
+/** Matches audible slots by timeline order so duplicate restored clip IDs remain independent. */
+function audibilityMapping(before: Project, after: Project): (number | undefined)[] | null {
+  if (before.id !== after.id) return null;
+  const previous = soundEntries(before, true), next = soundEntries(after, true);
+  if (previous.length !== next.length) return null;
+  const ducks = [...previous, ...next].some((entry) => !entry.silent && entry.duck > 0);
+  const fields = (c: SoundClip) => (Object.keys(c) as (keyof SoundClip)[]).filter((key) => key !== 'volume' && key !== 'muted');
+  const indices: (number | undefined)[] = [];
+  let oldIndex = 0, changed = false;
+  for (const [i, entry] of next.entries()) {
+    const old = previous[i];
+    const c = entry.clip, prev = old.clip;
+    const asset = soundAssetId(c);
+    if (entry.fadeIn !== old.fadeIn || entry.fadeOut !== old.fadeOut || entry.duck !== old.duck
+      || before.assets[asset] !== after.assets[asset]) return null;
+    if (c !== prev && (
+      !Number.isFinite(c.volume) || c.volume < 0 || !Number.isFinite(prev.volume) || prev.volume < 0
+      || fields(c).length !== fields(prev).length
+      || fields(prev).some((key) => !Object.hasOwn(c, key) || !Object.is(c[key], prev[key]))
+    )) return null;
+    if (entry.silent !== old.silent) {
+      // Changing the speakers changes another slot's scheduled duck envelope.
+      if (ducks && entry.duck <= 0 && !c.guide) return null;
+      changed = true;
+    }
+    if (!entry.silent) indices.push(old.silent ? undefined : oldIndex);
+    if (!old.silent) oldIndex++;
+  }
+  return changed ? indices : null;
+}
+
 export class Player {
   readonly pool = new MediaPool(PREVIEW_MAX_DIM);
   private rasterizer = new TextRasterizer();
@@ -134,8 +165,11 @@ export class Player {
     else {
       const retained = previous ? retainedSound(previous, p, entries) : null;
       if (retained === 'volumes') this.audio.updateVolumes(entries);
-      // A structurally changed mix continues from what was heard.
-      else if (!retained) this.audio.start(p, this.audio.heard(), this.pool);
+      else if (!retained) {
+        const previousSlots = previous ? audibilityMapping(previous, p) : null;
+        if (previousSlots) this.audio.updateAudibility(p, entries, previousSlots);
+        else this.audio.start(p, this.audio.heard(), this.pool);
+      }
     }
   }
 

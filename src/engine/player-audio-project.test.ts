@@ -75,27 +75,36 @@ it('updates gain without restarting the positive-volume mix', () => {
   ]));
 });
 
-it('restarts when an initially zero-volume clip becomes audible', () => {
-  const project = produce(fixture(), (draft) => {
-    const clip = draft.tracks[1].clips[0];
-    if (clip.kind === 'audio') clip.volume = 0;
-  });
-  const { player, start, levels } = playing(project);
-  const edited = produce(project, (draft) => {
-    const clip = draft.tracks[1].clips[0];
-    if (clip.kind === 'audio') clip.volume = 0.75;
-  });
-  player.setProject(edited);
-  expect(start).toHaveBeenCalledExactlyOnceWith(edited, 3.125, player.pool);
-  expect(levels).not.toHaveBeenCalled();
+const audibilityEdits: [string, (project: Project, silent: boolean) => void][] = [
+  ['zero volume', (p, silent) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.volume = silent ? 0 : 0.75; }],
+  ['clip mute', (p, silent) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.muted = silent; }],
+  ['track mute', (p, silent) => { p.tracks[1].muted = silent; }],
+];
+
+it.each(audibilityEdits)('remaps audible slots on %s and its reversal', (_name, update) => {
+  const project = fixture();
+  const { player, start } = playing(project);
+  const audibility = vi.spyOn(player.audio, 'updateAudibility');
+  // The track we silence is the ducked music, so changing it does not alter who ducks the other slots.
+  const muted = produce(project, (draft) => update(draft, true));
+  player.setProject(muted);
+  expect(start).not.toHaveBeenCalled();
+  expect(audibility).toHaveBeenLastCalledWith(muted, expect.arrayContaining([
+    expect.objectContaining({ clip: muted.tracks[0].clips[0] }),
+  ]), [0]);
+  const restored = produce(muted, (draft) => update(draft, false));
+  player.setProject(restored);
+  expect(start).not.toHaveBeenCalled();
+  expect(audibility).toHaveBeenLastCalledWith(restored, expect.arrayContaining([
+    expect.objectContaining({ clip: restored.tracks[1].clips[0], duck: 0.6 }),
+  ]), [0, undefined]);
 });
 
 const audioChanges: [string, (draft: Project) => void][] = [
-  ['clip volume becomes zero', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.volume = 0; }],
+  ['mute the speaker under ducked music', (p) => { const clip = p.tracks[0].clips[0]; if (clip.kind === 'video') clip.muted = true; }],
+  ['mute and change an unknown field', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') Object.assign(clip, { muted: true, newSoundField: true }); }],
   ['non-finite clip volume', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.volume = Infinity; }],
   ['volume and an unknown field', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') Object.assign(clip, { volume: 0.75, newSoundField: true }); }],
-  ['clip mute', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.muted = true; }],
-  ['track mute', (p) => { p.tracks[1].muted = true; }],
   ['add an audible clip', (p) => { p.tracks[1].clips.push(createAudioClip(p.assets.music, 11)); }],
   ['remove an audible clip', (p) => { p.tracks[1].clips.pop(); }],
   ['replace the referenced asset', (p) => { p.assets.music = { ...p.assets.music, size: 200 }; }],

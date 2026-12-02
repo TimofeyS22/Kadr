@@ -10,15 +10,17 @@ import { MediaError, PEAKS_PER_SEC, waveform, type MediaPool } from './media';
 import { ContinuousSoundSink, type SoundBuffer, type SoundSink } from './sound';
 import { isStorageError } from '../storage/reader';
 
-export interface SoundEntry { clip: SoundClip; fadeIn: number; fadeOut: number; duck: number }
+export interface SoundEntry { clip: SoundClip; fadeIn: number; fadeOut: number; duck: number; silent?: true }
 
 /** Audible clips with effective fades (main-track transitions crossfade the sound too). */
-export function soundEntries(p: Project): SoundEntry[] {
+export function soundEntries(p: Project, includeSilent = false): SoundEntry[] {
   const out: SoundEntry[] = [];
   for (const track of p.tracks) {
-    if (track.muted) continue;
+    if (track.muted && !includeSilent) continue;
     track.clips.forEach((c, i) => {
-      if ((c.kind !== 'video' && c.kind !== 'audio') || c.muted || c.volume <= 0) return;
+      if (c.kind !== 'video' && c.kind !== 'audio') return;
+      const silent = !!track.muted || c.muted || c.volume <= 0;
+      if (silent && !includeSilent) return;
       if (!p.assets[soundAssetId(c)]?.hasAudio) return;
       let fadeIn = c.fadeIn, fadeOut = c.fadeOut;
       if (track.kind === 'main') {
@@ -27,7 +29,7 @@ export function soundEntries(p: Project): SoundEntry[] {
         if (next && next.kind !== 'audio' && next.transitionIn) fadeOut = Math.max(fadeOut, next.transitionIn.duration);
       }
       [fadeIn, fadeOut] = fitFades(c.duration, fadeIn, fadeOut);
-      out.push({ clip: c, fadeIn, fadeOut, duck: c.duck ?? 0 });
+      out.push({ clip: c, fadeIn, fadeOut, duck: c.duck ?? 0, ...(silent && { silent: true }) });
     });
   }
   return out;
@@ -70,6 +72,20 @@ function envelope(e: SoundEntry, t: number, ducks: [number, number][], volume: n
 }
 
 interface ClipLevel { value: number; node?: GainNode }
+interface ClipSlot {
+  controller: AbortController;
+  nodes: Set<AudioNode>;
+  level: ClipLevel;
+}
+
+function stopSlot(slot: ClipSlot): void {
+  slot.controller.abort();
+  for (const n of slot.nodes) {
+    if (n instanceof AudioScheduledSourceNode) try { n.stop(); } catch { /* not started */ }
+    n.disconnect();
+  }
+  slot.nodes.clear();
+}
 
 interface ScheduleOpts {
   ctx: BaseAudioContext;
@@ -183,9 +199,9 @@ async function primed(it: AsyncGenerator<SoundBuffer, void, unknown>, seconds: n
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  private nodes = new Set<AudioNode>();
   // Keep soundEntries order even for clips already ended. Restored projects can reuse a clip ID.
-  private levels: (ClipLevel | undefined)[] = [];
+  private slots: (ClipSlot | undefined)[] = [];
+  private openSlot?: (project: Project, entry: SoundEntry, from: number, soon: boolean, native: boolean) => ClipSlot;
   private abort: AbortController | null = null;
   private startCtx = 0;
   private startTl = 0;
@@ -257,27 +273,26 @@ export class AudioEngine {
     this.abort = ac;
     this.startCtx = Infinity; // holds now() at t
     const at = (tl: number) => this.startCtx + (tl - t);
-    const pace = async (tl: number, ahead = LOOKAHEAD) => {
-      while (!ac.signal.aborted && tl - this.now() > ahead) await sleep(100);
-    };
     const ready: Promise<unknown>[] = [];
     let go!: () => void;
     const clock = new Promise<void>((r) => { go = r; });
     ac.signal.addEventListener('abort', () => go()); // waiting tasks see the abort and release what they opened
-    for (const [i, entry] of soundEntries(p).entries()) {
+    const openSlot = (project: Project, entry: SoundEntry, from: number, soon: boolean, native: boolean): ClipSlot => {
       const c = entry.clip;
-      if (clipEnd(c) <= t) continue;
-      const level: ClipLevel = { value: c.volume };
-      this.levels[i] = level;
-      const soon = wait && c.start <= t + PRIME_S;
+      const slot: ClipSlot = { controller: new AbortController(), nodes: new Set(), level: { value: c.volume } };
+      const signal = slot.controller.signal;
+      const pace = async (tl: number, ahead = LOOKAHEAD) => {
+        while (!signal.aborted && tl - this.now() > ahead) await sleep(100);
+      };
       const opened = (async () => {
         if (!soon) { await clock; await pace(c.start); }
-        if (ac.signal.aborted) return null;
-        const preview = wait ? { signal: ac.signal, waitForSource: (time: number) => pace(timelineTimeOf(c, time), 0) } : undefined;
+        if (signal.aborted) return null;
+        const preview = native ? { signal, waitForSource: (time: number) => pace(timelineTimeOf(c, time), 0) } : undefined;
         const sink = await pool.audioSink(soundAssetId(c), preview);
-        const ducks = entry.duck > 0 ? await duckRanges(p) : undefined;
-        if (!sink || ac.signal.aborted) return null;
-        const head = soon ? await primed(sink.buffers(Math.max(0, sourceTime(c, Math.max(t, c.start)) - PREROLL_S), sourceTime(c, clipEnd(c))), PRIME_S + PREROLL_S) : null;
+        if (!sink || signal.aborted) return null;
+        const ducks = entry.duck > 0 ? await duckRanges(project) : undefined;
+        if (signal.aborted) return null;
+        const head = soon ? await primed(sink.buffers(Math.max(0, sourceTime(c, Math.max(from, c.start)) - PREROLL_S), sourceTime(c, clipEnd(c))), PRIME_S + PREROLL_S) : null;
         return { sink, ducks, head };
       })();
       if (soon) ready.push(opened.catch(() => undefined));
@@ -285,10 +300,19 @@ export class AudioEngine {
         const o = await opened;
         if (!o) return;
         await clock;
-        if (ac.signal.aborted) { o.head?.close(); return; }
-        await scheduleClip({ ctx, out: master, sink: o.sink, entry, from: t, to: Infinity, at, keep: (n) => this.nodes.add(n), drop: (n) => { n.disconnect(); this.nodes.delete(n); }, pace, signal: ac.signal, ducks: o.ducks, stream: o.head?.stream, level });
-      })().catch((e) => { if (!ac.signal.aborted) this.onError?.(e); });
-    }
+        if (signal.aborted) { o.head?.close(); return; }
+        await scheduleClip({
+          ctx, out: master, sink: o.sink, entry, from, to: Infinity, at,
+          keep: (n) => slot.nodes.add(n), drop: (n) => { if (slot.nodes.delete(n)) n.disconnect(); },
+          pace, signal, ducks: o.ducks, stream: o.head?.stream, level: slot.level,
+        });
+      })().catch((e) => { if (!signal.aborted) this.onError?.(e); });
+      return slot;
+    };
+    this.openSlot = openSlot;
+    this.slots = soundEntries(p).map((entry) => clipEnd(entry.clip) <= t
+      ? undefined
+      : openSlot(p, entry, t, wait && entry.clip.start <= t + PRIME_S, wait));
     const run = () => {
       if (ac.signal.aborted) return;
       this.startCtx = ctx.currentTime + 0.05;
@@ -302,11 +326,28 @@ export class AudioEngine {
   updateVolumes(entries: SoundEntry[]): void {
     const time = this.ctx?.currentTime ?? 0;
     for (const [i, { clip }] of entries.entries()) {
-      const level = this.levels[i];
+      const level = this.slots[i]?.level;
       if (!level || level.value === clip.volume || !Number.isFinite(clip.volume) || clip.volume <= 0) continue;
       level.value = clip.volume;
       level.node?.gain.setValueAtTime(level.value, time);
     }
+  }
+
+  /** Changes audibility on the shared playback clock. Indices refer to the former audible entries. */
+  updateAudibility(p: Project, entries: SoundEntry[], previous: (number | undefined)[]): void {
+    const open = this.openSlot;
+    if (!open) return;
+    const old = this.slots;
+    const retained = new Set(previous);
+    old.forEach((slot, i) => { if (slot && !retained.has(i)) stopSlot(slot); });
+    const from = this.now();
+    this.slots = entries.map((entry, i) => {
+      const matched = previous[i];
+      if (matched !== undefined) return old[matched];
+      if (clipEnd(entry.clip) <= from) return undefined;
+      return open(p, entry, from, false, true);
+    });
+    this.updateVolumes(entries);
   }
 
   /** Silences playback (e.g. while recording a voice-over) without affecting the mix. */
@@ -317,12 +358,9 @@ export class AudioEngine {
   stop(): void {
     this.abort?.abort();
     this.abort = null;
-    for (const n of this.nodes) {
-      if (n instanceof AudioScheduledSourceNode) try { n.stop(); } catch { /* not started */ }
-      n.disconnect();
-    }
-    this.nodes.clear();
-    this.levels.length = 0;
+    for (const slot of this.slots) if (slot) stopSlot(slot);
+    this.slots = [];
+    this.openSlot = undefined;
   }
 
   dispose(): void {

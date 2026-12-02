@@ -164,3 +164,78 @@ it('uses absolute live levels with duplicate clip IDs, including later sources, 
     vi.unstubAllGlobals();
   }
 });
+
+it('cancels just the muted slot, reopens on the shared clock, and discards an aborted decode', async () => {
+  vi.useFakeTimers();
+  class Source {
+    buffer?: AudioBuffer;
+    playbackRate = { value: 1 };
+    connect = vi.fn();
+    disconnect = vi.fn();
+    start = vi.fn();
+    stop = vi.fn();
+  }
+  vi.stubGlobal('AudioScheduledSourceNode', Source);
+  const makeGain = () => ({
+    gain: { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+    connect: vi.fn(), disconnect: vi.fn(),
+  });
+  const master = makeGain();
+  const ctx = { currentTime: 0, createGain: vi.fn(makeGain), createBufferSource: vi.fn(() => new Source()) };
+  const makeClip = (assetId: string, muted: boolean) => ({
+    id: 'repeated', kind: 'audio', assetId, start: 0, duration: 12, in: 0, speed: 1,
+    volume: 1, muted, fadeIn: 0, fadeOut: 0,
+  }) as SoundClip;
+  const backing = makeClip('backing', false), target = makeClip('target', true);
+  const project = {
+    tracks: [{ kind: 'audio', clips: [target, backing] }],
+    assets: { backing: { hasAudio: true }, target: { hasAudio: true } },
+  } as unknown as Project;
+  const chunks = { async *buffers() { yield { buffer: { duration: 8 } as AudioBuffer, timestamp: 0, duration: 8 }; } };
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  let attempts = 0;
+  const audioSink = vi.fn(async (id: string, _preview?: PreviewAudio) => {
+    if (id === 'target' && ++attempts > 1) await pending;
+    return chunks;
+  });
+  const engine = new AudioEngine();
+  Object.assign(engine, { ctx, master });
+  const entries = (clips: SoundClip[]) => clips.map((clip) => ({ clip, fadeIn: 0, fadeOut: 0, duck: 0 }));
+  try {
+    engine.start(project, 0, { audioSink } as unknown as MediaPool, true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audioSink.mock.calls.map(([id]) => id)).toEqual(['backing']);
+    const primary = ctx.createBufferSource.mock.results[0].value;
+    expect(primary.start).toHaveBeenCalledExactlyOnceWith(0.05, 0);
+
+    ctx.currentTime = 3.05;
+    const audible = { ...target, muted: false, volume: 0.5 };
+    engine.updateAudibility(project, entries([audible, backing]), [undefined, 0]);
+    await vi.advanceTimersByTimeAsync(0);
+    const branch = ctx.createBufferSource.mock.results[1].value;
+    expect(branch.start).toHaveBeenCalledExactlyOnceWith(3.05, 3);
+    expect(ctx.createGain.mock.results[3].value.gain.value).toBe(0.5);
+
+    engine.updateAudibility(project, entries([backing]), [1]);
+    expect(branch.disconnect).toHaveBeenCalledOnce();
+    expect(branch.stop).toHaveBeenLastCalledWith();
+    expect(audioSink.mock.calls[1][1]?.signal.aborted).toBe(true);
+    expect(primary.disconnect).not.toHaveBeenCalled();
+
+    engine.updateAudibility(project, entries([audible, backing]), [undefined, 0]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audioSink.mock.calls[2][1]?.signal.aborted).toBe(false);
+    engine.stop();
+    expect(primary.disconnect).toHaveBeenCalledOnce();
+    expect(audioSink.mock.calls[2][1]?.signal.aborted).toBe(true);
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ctx.createBufferSource).toHaveBeenCalledTimes(2);
+  } finally {
+    engine.stop();
+    release();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
