@@ -184,7 +184,8 @@ export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private nodes = new Set<AudioNode>();
-  private levels = new Map<string, ClipLevel>();
+  // Keep soundEntries order even for clips already ended. Restored projects can reuse a clip ID.
+  private levels: (ClipLevel | undefined)[] = [];
   private abort: AbortController | null = null;
   private startCtx = 0;
   private startTl = 0;
@@ -263,11 +264,11 @@ export class AudioEngine {
     let go!: () => void;
     const clock = new Promise<void>((r) => { go = r; });
     ac.signal.addEventListener('abort', () => go()); // waiting tasks see the abort and release what they opened
-    for (const entry of soundEntries(p)) {
+    for (const [i, entry] of soundEntries(p).entries()) {
       const c = entry.clip;
       if (clipEnd(c) <= t) continue;
       const level: ClipLevel = { value: c.volume };
-      this.levels.set(c.id, level);
+      this.levels[i] = level;
       const soon = wait && c.start <= t + PRIME_S;
       const opened = (async () => {
         if (!soon) { await clock; await pace(c.start); }
@@ -300,8 +301,8 @@ export class AudioEngine {
   /** Updates only volumes in the current playback, including clips whose streams have not opened yet. */
   updateVolumes(entries: SoundEntry[]): void {
     const time = this.ctx?.currentTime ?? 0;
-    for (const { clip } of entries) {
-      const level = this.levels.get(clip.id);
+    for (const [i, { clip }] of entries.entries()) {
+      const level = this.levels[i];
       if (!level || level.value === clip.volume || !Number.isFinite(clip.volume) || clip.volume <= 0) continue;
       level.value = clip.volume;
       level.node?.gain.setValueAtTime(level.value, time);
@@ -321,7 +322,7 @@ export class AudioEngine {
       n.disconnect();
     }
     this.nodes.clear();
-    this.levels.clear();
+    this.levels.length = 0;
   }
 
   dispose(): void {
