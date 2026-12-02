@@ -6,9 +6,9 @@ const captureSchedule = process.env.KADR_QA_AUDIO_SCHEDULE === '1';
 type QuantumGap = { offset: number; previous: number; frame: number };
 const QUANTUM = 128;
 const BLOCK = 4096;
-// Integers through 2²⁴ are exactly representable in Float32. Keep a bit of headroom for interpolation.
-const MARKER_FRAMES = 2 ** 23;
-const MARKER_TOLERANCE = 2;
+// Two coprime periods stay exact with 64 KiB of mono PCM. Their joint phase repeats after 67,100,672 frames.
+export const MARKER_PERIODS = [8191, 8192] as const;
+const MARKER_CYCLE = MARKER_PERIODS[0] * MARKER_PERIODS[1];
 
 type TransportChunk = { node: number; seq: number; frames: number; markers: number[] };
 type TapSamples = { frame: number; d: Float32Array; seq: number; markers: number[]; quantumGaps?: QuantumGap[] };
@@ -26,18 +26,26 @@ type Tap = {
 /** Validate each quantum against a native ramp carried alongside its PCM, including across messages. */
 export function captureError(chunks: readonly TransportChunk[]): string | null {
   const first = chunks[0];
-  const anchor = first?.markers[0];
-  if (anchor === undefined || !Number.isFinite(anchor)) return 'missing native marker';
+  const anchors = first?.markers.slice(0, 4);
+  if (!anchors || !MARKER_PERIODS.every((period, lane) => {
+    const value = anchors[lane * 2];
+    return Number.isInteger(value) && value >= 1 && value <= period;
+  })) return 'missing native marker';
   let frames = 0;
   let previousSeq = first.seq - 1;
   for (const { node, seq, frames: count, markers } of chunks) {
     if (node !== first.node || seq !== previousSeq + 1) return `capture message sequence: node ${node}, seq ${seq}, previous ${previousSeq}`;
-    if (count !== BLOCK || markers.length !== BLOCK / QUANTUM * 2) return `incomplete capture message ${seq}`;
-    for (let i = 0; i < markers.length; i += 2) {
-      const expected = anchor + frames;
-      if (expected >= MARKER_FRAMES - QUANTUM
-        || ![markers[i] - expected, markers[i + 1] - (expected + QUANTUM - 1)].every((offset) => Math.abs(offset) <= MARKER_TOLERANCE)) {
-        return `native marker discontinuity at frame ${frames}: expected ${expected}, got ${markers[i]}…${markers[i + 1]}`;
+    if (count !== BLOCK || markers.length !== BLOCK / QUANTUM * 4) return `incomplete capture message ${seq}`;
+    for (let i = 0; i < markers.length; i += 4) {
+      if (frames + QUANTUM > MARKER_CYCLE) return 'capture exceeds native marker cycle';
+      for (const [lane, period] of MARKER_PERIODS.entries()) {
+        const phase = anchors[lane * 2] - 1 + frames;
+        const expectedFirst = phase % period + 1;
+        const expectedLast = (phase + QUANTUM - 1) % period + 1;
+        const first = markers[i + lane * 2], last = markers[i + lane * 2 + 1];
+        if (first !== expectedFirst || last !== expectedLast) {
+          return `native marker discontinuity at frame ${frames}: lane ${lane}, expected ${expectedFirst}…${expectedLast}, got ${first}…${last}`;
+        }
       }
       frames += QUANTUM;
     }
@@ -60,8 +68,10 @@ export const PREVIEW_TAP = `
       }
       process(inputs) {
         const ch = inputs[0];
-        const marker = inputs[1][0];
-        this.markers.push(marker?.[0] ?? NaN, marker?.[127] ?? NaN);
+        for (let lane = 1; lane <= 2; lane++) {
+          const marker = inputs[lane][0];
+          this.markers.push(marker?.[0] ?? NaN, marker?.[127] ?? NaN);
+        }
         if (this.previous !== undefined && currentFrame !== this.previous + 128) {
           (this.quantumGaps ??= []).push({ offset: this.n, previous: this.previous, frame: currentFrame });
         }
@@ -78,18 +88,18 @@ export const PREVIEW_TAP = `
 
 export async function tapPreviewSound(page: Page) {
   await page.route('**/__tap-worklet.js', (r) => r.fulfill({ contentType: 'text/javascript', body: PREVIEW_TAP }));
-  await page.addInitScript(({ code, captureSchedule, markerFrames }) => {
+  await page.addInitScript(({ code, captureSchedule, markerPeriods }) => {
     const blob = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
     const tap: Tap = { chunks: [], rate: 0, error: '', sources: [], schedule: [] };
     const contexts = new WeakMap<AudioContext, number>();
     let nextContext = 0;
+    const startAudioBuffer = AudioBufferSourceNode.prototype.start;
     if (captureSchedule) {
       const scheduled = new WeakMap<AudioBufferSourceNode, ScheduledBuffer>();
-      const start = AudioBufferSourceNode.prototype.start;
       const stop = AudioBufferSourceNode.prototype.stop;
       AudioBufferSourceNode.prototype.start = function (...args) {
         const now = this.context.currentTime;
-        const result = start.apply(this, args);
+        const result = startAudioBuffer.apply(this, args);
         const context = this.context instanceof AudioContext ? contexts.get(this.context) : undefined;
         if (context !== undefined && this.buffer) {
           const [when = 0, offset = 0, duration = Infinity] = args;
@@ -119,13 +129,18 @@ export async function tapPreviewSound(page: Page) {
         tap.sources.push({ context, node: nodeId, rate: ctx.sampleRate });
         tap.rate = ctx.sampleRate;
         void ctx.audioWorklet.addModule(new URL('__tap-worklet.js', location.href).href).catch(() => ctx.audioWorklet.addModule(blob)).then(() => {
-          const node = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 2 });
-          // Native audio automation advances with rendering even when the worklet's JS frame label is stale.
-          const clock = new ConstantSourceNode(ctx, { offset: 0 });
-          clock.offset.setValueAtTime(0, 0);
-          clock.offset.linearRampToValueAtTime(markerFrames, markerFrames / ctx.sampleRate);
-          clock.start();
-          connect.call(clock, node, 0, 1);
+          const node = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: markerPeriods.length + 1 });
+          // Native same-rate PCM stays sample-exact, unlike a float AudioParam ramp.
+          for (const [lane, period] of markerPeriods.entries()) {
+            const clock = ctx.createBufferSource();
+            const buffer = ctx.createBuffer(1, period, ctx.sampleRate);
+            const samples = buffer.getChannelData(0);
+            for (let i = 0; i < period; i++) samples[i] = i + 1;
+            clock.buffer = buffer;
+            clock.loop = true;
+            connect.call(clock, node, 0, lane + 1);
+            startAudioBuffer.call(clock, 0);
+          }
           node.port.onmessage = (event: MessageEvent<TapSamples>) =>
             tap.chunks.push({ ...event.data, context, node: nodeId });
           connect.call(master, node);
@@ -135,7 +150,7 @@ export async function tapPreviewSound(page: Page) {
       }
       return connect.apply(this, args);
     } as typeof AudioNode.prototype.connect;
-  }, { code: PREVIEW_TAP, captureSchedule, markerFrames: MARKER_FRAMES });
+  }, { code: PREVIEW_TAP, captureSchedule, markerPeriods: MARKER_PERIODS });
 }
 
 /**
@@ -157,7 +172,7 @@ export async function playPreviewSound(page: Page, info: TestInfo, beforeMeasure
     const tap = (window as unknown as { __tap: Tap }).__tap;
     tap.chunks.length = 0;
     tap.schedule.length = 0;
-    const state = window as Window & { __busy: number };
+    const state = window as unknown as { __busy: number };
     state.__busy = 0;
     const blockPlay = (e: MouseEvent) => { // after the app's own handler (React listens on its root)
       // The path: React has already swapped the Play icon the tap landed on for Pause.

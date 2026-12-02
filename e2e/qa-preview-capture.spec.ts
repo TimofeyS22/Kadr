@@ -1,10 +1,10 @@
 import { runInNewContext } from 'node:vm';
 import { expect, test } from '@playwright/test';
-import { captureError, PREVIEW_TAP } from './soundPreview';
+import { captureError, MARKER_PERIODS, PREVIEW_TAP } from './soundPreview';
 
 type Chunk = Parameters<typeof captureError>[0][number];
 type Payload = { seq: number; d: Float32Array; markers: number[]; quantumGaps?: unknown[] };
-type Fault = 'stale-label' | 'skip-quantum' | 'duplicate-quantum' | 'drop-message';
+type Fault = 'stale-label' | 'skip-quantum' | 'duplicate-quantum' | 'drop-message' | 'skip-marker-period';
 
 function capture(fault: Fault) {
   const chunks: (Chunk & { quantumGaps?: unknown[] })[] = [];
@@ -25,10 +25,11 @@ function capture(fault: Fault) {
   for (let quantum = 0; quantum < 128; quantum++) {
     if (fault === 'skip-quantum' && quantum === 32) continue;
     const start = quantum * 128;
-    const input = fault === 'duplicate-quantum' && quantum === 32 ? start - 128 : start;
+    const offset = fault === 'duplicate-quantum' && quantum === 32 ? -128 : 0;
     scope.currentFrame = fault === 'stale-label' && quantum === 31 ? start - 128 : start;
-    const markers = Float32Array.from({ length: 128 }, (_, i) => input + i);
-    processor.process([[Float32Array.from(markers, (sample) => sample / 16384)], [markers]]);
+    const input = start + offset + (fault === 'skip-marker-period' && quantum >= 32 ? MARKER_PERIODS[1] : 0);
+    const markers = MARKER_PERIODS.map((period) => [Float32Array.from({ length: 128 }, (_, i) => (input + i) % period + 1)]);
+    processor.process([[Float32Array.from({ length: 128 }, (_, i) => (input + i) / 32768)], ...markers]);
   }
   return chunks;
 }
@@ -52,4 +53,8 @@ test('capture rejects a duplicated quantum at constant PCM length', () => {
 
 test('capture rejects a missing sequenced message', () => {
   expect(captureError(capture('drop-message'))).toContain('capture message sequence');
+});
+
+test('capture rejects a jump of one entire marker period', () => {
+  expect(captureError(capture('skip-marker-period'))).toContain('native marker discontinuity at frame 4096: lane 0');
 });
