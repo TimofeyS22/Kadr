@@ -111,7 +111,7 @@ for (const kind of ['volume', 'visual'] as const) test(`an original AAC ${kind} 
   expect.soft(normalized, kind === 'visual' ? 'PCM stays continuous through the visual edit' : 'all PCM across the transition agrees with a single gain change').toBeLessThan(0.06);
 });
 
-for (const edit of ['mute', 'zero volume'] as const) test(`an AAC ${edit} round trip keeps the other track in phase during Play (Q-22, Q-23)`, async ({ page }, info) => {
+for (const edit of ['mute', 'zero volume', 'delete and undo'] as const) test(`an AAC ${edit} round trip keeps the other track in phase during Play (Q-22, Q-23)`, async ({ page }, info) => {
   mkdirSync(info.outputDir, { recursive: true });
   const backing = info.outputPath('backing.m4a'), target = info.outputPath('target.m4a');
   loopSpeech('speech_en.mp4', backing);
@@ -136,6 +136,18 @@ for (const edit of ['mute', 'zero volume'] as const) test(`an AAC ${edit} round 
     edits = (async () => {
       await reached(2.6);
       await expect(pause).toBeVisible();
+      if (edit === 'delete and undo') {
+        uiMute = await uiTime();
+        await tool(page, 'Delete').click();
+        await expect(clips).toHaveCount(1);
+        await reached(6);
+        await expect(pause).toBeVisible();
+        uiRestore = await uiTime();
+        await page.keyboard.press('Control+z');
+        await expect(clips).toHaveCount(2);
+        await expect(pause).toBeVisible();
+        return;
+      }
       await tool(page, 'Volume').click();
       if (edit === 'mute') {
         const mute = page.getByRole('switch', { name: 'Mute', exact: true });
