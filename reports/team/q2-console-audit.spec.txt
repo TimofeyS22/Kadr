@@ -1,0 +1,38 @@
+
+test('Q-2 control clean', async ({ page }) => {
+  await page.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Local stub</title>' }));
+  await page.goto('./');
+});
+
+test('Q-2 control forbidden POST', async ({ page }) => {
+  let intercepted = 0;
+  await page.route('**/*', async (route) => {
+    if (route.request().method() === 'POST') intercepted++;
+    await route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Local stub</title>' });
+  });
+  await page.goto('./');
+  const message = page.waitForEvent('console', (m) => m.text() === 'Q-2 stub console marker');
+  const status = await page.evaluate(async () => {
+    console.error('Q-2 stub console marker');
+    return (await fetch('./privacy-control', { method: 'POST', body: 'local stub' })).status;
+  });
+  await message;
+  expect(status).toBe(200);
+  expect(intercepted).toBe(1);
+});
+
+test('Q-2 control console only', async ({ page }) => {
+  await page.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Local stub</title>' }));
+  await page.goto('./');
+  const message = page.waitForEvent('console', (m) => m.text() === 'Q-2 stub console marker');
+  await page.evaluate(() => console.error('Q-2 stub console marker'));
+  await message;
+});
+
+test('Q-2 control page error', async ({ page }) => {
+  await page.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Local stub</title>' }));
+  await page.goto('./');
+  const error = page.waitForEvent('pageerror');
+  await page.evaluate(() => { setTimeout(() => { throw new Error('Q-2 stub page error'); }, 0); });
+  expect((await error).message).toContain('Q-2 stub page error');
+});

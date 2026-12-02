@@ -59,14 +59,14 @@ export function audits(opts: { locale?: 'en' | 'ru'; quick?: boolean } = {}) {
     }, { locale: opts.locale ?? 'en', quick: opts.quick ?? false });
   });
   test.afterEach(async ({ page }, info) => {
+    const unexplained = [...new Set(state.console)].filter((m) => !EXPLAINED_CONSOLE.some((x) => x.re.test(m)) && !state.expected.some((re) => re.test(m)));
+    if (unexplained.length) fs.writeFileSync(info.outputPath('console-errors.txt'), unexplained.join('\n'));
     const outside = state.network.filter((r) => !ALLOWED_HOSTS.some((h) => h.test(new URL(r.url).hostname)));
     expect(outside.map((r) => `${r.method} ${r.url}`), 'requests to hosts outside the CSP allow-list').toEqual([]);
     const sent = state.network.filter((r) => (r.method !== 'GET' && r.method !== 'HEAD') && !(new URL(r.url).pathname.endsWith('/share-target')));
     expect(sent.map((r) => `${r.method} ${r.url} (${r.body} bytes)`), 'requests that send data').toEqual([]);
     expect(state.blocked.filter((u) => !KNOWN_BLOCKED.some((h) => h.test(new URL(u).hostname))), 'connections the CSP had to block').toEqual([]);
     expect(state.pageErrors, 'uncaught errors in the page').toEqual([]);
-    const unexplained = [...new Set(state.console)].filter((m) => !EXPLAINED_CONSOLE.some((x) => x.re.test(m)) && !state.expected.some((re) => re.test(m)));
-    if (unexplained.length) fs.writeFileSync(info.outputPath('console-errors.txt'), unexplained.join('\n'));
     expect(unexplained, 'console errors nobody has explained (QA matrix Q-2)').toEqual([]);
     if (!page.isClosed()) expect(await page.evaluate(() => (window as unknown as { __toastErrors?: string[] }).__toastErrors ?? []), 'error toasts').toEqual([]);
   });

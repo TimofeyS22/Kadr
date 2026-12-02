@@ -63,14 +63,17 @@ test.beforeEach(async ({ page }) => {
   page.on('pageerror', (e) => pageErrors.push(e.message));
 });
 test.afterEach(async ({ page }, info) => {
-  if (info.title === CAMERA_FRAME_CASE && info.status !== info.expectedStatus) await attachCameraFrameEvidence(page, info);
+  try {
+    if (info.title === CAMERA_FRAME_CASE && info.status !== info.expectedStatus) await attachCameraFrameEvidence(page, info);
+  } finally {
+    // Console errors are collected for triage (docs/11), not failed on: some come from the browser itself.
+    if (consoleErrors.length) fs.appendFileSync(consoleLog, `## ${info.project.name} › ${info.title}\n${[...new Set(consoleErrors)].join('\n')}\n\n`);
+  }
   const outside = network.filter((r) => !ALLOWED_HOSTS.some((h) => h.test(new URL(r.url).hostname)));
   expect(outside.map((r) => `${r.method} ${r.url}`), 'requests to hosts outside the CSP allow-list').toEqual([]);
   const sent = network.filter((r) => (r.method !== 'GET' && r.method !== 'HEAD') && !(new URL(r.url).pathname.endsWith('/share-target')));
   expect(sent.map((r) => `${r.method} ${r.url} (${r.body} bytes)`), 'requests that send data').toEqual([]);
   expect(blocked.filter((u) => !KNOWN_BLOCKED.some((h) => h.test(new URL(u).hostname))), 'connections the CSP had to block').toEqual([]);
-  // Console errors are collected for triage (docs/11), not failed on: some come from the browser itself.
-  if (consoleErrors.length) fs.appendFileSync(consoleLog, `## ${info.project.name} › ${info.title}\n${[...new Set(consoleErrors)].join('\n')}\n\n`);
   expect(pageErrors, 'uncaught errors in the page').toEqual([]);
   expect(await page.evaluate(() => (window as unknown as { __toastErrors: string[] }).__toastErrors) ?? [], 'error toasts').toEqual([]);
 });
