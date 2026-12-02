@@ -22,3 +22,19 @@ it('drops looks that are not a list or are all broken', () => {
   expect(saneStyle({ ...base, lines: [null, 3] } as unknown as TextStyle).lines).toBeUndefined();
   expect(saneStyle(base).lines).toBeUndefined();
 });
+
+
+it('retains explicit null and undefined and leaves the input style untouched', () => {
+  const style: TextStyle = {
+    ...base,
+    stroke: null,
+    background: null,
+    outline2: undefined,
+    letterSpacing: undefined,
+    copies: [{ color: '#123456', x: -0.75, y: 0, depth: false }],
+  };
+  const expected = structuredClone(style);
+  const drawn = saneStyle(style);
+  expect(drawn).toStrictEqual({ ...expected, copies: [{ color: '#123456', x: -0.5, y: 0, depth: false }] });
+  expect(style).toStrictEqual(expected);
+});

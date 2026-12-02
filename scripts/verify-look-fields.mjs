@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const temp = mkdtempSync(join(tmpdir(), 'kadr-look-fields-'));
-const files = ['src/core/frame.ts', 'src/core/restore.ts'];
+const files = ['src/core/frame.ts', 'src/core/restore.ts', 'src/core/style.ts'];
 const compiler = join(root, 'node_modules/typescript/bin/tsc');
 const args = [compiler, '-p', 'tsconfig.json', '--pretty', 'false'];
 const run = { cwd: temp, encoding: 'utf8' };
@@ -29,7 +29,7 @@ try {
   replace(join(temp, 'src/core/timeline.ts'), /const LOOK_FIELDS: Record<keyof Look, 1> = \{/, '$& auditLookFlag: 1,');
   replace(join(temp, 'src/core/types.ts'), /export interface Sound \{/, '$&\n  auditSoundFlag?: boolean;');
   replace(join(temp, 'src/core/timeline.ts'), /const SOUND_FIELDS: Record<keyof Sound, 1> = \{/, '$& auditSoundFlag: 1,');
-  replace(join(temp, 'src/core/types.ts'), /export interface TextStyle \{/, '$&\n  auditTextStyleFlag?: boolean;');
+  replace(join(temp, 'src/core/types.ts'), /export interface TextStyle \{/, '$&\n  auditTextStyleLimit?: number;');
   replace(join(temp, 'src/core/types.ts'), /export interface ProjectSettings \{/, '$&\n  auditSettingsFlag?: boolean;');
   replace(join(temp, 'src/core/types.ts'), /export interface LineLook \{/, '$&\n  auditLineFlag?: boolean;');
   replace(join(temp, 'src/core/types.ts'), /background: \{ color: string; opacity: number;/, '$& auditTextBoxFlag?: boolean;');
@@ -42,7 +42,8 @@ try {
     ['src/core/restore.ts', 'auditLookFlag'],
     ['src/core/restore.ts', 'auditSoundFlag'],
     ['src/core/timeline.ts', 'auditSoundFlag'],
-    ['src/core/restore.ts', 'auditTextStyleFlag'],
+    ['src/core/restore.ts', 'auditTextStyleLimit'],
+    ['src/core/style.ts', 'auditTextStyleLimit'],
     ['src/core/restore.ts', 'auditSettingsFlag'],
     ['src/core/restore.ts', 'auditLineFlag'],
     ['src/core/restore.ts', 'auditTextBoxFlag'],
@@ -59,7 +60,16 @@ try {
   for (const [file, field] of expected) {
     assert.ok(diagnostics.some((line) => line.startsWith(file) && line.includes('TS2741') && line.includes(field)), diagnostics.join('\n'));
   }
-  console.log('Compilation rejects missing model rules, including nested fields and sound processing.');
+  // Teaching restore about the new style field must leave a separate error at the drawing boundary.
+  replace(join(temp, 'src/core/restore.ts'), /const REPAIR_TEXT_STYLE: [^\n]+ = \{/, '$&\n  auditTextStyleLimit: (st) => optional(st, "auditTextStyleLimit", isNum),');
+  const limits = spawnSync(process.execPath, args, run);
+  if (limits.error) throw limits.error;
+  const limitErrors = (limits.stdout + limits.stderr).split('\n').filter((line) => line.includes('error TS'));
+  assert.equal(limitErrors.length, expected.length - 1, limitErrors.join('\n'));
+  const styleErrors = limitErrors.filter((line) => line.includes('auditTextStyleLimit'));
+  assert.equal(styleErrors.length, 1, limitErrors.join('\n'));
+  assert.match(styleErrors[0], /^src\/core\/style\.ts.*TS2741/);
+  console.log('Compilation rejects missing model rules, including text drawing limits after teaching restore.');
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
