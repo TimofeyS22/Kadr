@@ -35,7 +35,8 @@ function playing(project: Project) {
   player.play();
   expect(start).toHaveBeenCalledExactlyOnceWith(project, 0, player.pool, true);
   start.mockClear();
-  return { player, start };
+  const levels = vi.spyOn(player.audio, 'updateVolumes');
+  return { player, start, levels };
 }
 
 afterEach(() => {
@@ -60,8 +61,39 @@ it('keeps the active mix when caption words and title style change', () => {
   expect(player.duration).toBe(25);
 });
 
+it('updates gain without restarting the positive-volume mix', () => {
+  const project = fixture();
+  const { player, start, levels } = playing(project);
+  const edited = produce(project, (draft) => {
+    const clip = draft.tracks[1].clips[0];
+    if (clip.kind === 'audio') clip.volume = 0.75;
+  });
+  player.setProject(edited);
+  expect(start).not.toHaveBeenCalled();
+  expect(levels).toHaveBeenCalledExactlyOnceWith(expect.arrayContaining([
+    expect.objectContaining({ clip: edited.tracks[1].clips[0], duck: 0.6 }),
+  ]));
+});
+
+it('restarts when an initially zero-volume clip becomes audible', () => {
+  const project = produce(fixture(), (draft) => {
+    const clip = draft.tracks[1].clips[0];
+    if (clip.kind === 'audio') clip.volume = 0;
+  });
+  const { player, start, levels } = playing(project);
+  const edited = produce(project, (draft) => {
+    const clip = draft.tracks[1].clips[0];
+    if (clip.kind === 'audio') clip.volume = 0.75;
+  });
+  player.setProject(edited);
+  expect(start).toHaveBeenCalledExactlyOnceWith(edited, 3.125, player.pool);
+  expect(levels).not.toHaveBeenCalled();
+});
+
 const audioChanges: [string, (draft: Project) => void][] = [
-  ['clip volume', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.volume = 0.5; }],
+  ['clip volume becomes zero', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.volume = 0; }],
+  ['non-finite clip volume', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.volume = Infinity; }],
+  ['volume and an unknown field', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') Object.assign(clip, { volume: 0.75, newSoundField: true }); }],
   ['clip mute', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.muted = true; }],
   ['track mute', (p) => { p.tracks[1].muted = true; }],
   ['add an audible clip', (p) => { p.tracks[1].clips.push(createAudioClip(p.assets.music, 11)); }],
@@ -79,8 +111,9 @@ const audioChanges: [string, (draft: Project) => void][] = [
 
 it.each(audioChanges)('restarts from the heard time after %s', (_name, update) => {
   const project = fixture();
-  const { player, start } = playing(project);
+  const { player, start, levels } = playing(project);
   const edited = produce(project, update);
   player.setProject(edited);
   expect(start).toHaveBeenCalledExactlyOnceWith(edited, 3.125, player.pool);
+  expect(levels).not.toHaveBeenCalled();
 });

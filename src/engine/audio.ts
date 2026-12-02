@@ -61,13 +61,15 @@ export function duckRanges(p: Project): Promise<[number, number][]> {
   return r;
 }
 
-function envelope(e: SoundEntry, t: number, ducks: [number, number][]): number {
+function envelope(e: SoundEntry, t: number, ducks: [number, number][], volume: number): number {
   const c = e.clip;
-  let g = c.volume * (e.duck > 0 ? duckGain(t, ducks, e.duck) : 1);
+  let g = volume * (e.duck > 0 ? duckGain(t, ducks, e.duck) : 1);
   if (e.fadeIn > 0) g *= Math.min(1, Math.max(0, (t - c.start) / e.fadeIn));
   if (e.fadeOut > 0) g *= Math.min(1, Math.max(0, (clipEnd(c) - t) / e.fadeOut));
   return g;
 }
+
+interface ClipLevel { value: number; node?: GainNode }
 
 interface ScheduleOpts {
   ctx: BaseAudioContext;
@@ -83,6 +85,7 @@ interface ScheduleOpts {
   pace?: (tl: number) => Promise<void>;
   signal?: AbortSignal;
   ducks?: [number, number][];
+  level?: ClipLevel;
   /** The clip's buffers from the window start, when they were opened ahead (see `primed`). */
   stream?: AsyncIterable<SoundBuffer>;
 }
@@ -101,14 +104,23 @@ async function scheduleClip(o: ScheduleOpts): Promise<void> {
   const t0 = Math.max(o.from, c.start), t1 = Math.min(o.to, clipEnd(c));
   if (t1 <= t0) return;
   const gain = ctx.createGain();
-  gain.connect(o.out);
+  if (o.level) {
+    // Realtime volume changes must not rewrite the scheduled fade and duck envelope.
+    const level = ctx.createGain();
+    level.gain.value = o.level.value;
+    level.connect(o.out);
+    gain.connect(level);
+    o.level.node = level;
+    o.keep(level);
+  } else gain.connect(o.out);
   o.keep(gain);
+  const volume = o.level ? 1 : c.volume;
   const floor = ctx.currentTime;
   const ducks = o.ducks ?? [];
   const points = [t0, c.start + e.fadeIn, clipEnd(c) - e.fadeOut, t1, ...(e.duck > 0 ? duckBreakpoints(ducks, t0, t1) : [])]
     .filter((x) => x >= t0 && x <= t1).sort((a, b) => a - b);
-  gain.gain.setValueAtTime(envelope(e, t0, ducks), Math.max(floor, at(t0)));
-  for (const x of points.slice(1)) gain.gain.linearRampToValueAtTime(envelope(e, x, ducks), Math.max(floor, at(x)));
+  gain.gain.setValueAtTime(envelope(e, t0, ducks, volume), Math.max(floor, at(t0)));
+  for (const x of points.slice(1)) gain.gain.linearRampToValueAtTime(envelope(e, x, ducks, volume), Math.max(floor, at(x)));
 
   const s0 = sourceTime(c, t0), s1 = sourceTime(c, t1);
   const span = c.curve ? sourceSpan(c) : 0;
@@ -172,6 +184,7 @@ export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private nodes = new Set<AudioNode>();
+  private levels = new Map<string, ClipLevel>();
   private abort: AbortController | null = null;
   private startCtx = 0;
   private startTl = 0;
@@ -253,6 +266,8 @@ export class AudioEngine {
     for (const entry of soundEntries(p)) {
       const c = entry.clip;
       if (clipEnd(c) <= t) continue;
+      const level: ClipLevel = { value: c.volume };
+      this.levels.set(c.id, level);
       const soon = wait && c.start <= t + PRIME_S;
       const opened = (async () => {
         if (!soon) { await clock; await pace(c.start); }
@@ -270,7 +285,7 @@ export class AudioEngine {
         if (!o) return;
         await clock;
         if (ac.signal.aborted) { o.head?.close(); return; }
-        await scheduleClip({ ctx, out: master, sink: o.sink, entry, from: t, to: Infinity, at, keep: (n) => this.nodes.add(n), drop: (n) => { n.disconnect(); this.nodes.delete(n); }, pace, signal: ac.signal, ducks: o.ducks, stream: o.head?.stream });
+        await scheduleClip({ ctx, out: master, sink: o.sink, entry, from: t, to: Infinity, at, keep: (n) => this.nodes.add(n), drop: (n) => { n.disconnect(); this.nodes.delete(n); }, pace, signal: ac.signal, ducks: o.ducks, stream: o.head?.stream, level });
       })().catch((e) => { if (!ac.signal.aborted) this.onError?.(e); });
     }
     const run = () => {
@@ -280,6 +295,17 @@ export class AudioEngine {
     };
     if (ready.length) void Promise.race([Promise.all(ready), sleep(PRIME_MAX_MS)]).then(run);
     else run();
+  }
+
+  /** Updates only volumes in the current playback, including clips whose streams have not opened yet. */
+  updateVolumes(entries: SoundEntry[]): void {
+    const time = this.ctx?.currentTime ?? 0;
+    for (const { clip } of entries) {
+      const level = this.levels.get(clip.id);
+      if (!level || level.value === clip.volume || !Number.isFinite(clip.volume) || clip.volume <= 0) continue;
+      level.value = clip.volume;
+      level.node?.gain.setValueAtTime(level.value, time);
+    }
   }
 
   /** Silences playback (e.g. while recording a voice-over) without affecting the mix. */
@@ -295,6 +321,7 @@ export class AudioEngine {
       n.disconnect();
     }
     this.nodes.clear();
+    this.levels.clear();
   }
 
   dispose(): void {

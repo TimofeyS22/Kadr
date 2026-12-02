@@ -1,7 +1,7 @@
 // Preview playback: audio clock drives time; frames render asynchronously and drop when late.
 import { buildFrame, withoutLook } from '../core/frame';
 import { clamp, findClip, isMedia, projectDuration, soundAssetId } from '../core/timeline';
-import type { Project } from '../core/types';
+import type { Project, SoundClip } from '../core/types';
 import { AudioEngine, duckRanges, soundEntries, type SoundEntry } from './audio';
 import { Compositor, type LayerBounds } from './compositor';
 import { MediaPool } from './media';
@@ -15,16 +15,31 @@ const PRELOAD_S = 0.7;
 /** How long a lost GPU context may take to come back before the preview gets a new canvas. */
 const CONTEXT_MS = 2500;
 
-/** Snapshot identity covers each clip's timing, sound settings and guide membership. Effective fades can also depend on its neighbors. */
-function sameSound(before: Project, after: Project, entries: SoundEntry[]): boolean {
-  if (before.id !== after.id) return false;
+function onlyVolumeChanged(before: SoundClip, after: SoundClip): boolean {
+  if (before.volume === after.volume || !Number.isFinite(before.volume) || before.volume <= 0
+    || !Number.isFinite(after.volume) || after.volume <= 0) return false;
+  const fields = Object.keys(before) as (keyof SoundClip)[];
+  return fields.length === Object.keys(after).length
+    && fields.every((key) => Object.hasOwn(after, key) && (key === 'volume' || Object.is(before[key], after[key])));
+}
+
+/** Immutable clip and asset snapshots cover timing, source and guide status. Fades can also depend on neighbors. */
+function retainedSound(before: Project, after: Project, entries: SoundEntry[]): 'same' | 'volumes' | null {
+  if (before.id !== after.id) return null;
   const previous = soundEntries(before);
-  return previous.length === entries.length && entries.every((entry, i) => {
+  if (previous.length !== entries.length) return null;
+  let volumes = false;
+  for (const [i, entry] of entries.entries()) {
     const old = previous[i];
-    if (entry.clip !== old.clip || entry.fadeIn !== old.fadeIn || entry.fadeOut !== old.fadeOut || entry.duck !== old.duck) return false;
+    if (entry.fadeIn !== old.fadeIn || entry.fadeOut !== old.fadeOut || entry.duck !== old.duck) return null;
     const asset = soundAssetId(entry.clip);
-    return before.assets[asset] === after.assets[asset];
-  });
+    if (before.assets[asset] !== after.assets[asset]) return null;
+    if (entry.clip !== old.clip) {
+      if (!onlyVolumeChanged(old.clip, entry.clip)) return null;
+      volumes = true;
+    }
+  }
+  return volumes ? 'volumes' : 'same';
 }
 
 export class Player {
@@ -116,8 +131,12 @@ export class Player {
     // decoded alongside the starting playback (seconds on Chromium) and the music came in late (QA, docs/11 §3.2).
     if (entries.some((e) => e.duck > 0)) setTimeout(() => { if (this.project === p) void duckRanges(p).catch(() => undefined); }, 0);
     if (!this.playing) this.requestRender();
-    // Keep scheduled sound for visual edits. A changed mix continues from the heard time, without a latency jump.
-    else if (!previous || !sameSound(previous, p, entries)) this.audio.start(p, this.audio.heard(), this.pool);
+    else {
+      const retained = previous ? retainedSound(previous, p, entries) : null;
+      if (retained === 'volumes') this.audio.updateVolumes(entries);
+      // A structurally changed mix continues from what was heard.
+      else if (!retained) this.audio.start(p, this.audio.heard(), this.pool);
+    }
   }
 
   play(): void {

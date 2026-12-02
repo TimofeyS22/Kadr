@@ -96,3 +96,71 @@ it.each([{ curve: undefined }, { curve: [0.5, 1, 2] }])('admits native windows o
     vi.useRealTimers();
   }
 });
+
+it('uses absolute live level updates, including later sources, and releases the generation on Stop', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('AudioScheduledSourceNode', class {});
+  const makeGain = () => ({
+    gain: { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+    connect: vi.fn(), disconnect: vi.fn(),
+  });
+  const master = makeGain();
+  const ctx = { currentTime: 0, createGain: vi.fn(makeGain) };
+  const makeClip = (id: string, start: number) => ({
+    id, kind: 'audio', assetId: id, start, duration: 1, in: 0, speed: 1,
+    volume: 1, muted: false, fadeIn: 0.1, fadeOut: 0.1,
+  }) as SoundClip;
+  const clips = [makeClip('live', 0), makeClip('later', 4), makeClip('aborted', 8)];
+  const p = {
+    tracks: [{ kind: 'audio', clips }],
+    assets: Object.fromEntries(clips.map((clip) => [clip.id, { hasAudio: true }])),
+  } as unknown as Project;
+  const sink = { async *buffers() { /* No PCM is needed to exercise the two gain stages. */ } };
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  const audioSink = vi.fn(async (id: string) => {
+    if (id === 'aborted') await pending;
+    return sink;
+  });
+  const engine = new AudioEngine();
+  Object.assign(engine, { ctx, master });
+  const entries = (live: number, later: number) => clips.map((clip, i) => ({
+    clip: { ...clip, volume: [live, later, 1][i] }, fadeIn: 0.1, fadeOut: 0.1, duck: 0,
+  }));
+  try {
+    engine.start(p, 0, { audioSink } as unknown as MediaPool, true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ctx.createGain).toHaveBeenCalledTimes(2);
+    const [envelope, level] = ctx.createGain.mock.results.map((r) => r.value);
+    expect(envelope.connect).toHaveBeenCalledWith(level);
+    expect(level.connect).toHaveBeenCalledWith(master);
+
+    ctx.currentTime = 0.2;
+    engine.updateVolumes(entries(0.75, 0.5));
+    ctx.currentTime = 0.4;
+    engine.updateVolumes(entries(0.6, 0.3));
+    expect(level.gain.setValueAtTime.mock.calls).toEqual([[0.75, 0.2], [0.6, 0.4]]);
+    expect(envelope.gain.setValueAtTime).toHaveBeenCalledTimes(1);
+
+    ctx.currentTime = 3;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(ctx.createGain).toHaveBeenCalledTimes(4);
+    expect(ctx.createGain.mock.results[3].value.gain.value).toBe(0.3);
+
+    ctx.currentTime = 8;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(audioSink.mock.calls.map(([id]) => id)).toEqual(['live', 'later', 'aborted']);
+    engine.stop();
+    release();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(ctx.createGain).toHaveBeenCalledTimes(4);
+    for (const { value } of ctx.createGain.mock.results) expect(value.disconnect).toHaveBeenCalledTimes(1);
+    engine.updateVolumes(entries(0.2, 0.4));
+    expect(level.gain.setValueAtTime).toHaveBeenCalledTimes(2);
+  } finally {
+    engine.stop();
+    release();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
