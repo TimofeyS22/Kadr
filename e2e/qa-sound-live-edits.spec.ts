@@ -213,7 +213,7 @@ for (const edit of ['mute', 'zero volume'] as const) test(`an AAC ${edit} round 
   expect.soft(normalized, 'all PCM through both changes agrees with the expected mix').toBeLessThan(0.06);
 });
 
-for (const edit of ['fade', 'duck'] as const) test(`an AAC ${edit} edit during Play preserves the source phase and updates the mix (Q-22, Q-23)`, async ({ page }, info) => {
+for (const edit of ['fade', 'duck', 'speaker mute'] as const) test(`an AAC ${edit} edit during Play preserves the source phase and updates the mix (Q-22, Q-23)`, async ({ page }, info) => {
   mkdirSync(info.outputDir, { recursive: true });
   const backing = info.outputPath('backing.m4a'), target = info.outputPath('target.m4a');
   loopSpeech('speech_en.mp4', backing);
@@ -228,6 +228,18 @@ for (const edit of ['fade', 'duck'] as const) test(`an AAC ${edit} edit during P
   await importFiles(page, 'Audio', [target]);
   await expect(clips).toHaveCount(2);
   if (await close.isVisible()) await close.click();
+  if (edit === 'speaker mute') {
+    await importFiles(page, 'Audio', ['beat120.m4a']);
+    await expect(clips).toHaveCount(3);
+    for (const name of ['backing', 'beat120']) {
+      if (await close.isVisible()) await close.click();
+      await selectClip(page, clips.filter({ hasText: name }));
+      await tool(page, 'Volume').click();
+      await page.getByRole('switch', { name: 'Lower when others speak' }).check();
+      await page.getByRole('slider', { name: 'Volume', exact: true }).press('PageDown');
+      await page.getByRole('button', { name: 'Done' }).click();
+    }
+  }
   const dryFile = await exportAs(page, info, 'Audio', { loudness: false });
   await selectClip(page, clips.filter({ hasText: 'target' }));
 
@@ -246,11 +258,11 @@ for (const edit of ['fade', 'duck'] as const) test(`an AAC ${edit} edit during P
         await expect(fade).toHaveAttribute('aria-valuenow', '0');
         await fade.press('End');
         await expect(fade).toHaveAttribute('aria-valuenow', '5');
-      } else {
+      } else if (edit === 'duck') {
         const duck = page.getByRole('switch', { name: 'Lower when others speak' });
         await expect(duck).not.toBeChecked();
         await duck.check();
-      }
+      } else await page.getByRole('switch', { name: 'Mute', exact: true }).check();
       await expect(pause).toBeVisible();
       await page.getByRole('button', { name: 'Done' }).click();
     })();
