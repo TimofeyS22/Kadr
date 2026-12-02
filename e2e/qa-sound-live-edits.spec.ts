@@ -212,3 +212,89 @@ for (const edit of ['mute', 'zero volume'] as const) test(`an AAC ${edit} round 
   expect.soft(quiet, 'neither transition drops a 20 ms PCM block').toEqual([]);
   expect.soft(normalized, 'all PCM through both changes agrees with the expected mix').toBeLessThan(0.06);
 });
+
+for (const edit of ['fade', 'duck'] as const) test(`an AAC ${edit} edit during Play preserves the source phase and updates the mix (Q-22, Q-23)`, async ({ page }, info) => {
+  mkdirSync(info.outputDir, { recursive: true });
+  const backing = info.outputPath('backing.m4a'), target = info.outputPath('target.m4a');
+  loopSpeech('speech_en.mp4', backing);
+  loopSpeech('eval_ru_live.mp4', target);
+  await tapPreviewSound(page);
+  await newProject(page);
+  const close = page.getByRole('button', { name: 'Close tools' });
+  await importFiles(page, 'Audio', [backing]);
+  if (await close.isVisible()) await close.click();
+  await importFiles(page, 'Audio', [target]);
+  const dryFile = await exportAs(page, info, 'Audio', { loudness: false });
+  await selectClip(page, page.locator('.tl-row.audio .clip').filter({ hasText: 'target' }));
+
+  const pause = page.getByRole('button', { name: 'Pause', exact: true });
+  const uiTime = async () => Number((await page.locator('.time b').textContent())?.split(':').at(-1));
+  let uiEdit = 0, change!: Promise<void>;
+  const { played, rate } = await playPreviewSound(page, info, async () => {
+    change = (async () => {
+      await expect.poll(uiTime).toBeGreaterThanOrEqual(edit === 'fade' ? 8 : 2.6);
+      await expect(pause).toBeVisible();
+      await tool(page, 'Volume').click();
+      uiEdit = await uiTime();
+      if (edit === 'fade') {
+        const fade = page.getByRole('slider', { name: 'Fade out', exact: true });
+        await expect(fade).toHaveAttribute('aria-valuenow', '0');
+        await fade.press('End');
+        await expect(fade).toHaveAttribute('aria-valuenow', '5');
+      } else {
+        const duck = page.getByRole('switch', { name: 'Lower when others speak' });
+        await expect(duck).not.toBeChecked();
+        await duck.check();
+      }
+      await expect(pause).toBeVisible();
+      await page.getByRole('button', { name: 'Done' }).click();
+    })();
+    void change.catch(() => undefined);
+  });
+  await change;
+  const dry = await exportedSound(dryFile, rate);
+  const wet = await exportedSound(await exportAs(page, info, 'Audio', { loudness: false }), rate);
+
+  const pre = compareSound(played, dry.subarray(0, 2 * rate), rate, [['before', 0.25, 1.8]]);
+  const [start, after] = edit === 'fade' ? [7.6, 10] : [2.2, 5];
+  const post = compareSound(played.subarray(after * rate), wet.subarray(after * rate, (after + 1.5) * rate), rate, [['after', 0.05, 1.45]]);
+  const phase = post.best - pre.best;
+  const at = (seconds: number) => Math.round(seconds * rate);
+  // One transition only. The untreated reference is used before the cut and the finished mix after it.
+  let score = 0, bestScore = 0, cut = at(start);
+  for (let i = at(start); i < at(after); i++) {
+    const heard = played[pre.best + i];
+    score += (heard - dry[i]) ** 2 - (heard - wet[i]) ** 2;
+    if (score < bestScore) { bestScore = score; cut = i + 1; }
+  }
+
+  let residual = 0, energy = 0, editedEnergy = 0;
+  const quiet: number[] = [];
+  const block = at(0.02);
+  for (let i = at(start); i + block <= at(after + 1.5); i += block) {
+    let want = 0, got = 0;
+    for (let j = i; j < i + block; j++) {
+      const expected = j < cut ? dry[j] : wet[j], heard = played[pre.best + j];
+      residual += (heard - expected) ** 2;
+      if (j >= cut) editedEnergy += (wet[j] - dry[j]) ** 2;
+      want += expected ** 2;
+      got += heard ** 2;
+    }
+    energy += want;
+    if (want > block * 0.01 ** 2 && got < 0.01 * want) quiet.push(i / rate);
+  }
+  const normalized = Math.sqrt(residual / energy);
+  const audibleChange = Math.sqrt(editedEnergy / energy);
+  const report = { phase, uiEdit, cut: cut / rate, normalized, quiet, audibleChange };
+  await info.attach('live-envelope.json', { body: JSON.stringify(report), contentType: 'application/json' });
+  console.log(`Live AAC ${edit} (${info.project.name}): ${JSON.stringify(report)}\n${[...pre.rows, ...post.rows].join('\n')}`);
+  expect(played.length - pre.best).toBeGreaterThan(wet.length - rate / 2);
+  expect(audibleChange, 'the measured edit changes the audible mix').toBeGreaterThan(0.1);
+  for (const { name, gain, rest } of [...pre.stats, ...post.stats]) {
+    expect.soft(Math.abs(gain - 1), name).toBeLessThan(0.03);
+    expect.soft(rest, name).toBeLessThan(0.06);
+  }
+  expect.soft(Math.abs(phase), 'the edit keeps the source phase to one sample').toBeLessThanOrEqual(1);
+  expect.soft(quiet, 'the transition contains no 20 ms dropout').toEqual([]);
+  expect.soft(normalized, 'all PCM through the envelope edit agrees with the expected mix').toBeLessThan(0.06);
+});
