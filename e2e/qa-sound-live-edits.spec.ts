@@ -15,7 +15,7 @@ function loopSpeech(input: string, output: string) {
     '-af', `aloop=loop=-1:size=${pcm.length / 2}`, '-t', '12', '-c:a', 'aac', '-b:a', '160k', output], { input: pcm });
 }
 
-for (const kind of ['volume', 'visual'] as const) test(`an original AAC ${kind} edit during Play preserves PCM phase and continuity (Q-22, Q-23)`, async ({ page }, info) => {
+for (const kind of ['volume', 'visual', 'split'] as const) test(`an original AAC ${kind} edit during Play preserves PCM phase and continuity (Q-22, Q-23)`, async ({ page }, info) => {
   mkdirSync(info.outputDir, { recursive: true });
   const source = info.outputPath('speech-loop.m4a');
   loopSpeech('speech_en.mp4', source);
@@ -48,6 +48,12 @@ for (const kind of ['volume', 'visual'] as const) test(`an original AAC ${kind} 
         await expect(pause).toBeVisible();
         return 1;
       }
+      if (kind === 'split') {
+        await tool(page, 'Split').click();
+        await expect(clip).toHaveCount(2);
+        await expect(pause).toBeVisible();
+        return 1;
+      }
       await tool(page, 'Volume').click();
       const slider = page.getByRole('slider', { name: 'Volume', exact: true });
       await expect(slider).toHaveAttribute('aria-valuenow', '1');
@@ -69,7 +75,8 @@ for (const kind of ['volume', 'visual'] as const) test(`an original AAC ${kind} 
   const preEnd = kind === 'visual' ? 1.4 : 2.4;
   const pre = compareSound(played, reference.subarray(0, Math.round(preEnd * rate)), rate, [['pre-edit', 0.25, preEnd - 0.4]]);
   const after = 7 * rate;
-  const post = compareSound(played.subarray(after), reference.subarray(after), rate, [['post-edit', 0.25, 3]]);
+  const postEnd = kind === 'split' ? 11.5 * rate : undefined;
+  const post = compareSound(played.subarray(after), reference.subarray(after, postEnd), rate, [['post-edit', 0.25, 3]]);
   const change = Math.round(preEnd * rate), end = 7 * rate;
   // Fit a single gain step at integer sample precision. Every frame on both sides still contributes to the error.
   let score = 0;
@@ -98,7 +105,7 @@ for (const kind of ['volume', 'visual'] as const) test(`an original AAC ${kind} 
     if (wantEnergy > block * 0.01 ** 2 && heardEnergy < 0.01 * wantEnergy) quiet.push(i / rate);
   }
   const normalized = Math.sqrt(residual / expectedEnergy);
-  const signature = { volume, gainStepSec: kind === 'visual' ? null : cut / rate, phaseBefore: pre.best, phaseAfter: post.best, rmsResidual: normalized, quiet };
+  const signature = { volume, gainStepSec: kind === 'volume' ? cut / rate : null, phaseBefore: pre.best, phaseAfter: post.best, rmsResidual: normalized, quiet };
   await info.attach('live-edit.json', { body: JSON.stringify(signature), contentType: 'application/json' });
   console.log(`Live AAC ${kind} (${info.project.name}): ${JSON.stringify(signature)}\n${pre.rows.join('\n')}\n${post.rows.join('\n')}`);
   expect(played.length - pre.best, 'the measured Play reaches the end').toBeGreaterThan(reference.length - rate / 2);
@@ -108,7 +115,7 @@ for (const kind of ['volume', 'visual'] as const) test(`an original AAC ${kind} 
   expect.soft(post.stats[0].rest, 'PCM after the edit').toBeLessThan(0.06);
   expect.soft(Math.abs(post.best - pre.best), 'the edit keeps the source phase to one sample').toBeLessThanOrEqual(1);
   expect.soft(quiet, 'the transition contains no 20 ms dropout').toEqual([]);
-  expect.soft(normalized, kind === 'visual' ? 'PCM stays continuous through the visual edit' : 'all PCM across the transition agrees with a single gain change').toBeLessThan(0.06);
+  expect.soft(normalized, kind === 'volume' ? 'all PCM across the transition agrees with a single gain change' : 'PCM stays continuous through the edit').toBeLessThan(0.06);
 });
 
 for (const edit of ['mute', 'zero volume', 'delete and undo'] as const) test(`an AAC ${edit} round trip keeps the other track in phase during Play (Q-22, Q-23)`, async ({ page }, info) => {
