@@ -107,43 +107,54 @@ function repeatAudio(source: string, duration: number, out: string) {
     '-vn', '-ac', '1', '-ar', '48000', '-c:a', 'aac', '-b:a', '160k', out]);
 }
 
-test('long processed AAC plays through two native window seams and a later entrance (Q-22, Q-23)', async ({ page }, info) => {
+for (const kind of ['processed', 'original'] as const) test(`long ${kind} AAC plays through two native window seams and a later entrance (Q-22, Q-23)`, async ({ page }, info) => {
   test.setTimeout(180_000);
   mkdirSync(info.outputDir, { recursive: true });
 
-  const first = info.outputPath('first.m4a'), later = info.outputPath('later.m4a');
-  repeatAudio('noisy_en.m4a', 26, first);
-  repeatAudio('speech_en.mp4', 24, later);
+  const first = info.outputPath('first.m4a'), later = info.outputPath(kind === 'original' ? 'later.mp4' : 'later.m4a');
+  repeatAudio(kind === 'original' ? 'speech_en.mp4' : 'noisy_en.m4a', 26, first);
+  repeatAudio(kind === 'original' ? 'eval_ru_live.mp4' : 'speech_en.mp4', 24, later);
   await slowRealtimeAAC(page);
   await tapPreviewSound(page);
   await newProject(page);
   await importFiles(page, 'Audio', [first]);
   const audio = page.locator('.tl-row.audio .clip');
   await expect(audio).toHaveCount(1);
-  await selectClip(page, audio.first());
-  await tool(page, 'Volume').click();
-  await page.getByRole('switch', { name: 'Enhance voice' }).check();
-  await expect(page.getByRole('switch', { name: 'Enhance voice' })).toBeChecked();
-  await page.getByRole('button', { name: 'Done' }).click();
   const close = page.getByRole('button', { name: 'Close tools' });
+  if (kind === 'processed') {
+    await selectClip(page, audio.first());
+    await tool(page, 'Volume').click();
+    await page.getByRole('switch', { name: 'Enhance voice' }).check();
+    await expect(page.getByRole('switch', { name: 'Enhance voice' })).toBeChecked();
+    await page.getByRole('button', { name: 'Done' }).click();
+  }
   if (await close.isVisible()) await close.click();
   await page.locator('.tl-scroll').evaluate((el) => { el.scrollLeft = 2.4 * 60; });
   await expect(page.locator('.time b')).toHaveText('0:02.4');
   await importFiles(page, 'Audio', [later]);
   await expect(audio).toHaveCount(2);
-  await selectClip(page, audio.last());
-  await tool(page, 'Voice').click();
-  await sheet(page).getByRole('radio', { name: 'Deep', exact: true }).click();
-  await expect(sheet(page).getByRole('radio', { name: 'Deep', exact: true })).toHaveAttribute('aria-checked', 'true');
-  await page.getByRole('button', { name: 'Done' }).click();
+  if (kind === 'processed') {
+    await selectClip(page, audio.last());
+    await tool(page, 'Voice').click();
+    await sheet(page).getByRole('radio', { name: 'Deep', exact: true }).click();
+    await expect(sheet(page).getByRole('radio', { name: 'Deep', exact: true })).toHaveAttribute('aria-checked', 'true');
+    await page.getByRole('button', { name: 'Done' }).click();
+  }
   if (await close.isVisible()) await close.click();
 
   await expect.poll(async () => {
     const p = await storedProject<Project>(page);
     return p.tracks.flatMap((track) => track.clips).filter((clip): clip is SoundClip => clip.kind === 'audio')
-      .map((clip) => ({ start: Math.round(1000 * clip.start), mime: p.assets[clip.audioAssetId ?? '']?.mime,
-        long: (p.assets[clip.audioAssetId ?? '']?.duration ?? 0) > 20 }));
-  }).toEqual([{ start: 0, mime: 'audio/mp4', long: true }, { start: 2400, mime: 'audio/mp4', long: true }]);
+      .map((clip) => {
+        const asset = p.assets[kind === 'processed' ? clip.audioAssetId ?? '' : clip.assetId];
+        return {
+          start: Math.round(1000 * clip.start), mime: asset?.mime,
+          long: (asset?.duration ?? 0) > 20, derived: !!clip.audioAssetId,
+        };
+      });
+  }).toEqual(kind === 'processed'
+    ? [{ start: 0, mime: 'audio/mp4', long: true, derived: true }, { start: 2400, mime: 'audio/mp4', long: true, derived: true }]
+    : [{ start: 0, mime: 'audio/x-m4a', long: true, derived: false }, { start: 2400, mime: 'video/mp4', long: true, derived: false }]);
 
   const { played, rate } = await playPreviewSound(page, info, () => page.evaluate(() => {
     window.slowPreviewAAC = true;
@@ -163,7 +174,7 @@ test('long processed AAC plays through two native window seams and a later entra
     ['first clip, seam 2', 19.7, 20.3], ['second clip, seam 2', 22.1, 22.7], ['tail', 24.7, 25.7],
   ] as const;
   const same = compareSound(played, exported, rate, windows);
-  console.log(`Long processed AAC (${info.project.name}): ${same.header}\n${same.rows.join('\n')}`);
+  console.log(`Long ${kind} AAC (${info.project.name}): ${same.header}\n${same.rows.join('\n')}`);
   expect(played.length - same.best).toBeGreaterThan(exported.length - rate / 2);
   expect(same.drops.length, 'the long preview plays through both seams and the later entrance without dropouts').toBe(0);
   for (const { name, gain, rest } of same.stats) {
@@ -215,7 +226,7 @@ test('long processed AAC plays through two native window seams and a later entra
   const resumed = compareSound(restarted.played, fromSeek, rate, [
     ['first frames after the seek', 0.1, 0.8], ['first restarted seam', 9.5, 10.1], ['end after restart', 13.5, 14.5],
   ]);
-  console.log(`Long processed AAC after seeking (${info.project.name}): ${resumed.header}
+  console.log(`Long ${kind} AAC after seeking (${info.project.name}): ${resumed.header}
 ${resumed.rows.join('\n')}`);
   expect(restarted.played.length - resumed.best).toBeGreaterThan(fromSeek.length - rate / 2);
   expect(resumed.drops.length, 'playback from the seek reaches the end without dropouts').toBe(0);

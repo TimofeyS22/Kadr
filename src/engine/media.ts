@@ -647,7 +647,10 @@ export class MediaPool {
 
   async audioSink(assetId: string, preview?: PreviewAudio): Promise<SoundSink | null> {
     const track = await (await this.handle(assetId)).audio();
-    return track ? new ResilientSink(track, preview) : null;
+    if (!track) return null;
+    // Prefer bounded native preview windows for the AAC track we picked, regardless of its container or MIME.
+    const nativePreview = preview && await track.getCodec() === 'aac' ? preview : undefined;
+    return new ResilientSink(track, nativePreview);
   }
 
   /** Closes decoders of clips that were not used recently (hardware decoders are scarce on phones). */

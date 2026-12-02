@@ -257,12 +257,8 @@ export class AudioEngine {
       const opened = (async () => {
         if (!soon) { await clock; await pace(c.start); }
         if (ac.signal.aborted) return null;
-        const id = soundAssetId(c);
-        const asset = p.assets[id];
-        // Native preview windows keep processed AAC ahead of the clock. Curve segmentation uses the same table on both paths.
-        const batch = wait && id !== c.assetId && asset.mime === 'audio/mp4';
-        const preview = batch ? { signal: ac.signal, waitForSource: (time: number) => pace(timelineTimeOf(c, time), 0) } : undefined;
-        const sink = await pool.audioSink(id, preview);
+        const preview = wait ? { signal: ac.signal, waitForSource: (time: number) => pace(timelineTimeOf(c, time), 0) } : undefined;
+        const sink = await pool.audioSink(soundAssetId(c), preview);
         const ducks = entry.duck > 0 ? await duckRanges(p) : undefined;
         if (!sink || ac.signal.aborted) return null;
         const head = soon ? await primed(sink.buffers(Math.max(0, sourceTime(c, Math.max(t, c.start)) - PREROLL_S), sourceTime(c, clipEnd(c))), PRIME_S + PREROLL_S) : null;

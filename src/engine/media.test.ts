@@ -1,10 +1,11 @@
 // The decoder pool (audit V-160, V-198, V-190, V-257), with the codec layer replaced: what is tested is how many
 // decoders exist, for which file, and that nobody waits forever.
+import type { InputAudioTrack } from 'mediabunny';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const made: { file: string }[] = [];
 let samples: () => AsyncGenerator<never, void, unknown> = async function* () { /* empty */ };
-let audioCheck: () => Promise<null> = async () => null;
+let audioCheck: () => Promise<Pick<InputAudioTrack, 'getCodec'> | null> = async () => null;
 /** Decoders Mediabunny would make for keyframes: one per `getSample` call, one per `samplesAtTimestamps` iterator. */
 const decoders = { made: 0, open: 0 };
 /** What the keyframe decoder does at a time: a frame, or an error. */
@@ -37,7 +38,10 @@ vi.mock('mediabunny', () => {
 });
 vi.mock('./formats', () => ({ READABLE: [] }));
 vi.mock('./thumbs.worker', () => ({ renderThumbs: vi.fn() }));
-vi.mock('./sound', () => ({ ResilientSink: class {}, playableAudioTrack: () => audioCheck() }));
+vi.mock('./sound', () => ({
+  ResilientSink: class { constructor(readonly track: unknown, readonly preview?: unknown) {} },
+  playableAudioTrack: () => audioCheck(),
+}));
 vi.mock('../storage/db', () => { const file = async (id: string) => new Blob([], { type: id }); return { getBlob: file, openReader: file, getPeaks: vi.fn(), putPeaks: vi.fn() }; });
 
 import { DECODER_FAILED, MediaError, MediaPool } from './media';
@@ -86,6 +90,24 @@ describe('video streams', () => {
 });
 
 describe('sound (V-248)', () => {
+  it.each([{ mime: 'video/mp4', codec: 'aac' }, { mime: 'audio/mp4', codec: 'opus' }] as const)(
+    'selects native preview by $codec for $mime and leaves offline mixing alone', async ({ mime, codec }) => {
+      const getCodec = vi.fn(async () => codec);
+      const track = { getCodec };
+      audioCheck = async () => track;
+      const pool = new MediaPool(1280);
+      const preview = { signal: new AbortController().signal, waitForSource: async () => undefined };
+      try {
+        expect(await pool.audioSink(mime)).toMatchObject({ track, preview: undefined });
+        expect(getCodec).not.toHaveBeenCalled();
+        expect(await pool.audioSink(mime, preview)).toMatchObject({ track, preview: codec === 'aac' ? preview : undefined });
+        expect(getCodec).toHaveBeenCalledTimes(1);
+      } finally {
+        pool.dispose();
+      }
+    },
+  );
+
   it('a clip shows its picture without waiting for the check of its sound, which runs after it, once', async () => {
     let asked = 0;
     audioCheck = () => { asked++; return new Promise(() => undefined); };
