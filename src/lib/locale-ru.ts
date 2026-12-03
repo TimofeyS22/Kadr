@@ -1,6 +1,11 @@
 // Russian UI strings. Keys are the English source strings (see i18n.ts).
 export const RU: Record<string, string> = {
   // Home
+  'Your media stays on this device unless you choose server processing.': 'Медиа остаются на устройстве, если вы не выберете обработку на сервере.',
+  'Import files': 'Импортировать файлы',
+  'Project media': 'Медиа проекта',
+  'No media in this project yet.': 'В проекте пока нет медиа.',
+  'Add {name} to the timeline': 'Добавить «{name}» на таймлайн',
   'Chetko': 'Чётко',
   'Chetko — all projects.kadr': 'Чётко — все проекты.kadr',
   'Edit videos right in your browser.': 'Монтируйте видео прямо в браузере.',
