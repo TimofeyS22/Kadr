@@ -1,0 +1,157 @@
+[
+  {
+    "stage": " · next · 7b02846"
+  },
+  {
+    "label": "project name",
+    "expected": "Проект 1",
+    "gesture": "native keyboard focus (element click did not focus)",
+    "initial": {
+      "start": 8,
+      "value": "Проект 1",
+      "placeholder": "",
+      "end": 8,
+      "focused": false,
+      "viewportHeight": 695
+    },
+    "selected": {
+      "start": 0,
+      "value": "",
+      "placeholder": "Проект 1",
+      "end": 0,
+      "focused": true,
+      "viewportHeight": 695
+    }
+  },
+  {
+    "label": "project name",
+    "restored": {
+      "start": 8,
+      "value": "Проект 1",
+      "placeholder": "",
+      "end": 8,
+      "focused": false,
+      "viewportHeight": 695
+    },
+    "secondGesture": "element click",
+    "input": "Safari insertText in the focused field (native sendKeys unchanged)",
+    "replacement": "L5 input test",
+    "edited": {
+      "start": 13,
+      "value": "L5 input test",
+      "placeholder": "",
+      "end": 13,
+      "focused": true,
+      "viewportHeight": 695
+    }
+  },
+  {
+    "label": "text clip",
+    "expected": "Ваш текст",
+    "gesture": "native keyboard focus (element click did not focus)",
+    "initial": {
+      "start": 0,
+      "value": "Ваш текст",
+      "placeholder": "",
+      "end": 0,
+      "focused": false,
+      "viewportHeight": 695
+    },
+    "selected": {
+      "start": 0,
+      "value": "",
+      "placeholder": "Ваш текст",
+      "end": 0,
+      "focused": true,
+      "viewportHeight": 695
+    }
+  },
+  {
+    "label": "text clip",
+    "restored": {
+      "start": 9,
+      "value": "Ваш текст",
+      "placeholder": "",
+      "end": 9,
+      "focused": false,
+      "viewportHeight": 695
+    },
+    "secondGesture": "element click",
+    "input": "Safari insertText in the focused field (native sendKeys unchanged)",
+    "replacement": "L5 custom title",
+    "edited": {
+      "start": 15,
+      "value": "L5 custom title",
+      "placeholder": "",
+      "end": 15,
+      "focused": true,
+      "viewportHeight": 695
+    }
+  },
+  {
+    "label": "edit authored title",
+    "gesture": "element click",
+    "stable": {
+      "disabled": false,
+      "readOnly": false,
+      "same": true,
+      "connected": true,
+      "caret": 0,
+      "tag": "TEXTAREA"
+    },
+    "caret": {
+      "start": 0,
+      "value": "L5 custom title",
+      "placeholder": "",
+      "end": 0,
+      "focused": true,
+      "viewportHeight": 695
+    }
+  },
+  {
+    "label": "edit authored title",
+    "expected": "L5 custom title текст",
+    "input": true,
+    "edited": {
+      "start": 21,
+      "value": "L5 custom title текст",
+      "placeholder": "",
+      "end": 21,
+      "focused": true,
+      "viewportHeight": 695
+    }
+  },
+  {
+    "label": "edit authored name",
+    "gesture": "native keyboard focus (element click did not focus)",
+    "stable": {
+      "disabled": false,
+      "readOnly": false,
+      "same": true,
+      "connected": true,
+      "caret": 13,
+      "tag": "INPUT"
+    },
+    "caret": {
+      "start": 13,
+      "value": "L5 input test",
+      "placeholder": "",
+      "end": 13,
+      "focused": true,
+      "viewportHeight": 695
+    }
+  },
+  {
+    "label": "edit authored name",
+    "expected": "L5 input test текст",
+    "input": true,
+    "edited": {
+      "start": 19,
+      "value": "L5 input test текст",
+      "placeholder": "",
+      "end": 19,
+      "focused": true,
+      "viewportHeight": 695
+    }
+  }
+]

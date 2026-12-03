@@ -1,0 +1,27 @@
+import {MemoryTarget, ExportBlobTarget} from './memTarget.ts'
+const M=1024*1024
+async function run(T) {
+ const target = new T()
+ const writer = target._writable.getWriter()
+ for(let i=0;i<16;i++) await writer.write({type:'write',position:i*M,data:new Uint8Array(M).fill(i)})
+ await writer.write({type:'write',position:M-1,data:new Uint8Array([97,98])})
+ writer.releaseLock()
+ const own=target.parts.reduce((n,p)=>n+(p.data?.byteLength||0),0)
+ let finalRaw=0
+ const saved=window.Blob
+ window.Blob=new Proxy(saved,{construct(fn,args){finalRaw=args[0].reduce((n,p)=>n+(p.byteLength||0),0);return Reflect.construct(fn,args)}})
+ const file=target.blob('video/mp4')
+ window.Blob=saved
+ if(file.size!==16*M) throw Error()
+ for(let i=0;i<16;i++){
+  const chunk=new Uint8Array(await file.slice(i*M,(i+1)*M).arrayBuffer())
+  for(let j=0;j<M;j++) if(chunk[j] !== (i*M+j===M-1?97:i*M+j===M?98:i)) throw Error()
+ }
+ return [own,finalRaw]
+}
+async function check(){
+ const result=[...await run(MemoryTarget),...await run(ExportBlobTarget)]
+ document.body.textContent='Проверка сборки файла завершена. Вкладку можно закрыть.'
+ await fetch('./result-'+result.join('-'))
+}
+check().catch(()=>fetch('./result-failed'))

@@ -1,0 +1,25 @@
+import {useState, createElement as el} from 'react'
+import {createRoot} from 'react-dom/client'
+import {useSuggestedTextInput} from './suggestedTextInput.ts'
+function Demo({type}) {
+ const [v,set]=useState({text:'Пример',key:type})
+ return el(type,{...useSuggestedTextInput(v.text,v.key),onChange:e=>set({text:e.target.value})})
+}
+createRoot(document.querySelector('main')).render(['input','textarea'].map(type=>el(Demo,{type,key:type})))
+const tick=()=>new Promise(r=>setTimeout(r,120))
+async function check(){
+ await tick()
+ const results=[]
+ for(const f of document.querySelectorAll('input,textarea')){
+  f.focus(); await tick(); results.push(!f.value && f.placeholder==='Пример')
+  f.blur(); await tick(); results.push(f.value==='Пример')
+  f.focus(); await tick(); document.execCommand('insertText',false,'Мой'); await tick()
+  f.blur(); await tick(); f.focus(); await tick(); results.push(f.value==='Мой' && f.selectionStart===f.selectionEnd)
+  f.setSelectionRange(3,3); document.execCommand('insertText',false,' текст'); await tick()
+  f.blur(); await tick(); results.push(f.value==='Мой текст')
+ }
+ const pass=results.length===8&&results.every(Boolean)
+ document.body.textContent=pass?'Проверка ввода пройдена. Вкладку можно закрыть.':'Проверка завершена. Вкладку можно закрыть.'
+ await fetch('./result-'+results.map(Number).join(''))
+}
+check()

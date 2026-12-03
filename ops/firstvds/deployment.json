@@ -118,6 +118,8 @@
     ],
     "latestEvidence": "../../reports/team/desktop-server-integration.md"
   },
+  "candidateCommit": "7b02846",
+  "candidateVersion": "1.9.20",
   "candidate": "https://chetko-montazh.ru/next/",
   "reliability": "Desktop opt-in only, disabled by default. Mobile rejected. See reliability-runbook.md"
 }

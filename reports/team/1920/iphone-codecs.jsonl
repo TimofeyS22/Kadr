@@ -1,0 +1,2 @@
+{"name":"iphone_hdr","ms":1422,"parts":[{"n":1,"blobs":true}],"media":{"codec":"h264","profile":"Baseline","width":1080,"height":1920,"frames":120,"duration":4.009333,"fps":29.9,"audio":"aac"},"sound":{"mean":-21.1,"max":-16.1}}
+{"name":"iphone_spatial","ms":1149,"parts":[{"n":6,"blobs":true}],"media":{"codec":"h264","profile":"Baseline","width":1080,"height":1920,"frames":120,"duration":4.009333,"fps":29.9,"audio":"aac"},"sound":{"mean":-24.1,"max":-20.4}}

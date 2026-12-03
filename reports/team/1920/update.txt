@@ -1,0 +1,11 @@
+{ state: null, active: null }
+{ install: null, active: null, counts: [] }
+{ install: 'installing', active: null, counts: [ 93 ] }
+{ install: 'installing', active: null, counts: [ 197 ] }
+{ install: null, active: 'activated', counts: [ 254 ] }
+old controller, edit saved
+worker waiting, editor unchanged
+reel completed; Undo restored edit
+first back closed sheet
+{ editor: false, home: true, oldDocument: true }
+new footer, original project and edit restored
