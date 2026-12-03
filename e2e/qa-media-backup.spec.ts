@@ -206,47 +206,139 @@ test('deleting another project preserves an offered backup until the download re
   });
 });
 
-test('declining or refusing the all-projects share leaves no saved marker or success event', async ({ page, browserName }, info) => {
+test('a refused project backup retries from one fresh tap and keeps the archive lease', async ({ playwright }, info) => {
+  await withKadr(playwright, info, async (page, context) => {
+    await emptyBackupProject(page);
+    const archived = await newest(page);
+    await newProject(page);
+    await back(page);
+    const removed = await newest(page);
+    const probe = await page.evaluateHandle(() => {
+      const state = { files: [] as File[], activation: [] as boolean[], finish: () => {} };
+      navigator.canShare = () => true;
+      navigator.share = (data) => {
+        if (data?.files?.[0]) state.files.push(data.files[0]);
+        state.activation.push(navigator.userActivation.isActive);
+        if (state.files.length !== 2) return Promise.reject(new DOMException('Fresh tap needed', 'NotAllowedError'));
+        return new Promise<void>((resolve) => { state.finish = resolve; });
+      };
+      return state;
+    });
+    const retry = page.getByRole('dialog', { name: 'Backup ready to save' });
+    const save = page.getByRole('button', { name: `Save a backup of ${archived}`, exact: true });
+    const files = () => page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const names: string[] = [];
+      for await (const name of root.keys()) if (name.startsWith('backup-')) names.push(name);
+      return names.sort();
+    });
+
+    await save.click();
+    await expect.poll(() => probe.evaluate((state) => state.files.length)).toBe(1);
+    await expect(retry).toBeVisible();
+    const active = await files();
+    expect(active).toHaveLength(1);
+    const peer = await context.newPage();
+    try {
+      await peer.goto('./');
+      await peer.getByRole('button', { name: `Delete ${removed}`, exact: true }).click();
+      const confirm = peer.getByRole('dialog', { name: /^Delete “/ });
+      await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(confirm).toBeHidden();
+      await expect(opens(peer, removed)).toHaveCount(0);
+      expect(await files(), 'another tab cannot delete the prepared backup').toEqual(active);
+
+      await retry.getByRole('button', { name: 'Save / Share' }).dblclick();
+      await expect(retry.getByRole('button', { name: 'Save / Share' })).toBeDisabled();
+      expect(await probe.evaluate((state) => state.activation.slice(1))).toEqual([true]);
+      const hashes = await probe.evaluate(async (state) => Promise.all(state.files.map(async (file) =>
+        Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))))));
+      expect(hashes).toHaveLength(2);
+      expect(hashes[0]).toEqual(hashes[1]);
+      expect(await files()).toEqual(active);
+      await probe.evaluate((state) => state.finish());
+      await expect(retry).toBeHidden();
+      await expect.poll(files).toEqual([]);
+
+      await save.click();
+      await expect(retry).toBeVisible();
+      await retry.getByRole('button', { name: 'Cancel' }).click();
+      await expect(retry).toBeHidden();
+      expect(await probe.evaluate((state) => state.files.length)).toBe(3);
+      await expect.poll(() => page.evaluate(async () =>
+        (await navigator.locks.query()).held?.some((lock) => lock.name.includes('kadr-opfs-backup:')))).toBe(false);
+    } finally { await peer.close(); }
+  });
+});
+
+test('declining an all-projects share records nothing, and a refused share records success only after retry', async ({ page, browserName }) => {
   test.skip(browserName !== 'webkit', 'the all-projects backup action is in the Safari advice');
   await emptyBackupProject(page);
   const all = page.getByRole('button', { name: 'Save a backup', exact: true });
   const single = page.getByRole('button', { name: `Save a backup of ${await newest(page)}`, exact: true });
   const filename = 'Chetko — all projects.kadr';
   const probe = await page.evaluateHandle((allFilename) => {
-    const state = { offers: [] as string[], saves: 0, refuse: (_reason: string) => {} };
+    const state = { offers: [] as string[], saves: 0, finish: (_reason?: string) => {} };
     const push = Array.prototype.push;
     Array.prototype.push = function (...items: unknown[]) {
       if (items.some((item) => typeof item === 'object' && item && 'name' in item && item.name === 'backup_saved')) state.saves++;
       return push.apply(this, items);
     };
     navigator.canShare = () => true;
-    navigator.share = (data) => new Promise<void>((_resolve, reject) => {
+    navigator.share = (data) => new Promise<void>((resolve, reject) => {
       const name = data?.files?.[0]?.name ?? '';
       state.offers.push(name);
-      if (name === allFilename) state.refuse = (reason) => reject(new DOMException('Share did not complete', reason));
+      if (name === allFilename) state.finish = (reason) => {
+        if (reason) reject(new DOMException('Share did not complete', reason));
+        else resolve();
+      };
     });
     return state;
   }, filename);
-  const marker = () => page.evaluate(() => localStorage.getItem('kadr.allCopied'));
-  for (const [index, reason] of ['AbortError', 'NotAllowedError'].entries()) {
-    await all.click();
-    await expect.poll(() => probe.evaluate((state) => state.offers)).toEqual(Array(index + 1).fill(filename));
-    await single.click();
-    await probe.evaluate((state, error) => state.refuse(error), reason);
-    expect(await probe.evaluate((state) => ({ marker: localStorage.getItem('kadr.allCopied'), saves: state.saves })))
-      .toEqual({ marker: null, saves: 0 });
-  }
-  await page.evaluate(() => { navigator.canShare = () => false; });
-  const download = page.waitForEvent('download');
+  const outcome = () => probe.evaluate((state) => ({ marker: localStorage.getItem('kadr.allCopied'), saves: state.saves }));
+  const retry = page.getByRole('dialog', { name: 'Backup ready to save' });
   await all.click();
-  const saved = await download;
-  expect(saved.suggestedFilename()).toBe(filename);
-  const file = info.outputPath(filename);
-  await saved.saveAs(file);
-  execFileSync('unzip', ['-tq', file]);
-  await expect.poll(marker).toBe('1');
-  expect(await probe.evaluate((state) => state.offers)).toEqual([filename, filename]);
-  expect(await probe.evaluate((state) => state.saves)).toBe(1);
+  await expect.poll(() => probe.evaluate((state) => state.offers)).toEqual([filename]);
+  await single.click();
+  await probe.evaluate((state) => state.finish('AbortError'));
+  await expect(retry).toBeHidden();
+  expect(await outcome()).toEqual({ marker: null, saves: 0 });
+
+  await all.click();
+  await expect.poll(() => probe.evaluate((state) => state.offers)).toEqual([filename, filename]);
+  await probe.evaluate((state) => state.finish('NotAllowedError'));
+  await expect(retry).toBeVisible();
+  expect(await outcome()).toEqual({ marker: null, saves: 0 });
+
+  await retry.getByRole('button', { name: 'Save / Share' }).click();
+  await expect.poll(() => probe.evaluate((state) => state.offers)).toEqual([filename, filename, filename]);
+  await probe.evaluate((state) => state.finish());
+  await expect(retry).toBeHidden();
+  await expect.poll(outcome).toEqual({ marker: '1', saves: 1 });
+});
+
+test('a partial all-projects archive does not set the copied marker, and a missing project reports why', async ({ page, browserName }) => {
+  test.skip(browserName !== 'webkit', 'the all-projects backup action is in the Safari advice');
+  await emptyBackupProject(page);
+  await newProject(page);
+  const missingId = new URL(page.url()).hash.split('/').at(-1)!;
+  await back(page);
+  const missing = await newest(page);
+  const probe = await page.evaluateHandle((id) => {
+    const state = { offers: 0 };
+    navigator.canShare = () => true;
+    navigator.share = async () => { state.offers++; };
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key) { return get.call(this, key === `p:${id}` ? 'p:missing-test-project' : key); };
+    return state;
+  }, missingId);
+  await page.getByRole('button', { name: `Save a backup of ${missing}`, exact: true }).click();
+  await expect(page.getByText('Could not read “' + missing + '” for the backup.')).toBeVisible();
+  expect(await probe.evaluate((state) => state.offers)).toBe(0);
+  await page.getByRole('button', { name: 'Save a backup', exact: true }).click();
+  await expect(page.getByText('1 projects could not be read and are missing from the backup.')).toBeVisible();
+  await expect.poll(() => probe.evaluate((state) => state.offers)).toBe(1);
+  expect(await page.evaluate(() => localStorage.getItem('kadr.allCopied'))).toBeNull();
 });
 
 test('backup edges: an empty project and a 60 s 1080p video come back whole; the same backup twice gives two projects with their own media; a cancelled pick and a double tap change nothing (QA matrix Q-4)', async ({ playwright }, info) => {

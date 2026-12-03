@@ -17,7 +17,7 @@ const setup = () => {
   localStorage.setItem('kadr.hint.move', '1');
   localStorage.setItem('kadr.iosVideoTip.v3', '1');
   if (!localStorage.getItem('kadr.exportPrefs')) localStorage.setItem('kadr.exportPrefs', JSON.stringify({ quick: false }));
-  Object.defineProperty(navigator, 'canShare', { value: undefined }); // headless WebKit has no share sheet
+  Object.defineProperty(navigator, 'canShare', { value: undefined, writable: true }); // headless WebKit has no share sheet
   const w = window as unknown as { __toasts: string[]; __toastErrors: string[] };
   w.__toasts = []; w.__toastErrors = [];
   new MutationObserver(() => document.querySelectorAll('.toast').forEach((el) => {
