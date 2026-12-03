@@ -14,7 +14,7 @@ type Out = { outputPath: (n: string) => string };
  * uncaught page error and no error toast. Call once at the top of a spec.
  */
 export function audited(): void {
-  const ALLOWED = [/^localhost$/, /^127\.0\.0\.1$/, /^timofeys22\.github\.io$/, /^huggingface\.co$/, /\.huggingface\.co$/, /\.hf\.co$/];
+  const ALLOWED = [/^localhost$/, /^127\.0\.0\.1$/, /^timofeys22\.github\.io$/, /^chetko-montazh\.ru$/, /^huggingface\.co$/, /\.huggingface\.co$/, /\.hf\.co$/];
   const KNOWN_BLOCKED = [/^odml\.pa\.googleapis\.com$/]; // MediaPipe's own telemetry; the CSP stops it
   const network: { method: string; url: string; body: number }[] = [];
   const pageErrors: string[] = [];
