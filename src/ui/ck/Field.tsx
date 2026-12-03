@@ -2,7 +2,7 @@
 // so Safari never zooms into it. An error is told by a thicker frame and by words, not by colour alone, and red stays
 // for deleting (DESIGN.md §2.3).
 import { useId, type ChangeEvent } from 'react';
-import { useSuggestedTextSelection } from '../suggestedTextSelection';
+import { useSuggestedTextInput } from '../suggestedTextInput';
 
 interface Props {
   label: string;
@@ -30,13 +30,13 @@ interface Props {
 
 export function Field({ label, value, onChange, hint, error, placeholder, suggested, maxLength, count, countLabel, multiline, rows = 3, inputMode, enterKeyHint, autoComplete = 'off', disabled }: Props) {
   const id = useId();
-  const selectDefault = useSuggestedTextSelection(suggested ? value : undefined);
+  const selectDefault = useSuggestedTextInput(value, suggested ? value : undefined, placeholder);
   const note = error ?? hint;
   const counted = !!(count && maxLength);
   const said = counted && countLabel ? countLabel(value.length, maxLength ?? 0) : '';
   const described = [note ? `${id}-note` : '', said ? `${id}-count` : ''].filter(Boolean).join(' ');
   const common = {
-    ...selectDefault, id, value, placeholder, maxLength, disabled, inputMode, enterKeyHint, autoComplete, className: 'ck-input',
+    ...selectDefault, id, maxLength, disabled, inputMode, enterKeyHint, autoComplete, className: 'ck-input',
     'aria-invalid': error ? true : undefined, 'aria-describedby': described || undefined,
     onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(e.target.value),
   };

@@ -68,19 +68,30 @@ test.describe('desktop keyboard and mouse', () => {
   });
 });
 
-test('first phone taps replace generated names and text without repeated selection', async ({ page }) => {
+test('phone entry uses empty drafts and preserves untouched or authored text', async ({ page }) => {
   await newProject(page);
   const name = field(page, 'Project name');
+  const generated = await name.inputValue();
   await name.tap();
-  await expectSelected(name);
+  await expect(name).toHaveValue('');
+  await expect(name).toHaveAttribute('placeholder', generated);
+  await name.press('Enter');
+  await expect(name).toHaveValue(generated);
+  await name.tap();
+  await name.pressSequentially('My project');
+  await expect(name).toHaveValue('My project');
+  await name.press('Enter');
   await name.tap({ position: { x: 16, y: 12 } });
   await expectCaret(name);
+  await expect(name).toHaveValue('My project');
   await name.press('Enter');
+
   await tool(page, 'Text').click();
   const text = field(page, 'Text');
   await expect(text).toHaveValue('Your text');
   await text.tap();
-  await expectSelected(text);
+  await expect(text).toHaveValue('');
+  await expect(text).toHaveAttribute('placeholder', 'Your text');
   await text.pressSequentially('My title');
   await expect(text).toHaveValue('My title');
   await tool(page, 'Done').click();

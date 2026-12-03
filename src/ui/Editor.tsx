@@ -30,8 +30,8 @@ import './ck/ck.css';
 import './editor.css';
 import './desktop-panels.css';
 import { Button, IconButton, Progress } from './ck/controls';
-import { useSuggestedTextSelection } from './suggestedTextSelection';
 import { DESKTOP_EDITOR, DESKTOP_POINTER, PHONE_UPRIGHT, useMedia } from './controls';
+import { useSuggestedTextInput } from './suggestedTextInput';
 import { FrameFitNote, useFrameFit } from './FrameFit';
 import { Empty } from './ck/home';
 import { Sheet as ChoiceSheet } from './ck/Sheet';
@@ -397,7 +397,7 @@ function Saved({ id }: { id: string }) {
 function TopBar({ project, moved, onMovedSeen, folded, onMedia }: { project: Project; moved: boolean; onMovedSeen: () => void; folded: boolean; onMedia: () => void }) {
   const s = useEditor.getState();
   const id = useId();
-  const selectDefault = useSuggestedTextSelection(project.nameIsSuggested === true ? project.id : undefined);
+  const selectDefault = useSuggestedTextInput(project.name, project.nameIsSuggested === true ? project.id : undefined);
   const open = (next: () => void) => {
     if (!useEditor.getState().sheetGuard || useEditor.getState().closeSheet()) next();
   };
@@ -405,7 +405,7 @@ function TopBar({ project, moved, onMovedSeen, folded, onMedia }: { project: Pro
     <header className="ck ck-editor-top topbar" inert={folded || undefined}>
       <IconButton label={t('Back to projects')} onClick={() => void leaveEditor()}><ChevronLeft aria-hidden /></IconButton>
       <div className="ck-editor-title">
-        <input className="ck-editor-name" value={project.name} maxLength={80} aria-label={t('Project name')} aria-describedby={`${id}-saved`}
+        <input className="ck-editor-name" maxLength={80} aria-label={t('Project name')} aria-describedby={`${id}-saved`}
           {...selectDefault} enterKeyHint="done" autoComplete="off"
           onChange={(e) => s.commit((d) => { d.name = e.target.value; delete d.nameIsSuggested; }, 'name')}
           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
