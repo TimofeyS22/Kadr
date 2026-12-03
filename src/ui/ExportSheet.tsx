@@ -171,7 +171,7 @@ export function ExportSheet() {
     sheetsOpen++;
     return () => {
       sheetsOpen--;
-      if (done.current) setTimeout(() => { if (!sheetsOpen) { void clearDiskFiles(); dropKeptExport(); } }, 0);
+      if (done.current) setTimeout(() => { if (!sheetsOpen) { void clearDiskFiles('export'); dropKeptExport(); } }, 0);
     };
   }, []);
   useEffect(() => { void import('../engine/exporter').catch(() => undefined); }, []); // fetched now, so the button does not wait; a failure is said by the button's own import

@@ -100,6 +100,54 @@ test('a double tap packs the project once and another backup can start after the
   expect(await probe.evaluate((state) => state.projectReads), 'another backup can start afterward').toBe(2);
 });
 
+test('a later backup leaves the earlier archive readable until its download takes it', async ({ playwright }, info) => {
+  await withKadr(playwright, info, async (page, context) => {
+    await emptyBackupProject(page);
+    const name = await newest(page);
+    const backup = page.getByRole('button', { name: `Save a backup of ${name}`, exact: true });
+    const pending = await page.evaluateHandle(() => {
+      const state = { url: '', start: () => {} };
+      const click = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        if (!state.url && this.download.endsWith('.kadr')) {
+          state.url = this.href;
+          state.start = () => click.call(this);
+          return;
+        }
+        click.call(this);
+      };
+      return state;
+    });
+    await backup.click();
+    await expect.poll(() => pending.evaluate((state) => !!state.url)).toBe(true);
+    expect(await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      for await (const name of root.keys()) if (name.startsWith('backup-')) return true;
+      return false;
+    }), 'the browser wrote the backup to OPFS').toBe(true);
+    const second = await saveBackup(page, info, name);
+    execFileSync('unzip', ['-tq', second]);
+    const peer = await context.newPage();
+    try {
+      await peer.addInitScript(() => { Object.defineProperty(navigator, 'canShare', { value: undefined }); });
+      await peer.goto('./');
+      const third = await saveBackup(peer, info, name);
+      execFileSync('unzip', ['-tq', third]);
+    } finally { await peer.close(); }
+    const archiveSize = await pending.evaluate(async (state) => {
+      const response = await fetch(state.url).catch(() => null);
+      return response?.ok ? (await response.blob()).size : 0;
+    });
+    expect(archiveSize, 'the second pack does not remove the file backing the first download URL').toBeGreaterThan(0);
+    const download = page.waitForEvent('download');
+    await pending.evaluate((state) => state.start());
+    const first = info.outputPath('earlier.kadr');
+    await (await download).saveAs(first);
+    execFileSync('unzip', ['-tq', first]);
+    expect(execFileSync('unzip', ['-p', first, 'project.json'])).toEqual(execFileSync('unzip', ['-p', second, 'project.json']));
+  });
+});
+
 test('declining or refusing the all-projects share leaves no saved marker or success event', async ({ page, browserName }, info) => {
   test.skip(browserName !== 'webkit', 'the all-projects backup action is in the Safari advice');
   await emptyBackupProject(page);

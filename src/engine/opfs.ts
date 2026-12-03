@@ -1,7 +1,7 @@
 // Files streamed to the origin-private file system (OPFS): an export or a backup goes to disk as it is made instead
 // of piling up in memory, where a long one does not fit on a phone (docs/12 P2).
 
-import { STAGE } from '../lib/stage';
+import { STAGE, own } from '../lib/stage';
 
 /**
  * The candidate's own folder of the origin-private file system (lib/stage.ts); the live site's is the root itself,
@@ -16,34 +16,76 @@ export interface DiskFile {
   writable: FileSystemWritableFileStream;
   /** The finished file, read from disk (call after the writable is closed). */
   file: () => Promise<File>;
+  /** A backup keeps its file while an offer can still read it. */
+  release?: () => void;
   /** Gives up the file: its lock goes and nothing more is written. */
   drop: () => void;
 }
 
+const heldBackups = new Set<string>();
+const backupLock = (name: string) => own(`kadr-opfs-backup:${name}`);
+
+function holdBackup(name: string): Promise<() => void> {
+  heldBackups.add(name);
+  const release = () => { heldBackups.delete(name); };
+  if (!navigator.locks) return Promise.resolve(release);
+  return new Promise((resolve) => {
+    void navigator.locks.request(backupLock(name), () => new Promise<void>((unlock) => {
+      resolve(() => { release(); unlock(); });
+    })).catch(() => resolve(release));
+  });
+}
+
+async function removePreviousBackup(root: FileSystemDirectoryHandle, name: string): Promise<void> {
+  if (heldBackups.has(name)) return;
+  const remove = () => root.removeEntry(name).catch(() => undefined);
+  if (!navigator.locks) { await remove(); return; }
+  await navigator.locks.request(backupLock(name), { ifAvailable: true }, (lock) => lock && remove());
+}
+
 /**
- * A new file `<prefix>-<time>.<ext>`, or null where the file system cannot be had (private mode, older browsers).
- * Earlier files with the prefix go first: one export or backup at a time is kept.
+ * A new file, or null where the file system cannot be had (private mode, older browsers).
+ * Earlier files with the prefix go first, except backups still in use by a download or share offer.
  */
-export async function diskFile(prefix: string, ext: string): Promise<DiskFile | null> {
+export async function diskFile(prefix: 'backup' | 'export', ext: string): Promise<DiskFile | null> {
+  let release: (() => void) | undefined;
+  let writable: FileSystemWritableFileStream | undefined;
   try {
     const root = await opfsRoot();
-    for await (const name of root.keys()) if (name.startsWith(`${prefix}-`)) await root.removeEntry(name).catch(() => undefined);
-    const handle = await root.getFileHandle(`${prefix}-${Date.now()}.${ext}`, { create: true });
-    if (!('createWritable' in handle)) return null;
-    const writable = await handle.createWritable();
+    for await (const name of root.keys()) {
+      if (!name.startsWith(`${prefix}-`)) continue;
+      if (prefix === 'backup') await removePreviousBackup(root, name);
+      else await root.removeEntry(name).catch(() => undefined);
+    }
+    const name = prefix === 'backup' ? `backup-${Date.now()}-${crypto.randomUUID()}.${ext}` : `export-${Date.now()}.${ext}`;
+    if (prefix === 'backup') release = await holdBackup(name);
+    const handle = await root.getFileHandle(name, { create: true });
+    if (!('createWritable' in handle)) { release?.(); return null; }
+    const stream = await handle.createWritable();
+    writable = stream;
     // Some WebKit contexts open the stream but fail on the first write: probe before committing to it.
-    await writable.write(new Uint8Array(1));
-    await writable.truncate(0);
-    return { writable, file: () => handle.getFile(), drop: () => void writable.abort().catch(() => undefined) };
+    await stream.write(new Uint8Array(1));
+    await stream.truncate(0);
+    return {
+      writable: stream,
+      file: () => handle.getFile(),
+      release,
+      drop: () => { release?.(); void stream.abort().catch(() => undefined); },
+    };
   } catch {
+    release?.();
+    void writable?.abort().catch(() => undefined);
     return null;
   }
 }
 
-/** Removes the export and backup files kept on disk; one still being written keeps its lock and stays. */
-export async function clearDiskFiles(): Promise<void> {
+/** Removes the files kept on disk; a file still being written keeps its lock and stays. */
+export async function clearDiskFiles(prefix?: 'export' | 'backup'): Promise<void> {
   try {
     const root = await opfsRoot();
-    for await (const name of root.keys()) if (name.startsWith('export-') || name.startsWith('backup-')) await root.removeEntry(name).catch(() => undefined);
+    const matches = prefix ? (name: string) => name.startsWith(`${prefix}-`) : (name: string) => /^(export|backup)-/.test(name);
+    for await (const name of root.keys()) {
+      if (matches(name)) await root.removeEntry(name).catch(() => undefined);
+    }
   } catch { /* no file system here: nothing was kept on it */ }
 }

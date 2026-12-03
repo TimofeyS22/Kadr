@@ -320,10 +320,10 @@ export function Home() {
     try {
       const [{ exportAllBackup }, { saveFile }] = await Promise.all([import('../engine/backup'), import('../engine/save')]);
       const all = (await Promise.all((projects ?? []).map((m) => loadProject(m.id)))).filter((p): p is Project => !!p);
-      const { blob, missing } = await exportAllBackup(all);
+      const { blob, missing, release } = await exportAllBackup(all);
       setBusy(null);
       if (missing) toast(t('{n} media files are missing from this device, so they are not in the backup.', { n: missing }), 'error', 10_000);
-      if (!await saveFile(blob, t('Chetko — all projects.kadr'))) return;
+      if (!await saveFile(blob, t('Chetko — all projects.kadr'), release)) return;
       try { localStorage.setItem(ALL_COPIED_KEY, String(all.length)); } catch { /* the advice may come once more */ }
       setAllCopied(String(all.length));
       track('backup_saved', { mb: Math.round(blob.size / 1e6), projects: all.length });
@@ -343,10 +343,10 @@ export function Home() {
       if (!p) return;
       setBusy(t('Packing “{name}”…', { name: m.name }));
       const [{ exportBackup }, { saveFile }] = await Promise.all([import('../engine/backup'), import('../engine/save')]);
-      const { blob, missing } = await exportBackup(p);
+      const { blob, missing, release } = await exportBackup(p);
       setBusy(null);
       if (missing) toast(t('{n} media files of this project are missing from this device, so they are not in the backup.', { n: missing }), 'error', 10_000);
-      if (!await saveFile(blob, `${m.name.replace(/[^\p{L}\p{N}\-_ ]/gu, '').trim() || 'project'}.kadr`)) return;
+      if (!await saveFile(blob, `${m.name.replace(/[^\p{L}\p{N}\-_ ]/gu, '').trim() || 'project'}.kadr`, release)) return;
       track('backup_saved', { mb: Math.round(blob.size / 1e6) });
     } catch (e) {
       toast(t('Could not save the backup: {error}', { error: errorMessage(e) }), 'error');

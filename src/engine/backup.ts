@@ -20,22 +20,23 @@ import { ZipWriter } from './zipwrite';
 const DISK_MS = 5000;
 /** A file kept in chunks (a private tab) goes into the zip in pieces of this size. */
 const PIECE = 1024 * 1024;
+interface BackupArchive { blob: Blob; missing: number; release?: () => void }
 
 /**
  * The backup streams to a file in the origin-private file system where there is one (docs/12 P2): a project with
  * a gigabyte of media does not fit in a phone's memory twice over. Elsewhere it is made in memory as before.
  */
-export async function exportBackup(p: Project, onProgress?: (f: number) => void): Promise<{ blob: Blob; missing: number }> {
+export async function exportBackup(p: Project, onProgress?: (f: number) => void): Promise<BackupArchive> {
   return write((zip) => addEntries(zip, [p], onProgress));
 }
 
 /** One file with every project given (SW-A-22); a media file two projects share goes in once. */
-export async function exportAllBackup(projects: Project[], onProgress?: (f: number) => void): Promise<{ blob: Blob; missing: number }> {
+export async function exportAllBackup(projects: Project[], onProgress?: (f: number) => void): Promise<BackupArchive> {
   if (!projects.length) throw new MediaError('There are no projects to save');
   return write((zip) => addEntries(zip, projects, onProgress));
 }
 
-async function write(fill: (zip: ZipWriter) => Promise<number>): Promise<{ blob: Blob; missing: number }> {
+async function write(fill: (zip: ZipWriter) => Promise<number>): Promise<BackupArchive> {
   const opening = diskFile('backup', 'zip');
   const disk = await within(opening, DISK_MS, () => { void opening.then((late) => late?.drop()); return null; });
   const parts: Uint8Array<ArrayBuffer>[] = [];
@@ -45,7 +46,7 @@ async function write(fill: (zip: ZipWriter) => Promise<number>): Promise<{ blob:
     const missing = await fill(zip);
     if (!disk) return { blob: new Blob(parts, { type: 'application/zip' }), missing };
     await disk.writable.close();
-    return { blob: new Blob([await disk.file()], { type: 'application/zip' }), missing };
+    return { blob: new Blob([await disk.file()], { type: 'application/zip' }), missing, release: disk.release };
   } catch (e) {
     disk?.drop();
     throw e;
