@@ -36,6 +36,7 @@ test.describe('fine-pointer tools', () => {
 
   for (const locale of ['en', 'ru'] as const) {
     test(`desktop toolbar and catalog across clip selections (${locale})`, async ({ page }, info) => {
+      page.setDefaultTimeout(15_000);
       const t = (key: string) => locale === 'ru' ? RU[key] ?? key : key;
       await openProject(page, locale, t('New project'));
       expect(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)).toBe(true);
@@ -56,6 +57,10 @@ test.describe('fine-pointer tools', () => {
         expect(rect?.width).toBeLessThan(800);
         expect(rect?.x ?? 0).toBeGreaterThan(0);
         expect((rect?.y ?? 0) + (rect?.height ?? 0)).toBeLessThanOrEqual(height);
+        await page.keyboard.press('Tab');
+        await expect(tool(catalog, t('Close'))).toBeFocused();
+        await page.keyboard.press('Shift+Tab');
+        await expect(tool(catalog, t('Canvas'))).toBeFocused();
         await page.keyboard.press('Tab');
         await expect(tool(catalog, t('Close'))).toBeFocused();
         if (width === 1024) await page.screenshot({ path: info.outputPath('catalog-1024.png'), animations: 'disabled' });
