@@ -164,7 +164,8 @@ export function Timeline() {
     const el = scroller.current!;
     // Hidden behind an open sheet (display: none) the browser resets scrollLeft to 0; that is not a scrub.
     // Used to throw the playhead back to 0:00 after every export. Showing the timeline again re-applies the time.
-    if (!el.clientWidth) return;
+    // The browser can also clamp scroll on a wider viewport before ResizeObserver updates the track padding.
+    if (!el.clientWidth || el.clientWidth !== vw) return;
     const x = el.scrollLeft;
     if (Math.abs(x - ignoreScroll.current) < 1.5) return;
     ignoreScroll.current = Number.NaN;
