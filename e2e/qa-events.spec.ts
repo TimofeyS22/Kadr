@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Request } from '@playwright/test';
+import { devices, expect, test, type Page, type Request } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -9,10 +9,13 @@ const ALLOWED = [/^127\.0\.0\.1$/, /^localhost$/, /^timofeys22\.github\.io$/];
 
 // The first visit and every reload come from the network, so every page load is the one with the sink (the service
 // worker would answer a reload from its cache, with the build's page and no sink).
-test.use({ serviceWorkers: 'block' });
+test.use({
+  serviceWorkers: 'block', isMobile: false, hasTouch: false,
+  viewport: { width: 820, height: 900 },
+});
 
 type Sent = { day: string; device: string; operation: string; outcome: string };
-async function sinkPage(page: Page, baseURL: string | undefined) {
+async function sinkPage(page: Page, baseURL: string | undefined, desktop = true) {
   const events: Sent[] = [];
   const requests: { url: string; text: string }[] = [];
   page.context().on('request', (r: Request) => {
@@ -32,13 +35,20 @@ async function sinkPage(page: Page, baseURL: string | undefined) {
     return route.fulfill({ status: res.status(), body: html, headers: { ...headers, 'content-type': 'text/html' } });
   });
   page.on('dialog', (d) => void d.accept()); // «Leave the page?» while an export runs: yes
-  await page.addInitScript(() => {
+  await page.addInitScript((emulateDesktop) => {
+    if (emulateDesktop) {
+      // Preserve the actual engine token and version while removing the emulated mobile OS tokens.
+      const ua = navigator.userAgent
+        .replace(/\([^)]*\)/, '(Macintosh; Intel Mac OS X 10_15_7)')
+        .replace(/\sMobile(?:\/[^\s]+)?/g, '');
+      Object.defineProperty(navigator, 'userAgent', { value: ua });
+    }
     // A person, not a robot: the sink stays quiet under automation (src/lib/events.ts), which this test is.
     Object.defineProperty(navigator, 'webdriver', { get: () => false });
     for (const [k, v] of Object.entries({ 'kadr.tips': '99', 'kadr.iosFormatCard.v1': '1', 'kadr.locale': 'en', 'kadr.hint.move': '1', 'kadr.iosVideoTip.v3': '1' })) localStorage.setItem(k, v);
     localStorage.setItem('kadr.exportPrefs', JSON.stringify({ quick: false }));
     Object.defineProperty(navigator, 'canShare', { value: undefined }); // headless WebKit has no share sheet
-  });
+  }, desktop);
   return { events, requests, names: () => events.map((e) => `${e.operation}:${e.outcome}`) };
 }
 
@@ -94,7 +104,7 @@ test('with a sink, only outcome events leave, to the same origin, without names 
 
   for (const message of s.events) {
     expect(Object.keys(message).sort()).toEqual(['day', 'device', 'operation', 'outcome']);
-    expect(['iphone', 'android']).toContain(message.device);
+    expect(message.device).toBe('desktop');
   }
   const outside = s.requests.filter((r) => !ALLOWED.some((h) => h.test(new URL(r.url).hostname)));
   expect(outside.map((r) => r.url), 'no new host').toEqual([]);
@@ -124,10 +134,26 @@ test('an export the tab did not finish is sent as abandoned when Kadr opens agai
   await newProjectWith(page, path.join(import.meta.dirname, '..', 'fixtures', 'long_1.mp4')); // 60 s: the export is still running
   await exportVideo(page);
   await expect.poll(s.names).toContain('export:started');
-  await page.reload(); // the tab is gone mid-export, as when iOS kills it
+  await page.reload(); // the page is gone mid-export
   await expect.poll(s.names).toContain('export:interrupted');
   await page.reload();
   await page.waitForTimeout(1500);
   expect(s.names().filter((n) => n === 'export:interrupted'), 'said once').toHaveLength(1);
   expect(s.names()).not.toContain('export:succeeded');
+});
+
+test('mobile builds show no statistics switch and send no counts even with a stored opt-in', async ({ browser, baseURL }, info) => {
+  const device = info.project.name === 'iphone-webkit' ? devices['iPhone 15'] : devices['Pixel 7'];
+  const context = await browser.newContext({ ...device, baseURL, serviceWorkers: 'block' });
+  try {
+    await context.addInitScript(() => localStorage.setItem('kadr.reliability.optin', '1'));
+    const page = await context.newPage();
+    const s = await sinkPage(page, baseURL, false);
+    await page.goto('./');
+    await expect(page.getByRole('switch', { name: 'Anonymous statistics' })).toHaveCount(0);
+    await newProjectWith(page, path.join(import.meta.dirname, '..', 'fixtures', 'landscape.mp4'));
+    expect(s.events).toEqual([]);
+  } finally {
+    await context.close();
+  }
 });

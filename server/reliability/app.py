@@ -8,7 +8,6 @@ import sqlite3
 
 PATH = "/api/reliability/v1/count"
 FIELDS = {"day", "device", "operation", "outcome"}
-DEVICES = ("iphone", "ipad", "android", "desktop")
 OPERATIONS = ("export", "captions", "reel", "import")
 OUTCOMES = ("started", "succeeded", "failed", "cancelled", "interrupted")
 RETENTION = 45
@@ -33,7 +32,7 @@ def parse(body, today):
             return None
         if not first <= datetime.fromisoformat(day).date().isoformat() <= today.isoformat():
             return None
-        if device not in DEVICES or operation not in OPERATIONS or outcome not in OUTCOMES:
+        if device != "desktop" or operation not in OPERATIONS or outcome not in OUTCOMES:
             return None
         if operation == "import" and outcome == "cancelled":
             return None

@@ -21,7 +21,7 @@ class ReliabilityTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.database = Path(directory.name) / "counts.sqlite"
         self.today = datetime.now(timezone.utc).date()
-        self.event = dict(day=self.today.isoformat(), operation="export", device="iphone", outcome="started")
+        self.event = dict(day=self.today.isoformat(), operation="export", device="desktop", outcome="started")
         self.info = Queue()
         self.log = StringIO()
         stderr = redirect_stderr(self.log)
@@ -63,7 +63,8 @@ class ReliabilityTest(unittest.TestCase):
     def test_rejects_extra_duplicate_malformed_out_of_vocab_and_cross_origin_data(self):
         samples = [
             dict(self.event, text="private.mp4"), dict(self.event, day="2026-02-31"),
-            dict(self.event, device="unknown"), dict(self.event, operation="private"),
+            dict(self.event, device="unknown"), dict(self.event, device="iphone"),
+            dict(self.event, device="ipad"), dict(self.event, device="android"), dict(self.event, operation="private"),
             dict(self.event, outcome="private"), dict(self.event, operation="import", outcome="cancelled"),
             dict(self.event, day=(self.today + timedelta(days=1)).isoformat()),
             dict(self.event, day=(self.today - timedelta(days=RETENTION)).isoformat()),
@@ -82,10 +83,10 @@ class ReliabilityTest(unittest.TestCase):
         earliest = (self.today - timedelta(days=RETENTION - 1)).isoformat()
         expired = (self.today - timedelta(days=RETENTION)).isoformat()
         body = json.dumps(dict(self.event, day=earliest, outcome="interrupted")).encode()
-        self.assertEqual(parse(body, self.today), (earliest, "iphone", "export", "interrupted"))
+        self.assertEqual(parse(body, self.today), (earliest, "desktop", "export", "interrupted"))
         with Counter(("127.0.0.1", 0), self.database, ORIGIN) as counter:
             with counter.db:
-                counter.db.executemany("INSERT INTO counts VALUES (?, 'iphone', 'export', 'started', 1)", [(earliest,), (expired,)])
+                counter.db.executemany("INSERT INTO counts VALUES (?, 'desktop', 'export', 'started', 1)", [(earliest,), (expired,)])
                 counter.prune(self.today)
             self.assertEqual(counter.db.execute("SELECT day FROM counts").fetchall(), [(earliest,)])
 

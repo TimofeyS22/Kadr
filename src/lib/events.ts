@@ -1,4 +1,5 @@
 // The local telemetry buffer supplies only operation boundaries. The wire message never includes its props.
+import { IOS } from './device';
 import { own, STAGE } from './stage';
 
 const PATH = '/api/reliability/v1/count';
@@ -8,15 +9,15 @@ const PER_LOAD = 200;
 
 const OPERATIONS = ['export', 'captions', 'reel', 'import'] as const;
 type Operation = typeof OPERATIONS[number];
-const DEVICES = ['iphone', 'ipad', 'android', 'desktop'] as const;
-type Device = typeof DEVICES[number];
 type Outcome = 'started' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
-type Cohort = { day: string; operation: Operation; device: Device };
+type Cohort = { day: string; operation: Operation; device: 'desktop' };
 type Finish = (outcome: 'succeeded' | 'failed' | 'cancelled') => void;
 let enrolled = 0;
 
 export function sinkConfig(): boolean {
-  return !STAGE && typeof document !== 'undefined' && !!document.querySelector('meta[name="kadr-reliability"][content="1"]');
+  return !STAGE && !IOS && !/Android|Mobile/.test(navigator.userAgent)
+    && typeof matchMedia !== 'undefined' && matchMedia('(pointer: fine)').matches
+    && typeof document !== 'undefined' && !!document.querySelector('meta[name="kadr-reliability"][content="1"]');
 }
 
 export function statsOptedIn(): boolean {
@@ -47,12 +48,6 @@ function enabled(): boolean {
   return sinkConfig() && !navigator.webdriver && !!navigator.locks && statsOptedIn();
 }
 
-export function deviceClass(ua: string, touchPoints: number): Device {
-  if (/iPhone|iPod/.test(ua)) return 'iphone';
-  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1)) return 'ipad';
-  return /Android/.test(ua) ? 'android' : 'desktop';
-}
-
 function send(cohort: Cohort, outcome: Outcome): void {
   if (!enabled()) return;
   const { day, device, operation } = cohort;
@@ -70,7 +65,7 @@ export function startReliability(operation: Operation): Finish {
   const key = PENDING + crypto.randomUUID(); // Local lock and journal key only.
   const cohort: Cohort = {
     day: new Date().toISOString().slice(0, 10),
-    device: deviceClass(navigator.userAgent, navigator.maxTouchPoints ?? 0),
+    device: 'desktop',
     operation,
   };
   let finish: Finish = () => {};
@@ -98,7 +93,7 @@ export function sendAbandoned(): void {
         if (!json) return;
         localStorage.removeItem(key);
         const cohort = JSON.parse(json) as Cohort;
-        if (/^\d{4}-\d{2}-\d{2}$/.test(cohort.day) && DEVICES.includes(cohort.device) && OPERATIONS.includes(cohort.operation)) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(cohort.day) && cohort.device === 'desktop' && OPERATIONS.includes(cohort.operation)) {
           send(cohort, 'interrupted');
         }
       }).catch(() => undefined);

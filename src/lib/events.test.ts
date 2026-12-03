@@ -6,7 +6,7 @@ const pending = 'kadr.reliability.pending.';
 let sent: { url: string; init: RequestInit }[];
 let held: Set<string>;
 
-function page({ sink = true, webdriver = false } = {}) {
+function page({ sink = true, webdriver = false, pointer = 'fine', userAgent = 'Macintosh', platform = 'MacIntel', maxTouchPoints = 0 } = {}) {
   const values: Record<string, string> = {};
   const storage = {
     getItem: (key: string) => values[key] ?? null,
@@ -15,9 +15,10 @@ function page({ sink = true, webdriver = false } = {}) {
   };
   vi.stubGlobal('localStorage', Object.assign(values, storage));
   vi.stubGlobal('document', { querySelector: () => sink ? {} : null });
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === `(pointer: ${pointer})` }));
   held = new Set();
   vi.stubGlobal('navigator', {
-    userAgent: 'iPhone', webdriver,
+    userAgent, platform, maxTouchPoints, webdriver,
     locks: { request: async (name: string, ...args: unknown[]) => {
       const current = held;
       const callback = args.at(-1) as (lock: object | null) => Promise<void>;
@@ -60,7 +61,7 @@ it('sends only coarse aggregate keys and a complete denominator for enrolled att
   expect(bodies()).toEqual([
     ['export', 'started'], ['captions', 'started'], ['reel', 'started'], ['import', 'started'],
     ['export', 'succeeded'], ['captions', 'failed'], ['reel', 'cancelled'], ['import', 'failed'],
-  ].map(([operation, outcome]) => ({ day, device: 'iphone', operation, outcome })));
+  ].map(([operation, outcome]) => ({ day, device: 'desktop', operation, outcome })));
   expect(sent.every(({ url }) => url === pathname)).toBe(true);
   expect(sent[0].init).toMatchObject({
     method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error',
@@ -122,10 +123,29 @@ it('recovers interrupted attempts once and skips a different tab’s running att
   ]);
 });
 
-it('counts attempts by device class without keeping the user agent', async () => {
-  const { deviceClass } = await load();
-  expect(deviceClass('Mozilla iPhone', 5)).toBe('iphone');
-  expect(deviceClass('Mozilla Macintosh', 5)).toBe('ipad');
-  expect(deviceClass('Mozilla Android', 5)).toBe('android');
-  expect(deviceClass('Mozilla Macintosh', 0)).toBe('desktop');
+it.each([
+  { userAgent: 'Mozilla iPhone', maxTouchPoints: 5 },
+  { userAgent: 'Mozilla iPad', maxTouchPoints: 5 },
+  { userAgent: 'Mozilla Macintosh', platform: 'MacIntel', maxTouchPoints: 5 },
+  { userAgent: 'Mozilla Android', platform: 'Linux', maxTouchPoints: 5 },
+  { userAgent: 'Mozilla Macintosh', pointer: 'coarse' },
+])('offers no switch and sends no counts outside a fine-pointer desktop (%j)', async (config) => {
+  page(config);
+  const events = await load();
+  localStorage.setItem(consent, '1');
+  expect(events.sinkConfig()).toBe(false);
+  events.startReliability('export')('succeeded');
+  events.sendAbandoned();
+  expect(sent).toEqual([]);
+});
+
+it('does not recover mobile attempts recorded by an older build', async () => {
+  const events = await load();
+  events.setStatsOptIn(true);
+  localStorage.setItem(`${pending}mobile`, JSON.stringify({
+    day: new Date().toISOString().slice(0, 10), operation: 'export', device: 'iphone',
+  }));
+  events.sendAbandoned();
+  expect(sent).toEqual([]);
+  expect(localStorage.getItem(`${pending}mobile`)).toBeNull();
 });

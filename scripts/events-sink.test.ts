@@ -27,5 +27,7 @@ it('the Privacy pages in a statistics build explain consent and retention in bot
   expect(on['ru/privacy/index.html']).toContain('45 дней');
   expect(on['en/privacy/index.html']).toContain('Anonymous statistics are off by default');
   expect(on['en/privacy/index.html']).toContain('45 days');
+  expect(on['en/privacy/index.html']).toContain('Phones and tablets do not send statistics');
+  expect(on['ru/privacy/index.html']).toContain('На телефонах и планшетах статистика не собирается');
   expect(Object.keys(on).filter((f) => on[f] !== off[f])).toEqual(['ru/privacy/index.html', 'en/privacy/index.html']);
 });
