@@ -45,7 +45,9 @@ function fixAnim(a: unknown): boolean {
   if (!Array.isArray(x.k)) { delete x.k; return true; }
   const keys = keepWhole<Loose>(x, 'k', (k) => isObj(k) && isNum(k.t) && isNum(k.v));
   for (const k of keys) optional(k, 'e', among(EASINGS));
-  if (keys.some((k, i) => i > 0 && (k.t as number) < (keys[i - 1].t as number))) keys.sort((a1, b1) => (a1.t as number) - (b1.t as number));
+  if (keys.some((k, i) => i > 0 && (k.t as number) < (keys[i - 1].t as number))) {
+    x.k = keys.sort((first, second) => (first.t as number) - (second.t as number));
+  }
   return true;
 }
 

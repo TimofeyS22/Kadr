@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { evalAnim } from './anim';
 import { createAudioClip, createImageClip, createProject, createTextClip } from './defaults';
 import { toBase64 } from './lut';
 import { dropDamagedClips, repairBackup } from './restore';
@@ -54,6 +55,26 @@ describe('repairBackup (the rest of a backup is not trusted either)', () => {
     const before = JSON.stringify(p);
     expect(repairBackup(p)).toBe(0);
     expect(JSON.stringify(p)).toBe(before);
+  });
+
+  it('restores motion from valid keyframes stored out of chronological order', () => {
+    const p = project();
+    const clip = createImageClip(photo, 0, 3);
+    const first = { t: 0, v: 0, e: 'linear' } as const;
+    const middle = { t: 1, v: 10, e: 'in' } as const;
+    const last = { t: 2, v: 20, e: 'hold' } as const;
+    const unordered = [last, first, middle];
+    const ordered = [first, middle, last];
+    clip.transform.x.k = unordered;
+    clip.transform.y.k = ordered;
+    p.tracks[0].clips = [clip];
+
+    expect(repairBackup(p)).toBe(0);
+    expect(evalAnim(clip.transform.x, 0.5), 'the clip moves between its first two keyframes').toBe(5);
+    expect(evalAnim(clip.transform.x, 1.5)).toBe(12.5);
+    expect(clip.transform.x.k).toEqual(ordered);
+    expect(unordered).toEqual([last, first, middle]);
+    expect(clip.transform.y.k).toBe(ordered);
   });
 
   it('preserves valid outlines and copy offsets, including zero and false', () => {
