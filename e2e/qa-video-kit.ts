@@ -347,22 +347,24 @@ export function historyProof(page: Page, info: TestInfo, opts: { sound?: boolean
     },
     async reload() {
       const clips = page.locator('.tl-row .clip'), n = await clips.count();
-      const before = fingerprint(await exportVideo(page, info));
+      const before = fingerprint(await exportVideo(page, { outputPath: (name) => info.outputPath('before-reload', name) }));
       const saved = await settledProject(page);
       await page.reload();
       await expect(clips).toHaveCount(n);
       expect(await settledProject(page) === saved, `the reload keeps the project; ${firstDiff(await savedProject(page), saved)}`).toBe(true);
-      const after = fingerprint(await exportVideo(page, info));
+      const after = fingerprint(await exportVideo(page, { outputPath: (name) => info.outputPath('after-reload', name) }));
       expect(Math.abs(after.duration - before.duration)).toBeLessThan(0.05);
       const frameDiff = before.frames.map((f, k) => meanAbsDiff(f, after.frames[k]));
       const moved = before.frames.map((f, k) => changed(f, after.frames[k], 24));
-      const envDiff = Math.max(0, ...before.env.map((v, i) => Math.abs(v - (after.env[i] ?? 0))));
+      const envDiffs = before.env.map((v, i) => Math.abs(v - (after.env[i] ?? 0)));
+      const envDiff = Math.max(0, ...envDiffs);
+      const envBin = envDiffs.indexOf(envDiff);
       console.log(`reload (${info.project.name}): frame diff ${frameDiff.map((d) => d.toFixed(2)).join(', ')} of 255, pixels changed ${moved.map((c) => `${(c * 100).toFixed(1)}%`).join(', ')}; sound envelope diff ${envDiff.toFixed(4)}`);
       for (const d of frameDiff) expect(d, 'frames after the reload, mean difference').toBeLessThan(1);
       for (const c of moved) expect(c, 'frames after the reload, share of changed pixels').toBeLessThan(0.005);
       if (opts.sound !== false) {
         expect(Math.max(...before.env), 'there is sound to compare').toBeGreaterThan(0.01);
-        expect(envDiff).toBeLessThan(0.01);
+        expect(envDiff, `sound envelope after reload, bin ${envBin} (100 ms per bin), RMS ${before.env[envBin]} vs ${after.env[envBin] ?? 0}`).toBeLessThan(0.01);
       }
     },
   };
