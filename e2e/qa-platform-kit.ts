@@ -28,7 +28,7 @@ const state = { pageErrors: [] as string[], console: [] as string[], network: []
 export function expectedConsole(...re: RegExp[]) { state.expected.push(...re); }
 
 /** Registers the audits on every test of the spec file that calls it (privacy, page errors, error toasts, console). */
-export function audits(opts: { locale?: 'en' | 'ru'; quick?: boolean } = {}) {
+export function audits(opts: { locale?: 'en' | 'ru'; quick?: boolean; sameOrigin?: string } = {}) {
   test.beforeEach(async ({ page }) => {
     state.pageErrors.length = 0; state.console.length = 0; state.network.length = 0; state.blocked.length = 0; state.expected.length = 0;
     page.context().on('request', (r) => {
@@ -61,7 +61,10 @@ export function audits(opts: { locale?: 'en' | 'ru'; quick?: boolean } = {}) {
   test.afterEach(async ({ page }, info) => {
     const unexplained = [...new Set(state.console)].filter((m) => !EXPLAINED_CONSOLE.some((x) => x.re.test(m)) && !state.expected.some((re) => re.test(m)));
     if (unexplained.length) fs.writeFileSync(info.outputPath('console-errors.txt'), unexplained.join('\n'));
-    const outside = state.network.filter((r) => !ALLOWED_HOSTS.some((h) => h.test(new URL(r.url).hostname)));
+    const outside = state.network.filter((r) => {
+      const url = new URL(r.url);
+      return url.origin !== opts.sameOrigin && !ALLOWED_HOSTS.some((h) => h.test(url.hostname));
+    });
     expect(outside.map((r) => `${r.method} ${r.url}`), 'requests to hosts outside the CSP allow-list').toEqual([]);
     const sent = state.network.filter((r) => (r.method !== 'GET' && r.method !== 'HEAD') && !(new URL(r.url).pathname.endsWith('/share-target')));
     expect(sent.map((r) => `${r.method} ${r.url} (${r.body} bytes)`), 'requests that send data').toEqual([]);
