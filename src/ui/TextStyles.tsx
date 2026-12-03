@@ -71,6 +71,7 @@ export function TextStyles({ clip }: { clip: TextClip }) {
       pending.current = !tone;
       const placeholder = !c.text.trim() || PLACEHOLDERS.includes(c.text.trim());
       c.text = placeholder ? (ru ? it.pair.sample.ru : it.pair.sample.en) : splitForPair(c.text, it.pair.split);
+      if (placeholder) c.textIsSuggested = true;
       return;
     }
     const pr = TEXT_PRESETS.find((p) => p.id === id);

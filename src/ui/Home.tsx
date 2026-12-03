@@ -234,7 +234,10 @@ export function Home() {
   async function startTask(task: TaskId, fromLink = false) {
     const spec = TASKS[task];
     track(fromLink ? 'deeplink_started' : 'task_started', { task });
-    if (!spec.accept) { await openWithTask(createProject(t(spec.title), '9:16'), task); return; }
+    if (!spec.accept) {
+      await openWithTask({ ...createProject(t(spec.title), '9:16'), nameIsSuggested: true }, task);
+      return;
+    }
     const accept = spec.accept;
     await held(async () => {
       const files = await pickFiles(accept);
@@ -268,6 +271,7 @@ export function Home() {
 
   async function create(aspect: AspectId) {
     const p = createProject(freeName(), aspect);
+    p.nameIsSuggested = true;
     try {
       await within(saveProject(p), STORAGE_WAIT_MS, () => { throw new Error(t('the browser’s storage does not answer')); });
     } catch (e) {
@@ -372,6 +376,7 @@ export function Home() {
       if (visuals.length < tpl.visuals[0] || (tpl.music === 'required' && !music)) return;
       const assets = music ? [...visuals, music] : visuals;
       let p = createProject(t(tpl.name), tpl.aspect);
+      p.nameIsSuggested = true;
       p.assets = Object.fromEntries(assets.map((a) => [a.id, a]));
       let beats: number[] | undefined;
       if (tpl.id === 'beat' && music) {
@@ -396,7 +401,12 @@ export function Home() {
     if (!fresh) return;
     setNaming(null);
     const p = await loadProject(m.id);
-    if (p) { await saveProject({ ...p, name: fresh }); void refresh(); }
+    if (p) {
+      const renamed = { ...p, name: fresh };
+      delete renamed.nameIsSuggested;
+      await saveProject(renamed);
+      void refresh();
+    }
   }
 
   async function remove(m: ProjectMeta) {

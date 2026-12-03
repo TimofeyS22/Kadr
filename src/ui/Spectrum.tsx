@@ -8,6 +8,7 @@ import { hexToHsl, hslToHex } from '../core/color';
 import type { Project } from '../core/types';
 import { t } from '../lib/i18n';
 import { editor } from '../state/store';
+import { useSuggestedTextSelection } from './suggestedTextSelection';
 import './detail.css';
 
 type HSL = { h: number; s: number; l: number };
@@ -56,6 +57,7 @@ export function Spectrum({ value, label, onChange, onDone }: {
   const [loupe, setLoupe] = useState<{ x: number; y: number; area: Area; fx: number; fy: number; w: number; h: number } | null>(null);
   const hex = hslToHex(hsl.h, hsl.s, hsl.l);
   const [draft, setDraft] = useState<string | null>(null);
+  const selectCode = useSuggestedTextSelection(draft === null ? hex : undefined);
   /** A typed code that is not a colour: the field says so instead of quietly going back (the art director, release 11). */
   const [bad, setBad] = useState(false);
 
@@ -146,7 +148,7 @@ export function Spectrum({ value, label, onChange, onDone }: {
       <div className="spectrum-foot ck-spectrum-foot">
         <span className="spectrum-chip ck-spectrum-chip" style={{ background: hex }} aria-hidden />
         <input className="spectrum-code ck-input ck-spectrum-code" value={draft ?? hex} maxLength={7} spellCheck={false} autoCapitalize="none" autoCorrect="off"
-          aria-label={t('Color code')} aria-invalid={bad || undefined} onChange={(e) => { setBad(false); setDraft(e.target.value); }} onBlur={(e) => typed(e.target.value)}
+          {...selectCode} aria-label={t('Color code')} aria-invalid={bad || undefined} onChange={(e) => { setBad(false); setDraft(e.target.value); }} onBlur={(e) => typed(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
       </div>
       {loupe && createPortal(<Loupe {...loupe} hsl={hsl} />, document.body)}

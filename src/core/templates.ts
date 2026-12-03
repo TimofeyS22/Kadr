@@ -38,6 +38,7 @@ function visualClip(a: Asset, duration: number): ImageClip | VideoClip {
 
 function title(text: string, start: number, duration: number, preset = 'outline', y = -0.25): TextClip {
   const t = createTextClip(start, text);
+  t.textIsSuggested = true;
   const pr = TEXT_PRESETS.find((p) => p.id === preset) ?? TEXT_PRESETS[0];
   t.style = { ...pr.style };
   t.duration = duration;

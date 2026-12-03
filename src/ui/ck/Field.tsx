@@ -2,6 +2,7 @@
 // so Safari never zooms into it. An error is told by a thicker frame and by words, not by colour alone, and red stays
 // for deleting (DESIGN.md §2.3).
 import { useId, type ChangeEvent } from 'react';
+import { useSuggestedTextSelection } from '../suggestedTextSelection';
 
 interface Props {
   label: string;
@@ -11,6 +12,8 @@ interface Props {
   /** Says what is wrong and how to fix it; the field is then marked invalid. */
   error?: string;
   placeholder?: string;
+  /** Select a supplied example on first focus. */
+  suggested?: boolean;
   maxLength?: number;
   /** Show «12 / 80» under the field: for a name with a limit. */
   count?: boolean;
@@ -25,14 +28,15 @@ interface Props {
   disabled?: boolean;
 }
 
-export function Field({ label, value, onChange, hint, error, placeholder, maxLength, count, countLabel, multiline, rows = 3, inputMode, enterKeyHint, autoComplete = 'off', disabled }: Props) {
+export function Field({ label, value, onChange, hint, error, placeholder, suggested, maxLength, count, countLabel, multiline, rows = 3, inputMode, enterKeyHint, autoComplete = 'off', disabled }: Props) {
   const id = useId();
+  const selectDefault = useSuggestedTextSelection(suggested ? value : undefined);
   const note = error ?? hint;
   const counted = !!(count && maxLength);
   const said = counted && countLabel ? countLabel(value.length, maxLength ?? 0) : '';
   const described = [note ? `${id}-note` : '', said ? `${id}-count` : ''].filter(Boolean).join(' ');
   const common = {
-    id, value, placeholder, maxLength, disabled, inputMode, enterKeyHint, autoComplete, className: 'ck-input',
+    ...selectDefault, id, value, placeholder, maxLength, disabled, inputMode, enterKeyHint, autoComplete, className: 'ck-input',
     'aria-invalid': error ? true : undefined, 'aria-describedby': described || undefined,
     onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(e.target.value),
   };

@@ -269,6 +269,7 @@ export function DsParts() {
   const [format, setFormat] = useState('9:16');
   const [look, setLook] = useState('none');
   const [title, setTitle] = useState('Поход на Алтай');
+  const [titleSuggested, setTitleSuggested] = useState(true);
   const [words, setWords] = useState('');
   const LOOKS = [['none', 'Нет', ''], ['warm', 'Тёплый', 'sepia(.35) saturate(1.3)'], ['cold', 'Холодный', 'hue-rotate(-18deg) saturate(.8)'], ['film', 'Плёнка', 'contrast(1.15) saturate(.7)'], ['noir', 'Нуар', 'grayscale(1) contrast(1.3)'], ['dream', 'Мечта', 'brightness(1.15) saturate(.6)']];
   return (
@@ -283,7 +284,7 @@ export function DsParts() {
       <section>
         <h2>Поле ввода</h2>
         <p className="ds-dim">Текст 16 px: Safari не приближает страницу. Ошибка видна по рамке и словам, красный остаётся за удалением.</p>
-        <Field label="Название проекта" value={title} onChange={setTitle} maxLength={80} count countLabel={counted} />
+        <Field label="Название проекта" value={title} suggested={titleSuggested} onChange={(v) => { setTitle(v); setTitleSuggested(false); }} maxLength={80} count countLabel={counted} />
         <Field label="Текст на кадре" value={words} onChange={setWords} multiline rows={2} placeholder="Например, «Смотри до конца»" hint="Перенос строки — так же, как в сообщении." />
         <Field label="Название, пустое" value="" onChange={() => undefined} error="Напишите хотя бы одну букву: по названию проект ищут в списке." />
       </section>

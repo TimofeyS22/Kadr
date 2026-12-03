@@ -106,6 +106,7 @@ export async function createSampleProject(): Promise<Project> {
   const b = await synthClip(1);
   // In the person's language, as everything they see (SW-A-1): the name in the list and the title in the frame.
   const p = createProject(t('Sample project'), '9:16');
+  p.nameIsSuggested = true;
   p.assets = { [a.id]: a, [b.id]: b };
   return produce(p, (d) => {
     insertMain(d, createVideoClip(a), 0);
@@ -114,6 +115,7 @@ export async function createSampleProject(): Promise<Project> {
     insertMain(d, c2, 99);
     setTransition(d, c2.id, { type: 'slideLeft', duration: 0.6 });
     const title = createTextClip(0.3, t('Made with Chetko'));
+    title.textIsSuggested = true;
     title.duration = 3;
     title.animIn = { type: 'pop', duration: 0.5 };
     title.transform.y = anim(-0.3);

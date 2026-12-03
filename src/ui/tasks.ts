@@ -41,6 +41,7 @@ export const isTask = (s: string | undefined): s is TaskId => !!s && (TASK_IDS a
 /** A new vertical project with the files on the timeline: pictures on the main track in order, sound below. */
 export function projectFromAssets(name: string, assets: Asset[]): Project {
   const p = createProject(name, '9:16');
+  p.nameIsSuggested = true;
   p.assets = Object.fromEntries(assets.map((a) => [a.id, a]));
   return produce(p, (d) => {
     for (const a of assets) {

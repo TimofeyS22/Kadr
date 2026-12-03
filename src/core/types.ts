@@ -184,6 +184,8 @@ export type ImageClip = ClipBase & Visual & Look & { kind: 'image'; assetId: str
 export type AudioClip = ClipBase & MediaRef & Sound & { kind: 'audio' };
 export type TextClip = ClipBase & Visual & {
   kind: 'text'; text: string; style: TextStyle; animIn: TextAnim; animOut: TextAnim;
+  /** App-provided text, selected on the first edit. Cleared when the person types. */
+  textIsSuggested?: true;
   /** v1.5: repeating motion between the entrance and the exit. */
   loop?: TextLoop;
 };
@@ -261,6 +263,8 @@ export interface Project {
   id: string;
   version: number;
   name: string;
+  /** App-provided name, selected on the first edit. Cleared on rename. */
+  nameIsSuggested?: true;
   createdAt: number;
   updatedAt: number;
   settings: ProjectSettings;

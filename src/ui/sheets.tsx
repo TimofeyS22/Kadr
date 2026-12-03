@@ -35,6 +35,7 @@ import { EffectsBody, LutSection, PrivacyBody } from './FxSheets';
 import { CaptionEditBody, CaptionsBody, CropBody, StickersBody, VoiceoverBody } from './ToolSheets';
 import { BeatsBody, LayersBody, MaskBody, PausesBody, SfxBody } from './MoreSheets';
 import { t } from '../lib/i18n';
+import { useSuggestedTextSelection } from './suggestedTextSelection';
 import { useHoldUpdates } from '../lib/update';
 import { TRANSITION_LABELS } from './transitionNames';
 import './sheets.css';
@@ -297,11 +298,12 @@ function TextBody({ clip }: { clip: TextClip }) {
   const s = clip.style;
   // A pair: the size and the look follow «Весь текст · Строка 1 · Строка 2» of the font part (docs/18 ADR-П7).
   const [choice] = useLineChoice(clip.id, s);
+  const selectDefault = useSuggestedTextSelection(clip.textIsSuggested === true ? `${clip.id}:${clip.text}` : undefined);
   return (
     <>
       {/* The words first: under the style grid the field was below the fold on phones shorter than 812 px (audit V-202). */}
       <textarea className="ck-input ck-panel-text" value={clip.text} rows={2} maxLength={500} aria-label={t('Text')}
-        onChange={(ev) => e((c) => { c.text = ev.target.value; }, 'txt')} />
+        {...selectDefault} onChange={(ev) => e((c) => { c.text = ev.target.value; delete c.textIsSuggested; }, 'txt')} />
       {/* Styles, and with the pairs flag font pairs, on the black of the stage (docs/18). */}
       <TextStyles clip={clip} />
       <FontPicker clipId={clip.id} style={s} onFont={(f) => e((c) => { c.style.font = f; })} onWeight={(w) => e((c) => { c.style.weight = w; })} />
