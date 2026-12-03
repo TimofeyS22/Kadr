@@ -78,8 +78,9 @@ interface EnvelopeSchedule {
 function scheduleEnvelope({ param, from, to }: EnvelopeSchedule, knots: EnvelopeKnot[], at: (tl: number) => number, floor: number, cut?: number): void {
   // A decoder that opened late joins the gain curve at the same clock position as its PCM.
   const resume = cut ?? Math.max(from, from + (floor - at(from)));
-  if (resume >= to) return;
-  const points = envelopeWindow(knots, resume, to);
+  const end = Math.min(to, knots[knots.length - 1][0]);
+  if (resume >= end) return;
+  const points = envelopeWindow(knots, resume, end);
   if (cut !== undefined) param.cancelScheduledValues(Math.max(floor, at(resume)));
   const [[start, gain], ...later] = points;
   param.setValueAtTime(gain, Math.max(floor, at(start)));
@@ -386,6 +387,7 @@ export class AudioEngine {
       if (!slot || slot.controller.signal.aborted) continue;
       const old = slot.pendingEnvelope?.entry ?? slot.envelope?.entry;
       if (old && entry.fadeIn === old.fadeIn && entry.fadeOut === old.fadeOut && entry.duck === old.duck
+        && (entry.clip.start === old.clip.start || (entry.fadeIn === 0 && entry.duck === 0))
         && !(remapDucks && entry.duck > 0)) continue;
       if (entry.duck <= 0) apply(slot, entry);
       else {

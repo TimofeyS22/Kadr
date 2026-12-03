@@ -15,7 +15,7 @@ function loopSpeech(input: string, output: string) {
     '-af', `aloop=loop=-1:size=${pcm.length / 2}`, '-t', '12', '-c:a', 'aac', '-b:a', '160k', output], { input: pcm });
 }
 
-for (const kind of ['volume', 'visual', 'split'] as const) test(`an original AAC ${kind} edit during Play preserves PCM phase and continuity (Q-22, Q-23)`, async ({ page }, info) => {
+for (const kind of ['volume', 'visual', 'split', 'undo split', 'fade split'] as const) test(`an original AAC ${kind} edit during Play preserves PCM phase and continuity (Q-22, Q-23)`, async ({ page }, info) => {
   mkdirSync(info.outputDir, { recursive: true });
   const source = info.outputPath('speech-loop.m4a');
   loopSpeech('speech_en.mp4', source);
@@ -33,6 +33,12 @@ for (const kind of ['volume', 'visual', 'split'] as const) test(`an original AAC
     await expect(photo).toHaveCount(1);
     await selectClip(page, photo);
   } else await selectClip(page, clip);
+  if (kind === 'fade split') {
+    await tool(page, 'Volume').click();
+    await page.getByRole('tab', { name: /^Fade out( ?,|$)/ }).click();
+    await page.getByRole('slider', { name: 'Fade out', exact: true }).press('End');
+    await page.getByRole('button', { name: 'Done' }).click();
+  }
   const pause = page.getByRole('button', { name: 'Pause', exact: true });
   let edit!: Promise<number>;
   const { played, rate } = await playPreviewSound(page, info, async () => {
@@ -48,9 +54,14 @@ for (const kind of ['volume', 'visual', 'split'] as const) test(`an original AAC
         await expect(pause).toBeVisible();
         return 1;
       }
-      if (kind === 'split') {
+      if (kind === 'split' || kind === 'undo split' || kind === 'fade split') {
         await tool(page, 'Split').click();
         await expect(clip).toHaveCount(2);
+        if (kind === 'undo split') {
+          await expect.poll(async () => Number((await page.locator('.time b').textContent())?.split(':').at(-1))).toBeGreaterThanOrEqual(5);
+          await page.keyboard.press('Control+z');
+          await expect(clip).toHaveCount(1);
+        }
         await expect(pause).toBeVisible();
         return 1;
       }
@@ -75,7 +86,7 @@ for (const kind of ['volume', 'visual', 'split'] as const) test(`an original AAC
   const preEnd = kind === 'visual' ? 1.4 : 2.4;
   const pre = compareSound(played, reference.subarray(0, Math.round(preEnd * rate)), rate, [['pre-edit', 0.25, preEnd - 0.4]]);
   const after = 7 * rate;
-  const postEnd = kind === 'split' ? 11.5 * rate : undefined;
+  const postEnd = kind === 'volume' || kind === 'visual' ? undefined : 11.5 * rate;
   const post = compareSound(played.subarray(after), reference.subarray(after, postEnd), rate, [['post-edit', 0.25, 3]]);
   const change = Math.round(preEnd * rate), end = 7 * rate;
   // Fit a single gain step at integer sample precision. Every frame on both sides still contributes to the error.

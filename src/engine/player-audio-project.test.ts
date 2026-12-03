@@ -216,10 +216,32 @@ it('retains the future half across successive splits and applies later volume an
   expect(stop).toHaveBeenCalledOnce();
 });
 
-it.each(['future cut', 'active ducking', 'different source mapping'] as const)('restarts on a split with %s', (reason) => {
+it.each(['fade', 'ducking'] as const)('retains the right source and refreshes the envelope across split and undo with %s', (effect) => {
   const project = produce(fixture(), (draft) => {
     const clip = draft.tracks[1].clips[0];
-    if (clip.kind === 'audio' && reason !== 'active ducking') clip.duck = 0;
+    if (clip.kind === 'audio' && effect === 'fade') {
+      clip.duck = 0;
+      clip.fadeIn = 4;
+    }
+  });
+  const { player, start } = playing(project);
+  vi.spyOn(player.audio, 'now').mockReturnValue(3.125);
+  const mapping = vi.spyOn(player.audio, 'updateAudibility');
+  const envelopes = vi.spyOn(player.audio, 'updateEnvelopes');
+  const split = produce(project, (draft) => { splitClip(draft, project.tracks[1].clips[0].id, 3); });
+  player.setProject(split);
+  expect(mapping).toHaveBeenLastCalledWith(split, expect.any(Array), [0, undefined, 1]);
+  player.setProject(project);
+  expect(mapping).toHaveBeenLastCalledWith(project, expect.any(Array), [0, 2]);
+  expect(start).not.toHaveBeenCalled();
+  expect(envelopes).toHaveBeenCalledTimes(2);
+  expect(envelopes).toHaveBeenLastCalledWith(project, expect.any(Array), effect === 'fade');
+});
+
+it.each(['future cut', 'different source mapping'] as const)('restarts on a split with %s', (reason) => {
+  const project = produce(fixture(), (draft) => {
+    const clip = draft.tracks[1].clips[0];
+    if (clip.kind === 'audio') clip.duck = 0;
   });
   const { player, start } = playing(project);
   vi.spyOn(player.audio, 'now').mockReturnValue(reason === 'future cut' ? 2 : 3.125);
