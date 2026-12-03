@@ -347,6 +347,12 @@ export function Editor({ id }: { id: string }) {
       <TopBar project={project} moved={!undoMovedSeen && !sheetOpen} onMovedSeen={undoMovedFound} folded={topFolded}
         onMedia={() => setMediaOpen(true)} />
       <Preview />
+      {!sheetOpen && !project.tracks.some((track) => track.clips.length) && (
+        <div className="ck-stage-import">
+          <Button variant="primary" icon={<FileUp aria-hidden />} onClick={() => void addMedia('main')}>{t('Import files')}</Button>
+          <span>{t('Drop videos, photos or music to add them')}</span>
+        </div>
+      )}
       {/* In the flow, between the frame and the row under it: it covers nothing — not the frame a finger drags on, not
           Undo and Redo, not the timeline (SW-U-7, SW-U-8); the frame gives it its height while it is up. */}
       {frameFit && <FrameFitNote {...frameFit} />}

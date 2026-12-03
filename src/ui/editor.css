@@ -169,3 +169,14 @@
     padding-inline: var(--space-6);
   }
 }
+
+.ck-stage-import { display: none; }
+@media (pointer: fine) and (min-width: 900px) and (min-height: 521px) {
+  .ck-editor > .ck-stage-import {
+    grid-area: 2 / 1; position: relative; place-self: center;
+    display: grid; justify-items: center; gap: var(--space-3);
+    padding: var(--space-6) var(--space-8);
+    border: var(--hairline) dashed var(--border-subtle); border-radius: var(--radius-control);
+    background: var(--surface-panel); color: var(--text-secondary); font-size: var(--type-sm);
+  }
+}
