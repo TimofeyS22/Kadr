@@ -16,6 +16,7 @@ import { useLocale } from '../lib/i18n';
 import { isStaleCode, newerVersionDeployed, reloadIntoUpdate, updatingMessage } from '../lib/update';
 import { deviceSummary, logError, scrub } from '../lib/errorLog';
 import { keepAwake } from '../lib/wakeLock';
+import { recognizeOnServer, SERVER_SPEECH_MAX_SECONDS, serverSpeechTooLong, SPEECH_SAMPLE_RATE, type ServerSpeechPhase } from './serverSpeech';
 
 export type { AsrModel };
 export const ASR_MODELS: Record<AsrModel, { label: string; mb: number }> = {
@@ -179,7 +180,7 @@ export interface Transcript {
   ranges: [number, number][] | null;
 }
 
-const SR = 16000;
+const SR = SPEECH_SAMPLE_RATE;
 
 /**
  * What a run is doing. `download`: bytes are coming from the network, `mb` of them in this run (what the device did
@@ -220,6 +221,27 @@ async function timelineAudio(p: Project, signal: AbortSignal, skipped: Set<strin
     pool.dispose();
   }
   return out;
+}
+
+async function prepareCaptionAudio(
+  p: Project, signal: AbortSignal, ranges: readonly (readonly [number, number])[] | null,
+): Promise<{ audio: Float32Array; unreadable: string[]; parts: [number, number][] }> {
+  signal.throwIfAborted();
+  const skipped = new Set<string>();
+  const heard = captionSource(p); // the voice, without background music (v1.4.1)
+  const duration = projectDuration(heard);
+  // The parts to listen to: the ones asked for, or the whole video. Nothing outside them is decoded or read.
+  const parts: [number, number][] = ranges ? normalizeRanges(ranges, duration) : [[0, duration]];
+  const audio = await timelineAudio(heard, signal, skipped, parts);
+  signal.throwIfAborted();
+  // A quiet recording is lifted before speech is looked for in it (core/speechLevel); a normal one is untouched.
+  const lift = liftGain(audio, SR);
+  if (lift !== 1) { for (let k = 0; k < audio.length; k++) audio[k] *= lift; console.info(`speech: a quiet recording, lifted ×${lift.toFixed(1)}`); }
+  const unreadable = [...skipped].map((id) => p.assets[id]?.name ?? '?');
+  if (skipped.size && soundEntries(heard).every((e) => skipped.has(soundAssetId(e.clip)))) {
+    throw new MediaError('The sound of “{name}” cannot be decoded in this browser', { name: unreadable.join(', ') });
+  }
+  return { audio, unreadable, parts };
 }
 
 let worker: Worker | null = null;
@@ -394,6 +416,34 @@ export async function transcribeProject(
   p: Project, choice: AsrChoice, language: string | null, onProgress: (p: CaptionProgress) => void, signal: AbortSignal, consent: DownloadConsent,
   ranges?: readonly (readonly [number, number])[] | null,
 ): Promise<Transcript> {
+  try {
+    return await captionRun(signal, (run) => {
+      const quiet: DownloadConsent = { agreed: consent.agreed, ask: (d) => (run.aborted ? Promise.resolve(false) : consent.ask(d)) };
+      return transcribeWith(p, choice, language, (x) => { if (!run.aborted) onProgress(x); }, run, quiet, ranges ?? null);
+    });
+  } finally {
+    setWorking(null);
+  }
+}
+
+export function transcribeProjectOnServer(
+  p: Project, onProgress: (phase: 'prepare' | ServerSpeechPhase) => void, signal: AbortSignal,
+  ranges: readonly (readonly [number, number])[] | null,
+): Promise<Transcript> {
+  return captionRun(signal, async (run) => {
+    const duration = projectDuration(p);
+    if (!Number.isFinite(duration) || duration > SERVER_SPEECH_MAX_SECONDS) throw serverSpeechTooLong();
+    const report = (phase: 'prepare' | ServerSpeechPhase) => { if (!run.aborted) onProgress(phase); };
+    report('prepare');
+    const { audio, parts, unreadable } = await prepareCaptionAudio(p, run, ranges);
+    const result = await recognizeOnServer(audio, run, report);
+    const speech = ranges ? clipToRanges(result.speech, parts) : result.speech;
+    const words = ranges ? wordsInSpeech(result.words, parts, 0) : result.words;
+    return { words, language: result.language, detected: false, speech, unreadable, engine: 'ru', ranges: ranges ? parts : null };
+  });
+}
+
+async function captionRun(signal: AbortSignal, work: (signal: AbortSignal) => Promise<Transcript>): Promise<Transcript> {
   // A run ends with Cancel, or with the page: one that leaves in the middle of it (dropSpeechModel) comes back, if
   // it does, to the sheet as it was before the run — never to a run that goes on with a worker it no longer has.
   const run = new AbortController(), page = leaving.signal;
@@ -407,15 +457,11 @@ export async function transcribeProject(
     const end = () => reject(new DOMException('Cancelled', 'AbortError'));
     if (run.signal.aborted) end(); else run.signal.addEventListener('abort', end, { once: true });
   });
-  const quiet: DownloadConsent = { agreed: consent.agreed, ask: (d) => (run.signal.aborted ? Promise.resolve(false) : consent.ask(d)) };
-  const work = transcribeWith(p, choice, language, (x) => { if (!run.signal.aborted) onProgress(x); }, run.signal, quiet, ranges ?? null);
-  work.catch(() => undefined); // its own end after the run is over is nobody's error
   try {
-    return await Promise.race([work, over]);
+    return await Promise.race([over, work(run.signal)]);
   } finally {
     signal.removeEventListener('abort', stop);
     page.removeEventListener('abort', stop);
-    setWorking(null);
   }
 }
 
@@ -533,19 +579,7 @@ async function transcribeWith(
   engine = await load(engine);
   if (isRussian(engine)) russian = engine;
   onProgress({ phase: 'prepare' });
-  const skipped = new Set<string>();
-  const heard = captionSource(p); // the voice, without background music (v1.4.1)
-  const duration = projectDuration(heard);
-  // The parts to listen to: the ones asked for, or the whole video. Nothing outside them is decoded or read.
-  const parts: [number, number][] = ranges ? normalizeRanges(ranges, duration) : [[0, duration]];
-  const audio = await timelineAudio(heard, signal, skipped, parts);
-  // A quiet recording is lifted before speech is looked for in it (core/speechLevel); a normal one is untouched.
-  const lift = liftGain(audio, SR);
-  if (lift !== 1) { for (let k = 0; k < audio.length; k++) audio[k] *= lift; console.info(`speech: a quiet recording, lifted ×${lift.toFixed(1)}`); }
-  const unreadable = [...skipped].map((id) => p.assets[id]?.name ?? '?');
-  if (skipped.size && soundEntries(heard).every((e) => skipped.has(soundAssetId(e.clip)))) {
-    throw new MediaError('The sound of “{name}” cannot be decoded in this browser', { name: unreadable.join(', ') });
-  }
+  const { audio, unreadable, parts } = await prepareCaptionAudio(p, signal, ranges);
   // Whisper invents text over music and silence, so only speech found by the VAD is transcribed.
   onProgress({ phase: 'listen' });
   const FRAME = 512;

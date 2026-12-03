@@ -19,14 +19,18 @@ export interface LegalPage { title: string; description: string; h1: string; int
 export const PRIVACY: Record<Lang, LegalPage> = {
   ru: {
     title: 'Конфиденциальность — «Чётко»',
-    description: 'Как «Чётко» обращается с вашими видео и данными: всё обрабатывается на устройстве, ничего не загружается на сервер.',
+    description: 'Как «Чётко» обрабатывает данные на устройстве и что отправляется на сервер при создании русских субтитров по вашему выбору.',
     h1: 'Конфиденциальность',
-    intro: '«Чётко» — видеоредактор, который работает целиком на вашем устройстве. Ваши видео, фото, звук, текст и речь не покидают телефон или компьютер.',
+    intro: '«Чётко» обрабатывает медиа на вашем устройстве по умолчанию. При создании русских субтитров вы можете отдельно выбрать обработку звука на нашем сервере.',
     sections: [
       { h: 'Что обрабатывается на устройстве', items: [
-        'Видео, фото и звук: импорт, монтаж, эффекты, экспорт. Файлы никуда не загружаются.',
-        'Распознавание речи (субтитры, «Рилс в 1 тап», удаление пауз и слов-паразитов): модель работает в браузере, звук не отправляется.',
+        'Видео, фото и звук остаются на устройстве при импорте, монтаже, наложении эффектов и экспорте.',
+        'Распознавание речи по умолчанию работает в браузере. «Рилс в 1 тап» и удаление пауз и слов-паразитов всегда обрабатывают звук на устройстве.',
         'Удаление фона, скрытие лиц, авторефрейм, шумоподавление — тоже на устройстве.',
+      ] },
+      { h: 'Распознавание русской речи на сервере', items: [
+        'Если выбрать «На сервере» и нажать «Отправить звук и создать субтитры», «Чётко» отправит на наш сервер подготовленную звуковую дорожку выбранных отрезков. Исходные файлы видео, фото и проекта остаются на устройстве.',
+        'Мы удаляем звук после обработки. Результат распознавания хранится на сервере до 15 минут. Готовые субтитры сохраняются в проекте на устройстве.',
       ] },
       { h: 'Что скачивается и откуда', items: [
         'Сам Само «Чётко» — с этого сайта (GitHub Pages). После первого визита оно работает и без интернета.',
@@ -49,14 +53,18 @@ export const PRIVACY: Record<Lang, LegalPage> = {
   },
   en: {
     title: 'Privacy — Chetko',
-    description: 'How Chetko treats your videos and data: everything is processed on your device, nothing is uploaded.',
+    description: 'How Chetko processes data on your device and what it sends to the server if you choose server recognition for Russian captions.',
     h1: 'Privacy',
-    intro: 'Chetko is a video editor that runs entirely on your device. Your videos, photos, sound, text and speech never leave your phone or computer.',
+    intro: 'Chetko processes your media on your device by default. When creating Russian captions, you can separately choose to process audio on our server.',
     sections: [
       { h: 'What is processed on the device', items: [
-        'Video, photos and sound: import, editing, effects, export. Files are never uploaded.',
-        'Speech recognition (captions, Reel in 1 tap, removing pauses and filler words): the model runs in the browser; no audio is sent.',
+        'Video, photos and audio stay on your device during import, editing, effects and export.',
+        'Speech recognition runs in your browser by default. Reel in 1 tap and removing pauses and filler words always process audio on your device.',
         'Background removal, face hiding, auto reframe and noise reduction run on the device too.',
+      ] },
+      { h: 'Russian speech recognition on the server', items: [
+        'When you choose “On the server” and press “Upload audio and create captions”, Chetko sends a prepared audio track for the selected sections to our server. Original video, photo and project files stay on your device.',
+        'We delete audio after processing. The recognition result is kept on the server for up to 15 minutes. Your finished captions are saved in the project on your device.',
       ] },
       { h: 'What is downloaded, and from where', items: [
         'Chetko itself, from this site (GitHub Pages). After the first visit it works offline.',

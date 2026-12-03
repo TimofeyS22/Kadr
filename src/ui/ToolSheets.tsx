@@ -12,7 +12,8 @@ import { soundEntries } from '../engine/audio';
 import { METER_IDLE, meterStep } from '../core/meter';
 import { finishPace, reportPace, startPace, type Pace } from '../core/pace';
 import { projectScript } from '../core/script';
-import { ASR_CHOICES, ASR_MODELS, CAPTION_LANGUAGES, alignToScript, firstDownload, fittingModel, languageLabel, modelsToDownload, startingModel, transcribeProject, type AsrChoice, type AsrModel, type CaptionProgress, type DownloadConsent } from '../engine/captions';
+import { ASR_CHOICES, ASR_MODELS, CAPTION_LANGUAGES, alignToScript, firstDownload, fittingModel, languageLabel, modelsToDownload, startingModel, transcribeProject, transcribeProjectOnServer, type AsrChoice, type AsrModel, type CaptionProgress, type DownloadConsent } from '../engine/captions';
+import { SERVER_SPEECH_MAX_SECONDS, serverSpeechAvailable, type ServerSpeechPhase } from '../engine/serverSpeech';
 import { importStored, saveTake } from '../engine/importer';
 import { player } from '../engine/player';
 import { VoiceRecorder, voiceExt } from '../engine/recorder';
@@ -33,6 +34,7 @@ import { drawCaptionTile } from './tiles';
 import { FontPicker } from './FontPicker';
 import { TextLook } from './TextLook';
 import { useHoldUpdates } from '../lib/update';
+import { keepAwake } from '../lib/wakeLock';
 import { Button } from './ck/controls';
 
 // ---------- Crop ----------
@@ -248,6 +250,13 @@ function progressLabel(p: CaptionProgress): string {
   return t('Recognizing speech…');
 }
 
+const SERVER_SPEECH_LABELS: Record<ServerSpeechPhase | 'prepare', string> = {
+  prepare: 'Preparing the sound…',
+  upload: 'Uploading audio…',
+  queued: 'Waiting for the server…',
+  running: 'Recognizing Russian speech on the server…',
+};
+
 const LAYOUT_LABELS: Record<CaptionLayout, string> = { phrase: 'Phrase', word: 'Word by word', highlight: 'Highlight the word', reveal: 'Words appear' };
 const EMPHASIS_LABELS: Record<CaptionEmphasis, string> = {
   color: 'Color', box: 'Box', underline: 'Underline', scale: 'Bigger', fill: 'Karaoke fill', past: 'Said so far', dim: 'Dim the rest',
@@ -361,6 +370,15 @@ export function CaptionsBody() {
   // the video, not from the teleprompter"). The teleprompter text waits in the box for when it is chosen.
   const [script, setScript] = useState(() => { const p = editor().project; return p ? projectScript(p) : ''; });
   const [source, setSource] = useState<'speech' | 'script'>('speech');
+  const [serverAvailable, setServerAvailable] = useState(false);
+  const [execution, setExecution] = useState<'device' | 'server'>('device');
+  const server = source === 'speech' && serverAvailable && execution === 'server';
+  const exceedsServerLimit = duration > SERVER_SPEECH_MAX_SECONDS;
+  useEffect(() => {
+    const ac = new AbortController();
+    void serverSpeechAvailable(ac.signal).then((available) => { if (!ac.signal.aborted) setServerAvailable(available); });
+    return () => ac.abort();
+  }, []);
   // What the job is doing, as words; the bar itself is drawn from the pace (docs/09 Q4).
   const [progress, setProgress] = useState<string | null>(null);
   // The question before a model download (audit V-181). While it is on screen nothing runs: the sheet closes freely.
@@ -378,9 +396,9 @@ export function CaptionsBody() {
     void run();
   }, []);
 
-  async function run() {
+  async function run(upload = false) {
     const p = editor().project;
-    if (!p || checking.current) return;
+    if (!p || checking.current || progress || (upload && !server)) return;
     if (!soundEntries(p).length) { editor().toast(t('There is no sound in this project to caption')); return; }
     const ranges = source === 'speech' ? wanted() : null;
     if (ranges && !ranges.length) { editor().toast(t('Choose the clips to caption')); return; }
@@ -388,12 +406,16 @@ export function CaptionsBody() {
     player.pause();
     const ac = new AbortController();
     abort.current = ac;
+    const runModel = upload ? 'ru' : model;
+    const runLanguage = upload ? 'russian' : lang || null;
+    const releaseWakeLock = upload ? keepAwake() : undefined;
+    checking.current = true;
     try {
       // Before anything starts: the model this run loads first, when this device does not keep it yet. "Not now"
       // leaves the sheet as it was, without a word.
-      checking.current = true;
-      const first = await firstDownload(model, lang || null).finally(() => { checking.current = false; });
-      if (first && !(await ask(first))) return;
+      const first = upload ? null : await firstDownload(model, runLanguage);
+      if (ac.signal.aborted || (first && !(await ask(first)))) return;
+      ac.signal.throwIfAborted();
       // A model that takes over later (Whisper for speech that is not Russian, a lighter one after one that did not
       // fit) is asked about when it is needed; the wait for that answer is not this device's pace.
       let waited = false;
@@ -401,16 +423,19 @@ export function CaptionsBody() {
       const started = performance.now();
       const seconds = ranges ? rangesSeconds(ranges) : projectDuration(p);
       const withScript = source === 'script' && !!script.trim();
-      const starts = startingModel(model, lang || null);
-      pace.current = startPace(speechStages(starts, seconds, { script: withScript }), performance.now());
+      const starts = upload ? 'ru' : startingModel(model, runLanguage);
+      pace.current = upload ? null : startPace(speechStages(starts, seconds, { script: withScript }), performance.now());
       setProgress(t('Getting ready…'));
-      track('captions_started', { model, seconds: Math.round(seconds) }); // after the model was agreed to: an attempt (G-3)
+      track('captions_started', { model: runModel, seconds: Math.round(seconds) }); // after the model was agreed to: an attempt (G-3)
       const report = (pr: CaptionProgress) => {
         if (pace.current) reportPace(pace.current, speechStage(pr.phase), pr.phase === 'download' || pr.phase === 'transcribe' ? pr.fraction : null, performance.now());
         const label = progressLabel(pr);
         setProgress((old) => (old === label ? old : label));
       };
-      const tr = await transcribeProject(p, model, lang || null, report, ac.signal, consent, ranges);
+      const tr = upload
+        ? await transcribeProjectOnServer(p, (phase) => setProgress(t(SERVER_SPEECH_LABELS[phase])), ac.signal, ranges)
+        : await transcribeProject(p, model, runLanguage, report, ac.signal, consent, ranges);
+      ac.signal.throwIfAborted();
       if (withScript && pace.current) { reportPace(pace.current, 'align', null, performance.now()); setProgress(t('Matching your text…')); }
       const { language, detected } = tr;
       let words = tr.words;
@@ -418,7 +443,7 @@ export function CaptionsBody() {
       if (own) words = own.words;
       else if (source === 'script' && script.trim() && tr.words.length) editor().toast(t('The text did not match the speech: captions are from recognition.'), 'info', 6000);
       track('captions_generated', {
-        model, engine: tr.engine, scope, lang: lang || 'auto', detected: detected ? language ?? 'none' : '', layout, words: words.length, seconds: Math.round((performance.now() - started) / 1000),
+        model: runModel, engine: tr.engine, scope, lang: runLanguage || 'auto', detected: detected ? language ?? 'none' : '', layout, words: words.length, seconds: Math.round((performance.now() - started) / 1000),
         source: own ? 'script' : 'speech', ...(own && { matched: Math.round(own.matched * 100), skipped: own.skipped, adlibs: own.adlibs }),
       });
       // The pace is this device's only when one model did the whole run (no switch for the language or the memory).
@@ -434,10 +459,13 @@ export function CaptionsBody() {
       if (cancelled) track('captions_cancelled');
       else {
         const error = errorMessage(e);
-        track('captions_failed', { model, error });
+        track('captions_failed', { model: runModel, error });
         editor().toast(t('Captions failed: {error}', { error }), 'error');
       }
     } finally {
+      releaseWakeLock?.();
+      checking.current = false;
+      pace.current = null;
       setProgress(null);
     }
   }
@@ -446,8 +474,8 @@ export function CaptionsBody() {
   if (progress) {
     return (
       <div className="export-progress ck-work">
-        <PaceBar pace={pace} />
-        <p className="ck-work-label">{progress}</p>
+        {pace.current && <PaceBar pace={pace} />}
+        <p className="ck-work-label" role="status">{progress}</p>
         <div className="ck-work-actions" data-pair>
           <Button onClick={() => abort.current?.abort()}>{t('Settings')}</Button>
           <Button onClick={() => { abort.current?.abort(); editor().openSheet(null); }}>{t('Cancel')}</Button>
@@ -486,22 +514,42 @@ export function CaptionsBody() {
           {scope !== 'all' && hasCaptions && <p className="ck-hint">{t('Captions in the rest of the video stay as they are.')}</p>}
         </>
       )}
-      <h3>{t('Language')}</h3>
-      <select className="ck-select" value={lang} onChange={(e) => setLang(e.target.value)} aria-label={t('Language')}>
-        {CAPTION_LANGUAGES.map((l) => <option key={l.label} value={l.id ?? ''}>{t(l.label)}</option>)}
-      </select>
-      <p className="ck-hint">{t('Pick the language if the video mixes languages or the result looks wrong.')}</p>
-      <h3>{t('Recognition')}</h3>
-      <Chips options={models} value={model} onChange={setModel} render={chip} label={t('Recognition')} />
-      {model === 'auto' ? <p className="ck-hint">{t('Chetko picks the model for the language of the speech: “{name}” reads Russian, “{other}” the other languages.', { name: t(ASR_MODELS[startingModel('auto', 'russian')].label), other: t(ASR_MODELS.base.label) })}</p>
-        : fittingModel(model) !== model
-        ? <p className="ck-hint">{t('This device ran out of memory for it before: captions are made by “{name}”.', { name: t(ASR_MODELS[fittingModel(model)].label) })}</p>
-        : model === 'ru' ? <p className="ck-hint">{t('GigaAM reads Russian speech best. Speech in other languages is recognized by “Accurate”.')}</p>
-        : model === 'ru-fast' && <p className="ck-hint">{t('Reads Russian speech with punctuation, made for phones. Speech in other languages is recognized by “Accurate”.')}</p>}
+      {source === 'speech' && serverAvailable && (
+        <>
+          <h3>{t('Process captions')}</h3>
+          <Chips even options={['device', 'server'] as const} value={execution} onChange={setExecution} label={t('Process captions')}
+            render={(where) => where === 'device' ? t('On this device') : t('On the server')} />
+        </>
+      )}
+      {server ? (
+        <p className="ck-hint">{t('Russian speech only · GigaAM v3')}</p>
+      ) : (
+        <>
+          <h3>{t('Language')}</h3>
+          <select className="ck-select" value={lang} onChange={(e) => setLang(e.target.value)} aria-label={t('Language')}>
+            {CAPTION_LANGUAGES.map((l) => <option key={l.label} value={l.id ?? ''}>{t(l.label)}</option>)}
+          </select>
+          <p className="ck-hint">{t('Pick the language if the video mixes languages or the result looks wrong.')}</p>
+          <h3>{t('Recognition')}</h3>
+          <Chips options={models} value={model} onChange={setModel} render={chip} label={t('Recognition')} />
+          {model === 'auto' ? <p className="ck-hint">{t('Chetko picks the model for the language of the speech: “{name}” reads Russian, “{other}” the other languages.', { name: t(ASR_MODELS[startingModel('auto', 'russian')].label), other: t(ASR_MODELS.base.label) })}</p>
+            : fittingModel(model) !== model
+            ? <p className="ck-hint">{t('This device ran out of memory for it before: captions are made by “{name}”.', { name: t(ASR_MODELS[fittingModel(model)].label) })}</p>
+            : model === 'ru' ? <p className="ck-hint">{t('GigaAM reads Russian speech best. Speech in other languages is recognized by “Accurate”.')}</p>
+            : model === 'ru-fast' && <p className="ck-hint">{t('Reads Russian speech with punctuation, made for phones. Speech in other languages is recognized by “Accurate”.')}</p>}
+        </>
+      )}
       <CaptionLook layout={layout} preset={preset} onLayout={setLayout}
         onPreset={(id) => { setPreset(id); setLayout(CAPTION_PRESETS.find((x) => x.id === id)?.layout ?? layout); }} />
-      <p className="ck-hint">{t('Speech is recognized on this device and your audio is never uploaded. The model downloads once and is kept in this browser.')}</p>
-      <Button variant="primary" disabled={source === 'script' && !script.trim()} onClick={() => void run()}>{t('Create captions')}</Button>
+      {server ? (
+        <p className="ck-hint">{exceedsServerLimit
+          ? t('Server recognition supports projects up to 10 minutes. Choose On this device for longer projects.')
+          : t('This sends the audio for captions to our server. Your video stays on this device. We delete audio after processing. The result is kept for up to 15 minutes.')}</p>
+      ) : (
+        <p className="ck-hint">{t('Speech is recognized on this device and your audio is never uploaded. The model downloads once and is kept in this browser.')}</p>
+      )}
+      <Button variant="primary" disabled={(source === 'script' && !script.trim()) || (server && exceedsServerLimit)}
+        onClick={() => void run(server)}>{server ? t('Upload audio and create captions') : t('Create captions')}</Button>
       <Button onClick={() => void importSubtitles()}>{t('Import .srt or .vtt')}</Button>
     </>
   );
