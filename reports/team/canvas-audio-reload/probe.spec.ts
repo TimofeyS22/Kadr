@@ -10,6 +10,28 @@ audited();
 
 test('SW-E3-7 paired WebKit export envelope with and without reload', async ({ page }, info) => {
   test.setTimeout(900_000);
+  const primingControl = process.env.SW_E3_7_PRIMING_CONTROL === '1';
+  const refusedConfigs: string[] = [];
+  if (primingControl) {
+    page.on('console', (m) => {
+      if (m.text().startsWith('Refusing AAC priming probe:')) {
+        refusedConfigs.push(m.text());
+        console.log(m.text());
+      }
+    });
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('fail-probe') !== 'yes') return;
+      const configure = AudioEncoder.prototype.configure;
+      AudioEncoder.prototype.configure = function (config) {
+        if (config.codec === 'mp4a.40.2' && config.numberOfChannels === 1 && config.sampleRate === 48000) {
+          AudioEncoder.prototype.configure = configure;
+          console.warn('Refusing AAC priming probe:', JSON.stringify(config), new Error().stack);
+          throw new DOMException('Controlled AAC priming probe failure', 'OperationError');
+        }
+        return configure.call(this, config);
+      };
+    });
+  }
   await newProject(page);
   await importFiles(page, 'Media', ['landscape.mp4', 'person.jpg']);
   await expect(mainClips(page)).toHaveCount(2);
@@ -29,12 +51,18 @@ test('SW-E3-7 paired WebKit export envelope with and without reload', async ({ p
   const clips = page.locator('.tl-row .clip');
   const count = await clips.count();
   const saved = await settledProject(page);
-  const files: { label: string; file: string; env: number[] }[] = [];
+  const files: { label: string; env: number[] }[] = [];
 
   for (const phase of ['same-page', 'after-reload']) {
-    for (let run = 1; run <= 3; run++) {
+    const runs = primingControl ? (phase === 'same-page' ? 1 : 2) : 3;
+    for (let run = 1; run <= runs; run++) {
       const label = `${phase}-${run}`;
+      const fault = primingControl && phase === 'after-reload' && run === 1;
       if (phase === 'after-reload') {
+        if (primingControl) await page.evaluate((fail) => {
+          if (fail) sessionStorage.setItem('fail-probe', 'yes');
+          else sessionStorage.removeItem('fail-probe');
+        }, fault);
         await page.reload();
         await expect(clips).toHaveCount(count);
         expect(await settledProject(page), `serialized state ${label}`).toBe(saved);
@@ -44,10 +72,11 @@ test('SW-E3-7 paired WebKit export envelope with and without reload', async ({ p
       const file = await exportVideo(page, { outputPath: (filename) => info.outputPath(`${label}-${filename}`) });
       const { env } = fingerprint(file);
       expect(Math.max(...env)).toBeGreaterThan(0.01);
-      files.push({ label, file, env });
+      files.push({ label, env });
       console.log(JSON.stringify({ label, file, bins: env.length, peak: Math.max(...env) }));
     }
   }
+  if (primingControl) expect(refusedConfigs).toHaveLength(1);
   for (let i = 0; i < files.length; i++) for (let j = i + 1; j < files.length; j++) {
     const a = files[i], b = files[j];
     const diffs = a.env.map((value, bin) => Math.abs(value - (b.env[bin] ?? 0)));

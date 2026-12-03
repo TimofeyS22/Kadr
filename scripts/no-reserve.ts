@@ -14,8 +14,9 @@ export function noReserve(code: string): string {
 }
 
 // mediabunny 1.63+ measures the audio encoder's delay before every first use, with nothing that gives up: an encoder that
-// never answers (seen on phones: an export stood at 0% for good) or a decoder the browser refuses stopped the export. After a
-// few seconds, or on any failure, it counts as no delay; Kadr's own measure (src/engine/encoderDelay.ts) corrects what is left.
+// never answers (seen on phones: an export stood at 0% for good) or a decoder the browser refuses stopped the export.
+// A transient rejection must be retried before falling back to zero: otherwise Kadr measures the uncorrected
+// delay, while the next encoder may successfully measure and compensate it again.
 const MEDIA_SOURCE = /[\\/]mediabunny[\\/]dist[\\/]modules[\\/]src[\\/]media-source\.js$/;
 const PROBE = 'await detectAudioEncoderPrimingShift(this.encodingConfig.codec, encoderConfig.codec)';
 const PROBE_MS = 5000;
@@ -23,7 +24,20 @@ const PROBE_MS = 5000;
 /** The source of mediabunny's media-source.js with the encoder delay probe bounded in time and unable to fail. */
 export function patientProbe(code: string): string {
   if (!code.includes(PROBE)) throw new Error('mediabunny encoder delay probe changed: check scripts/no-reserve.ts');
-  return code.replace(PROBE, `await Promise.race([detectAudioEncoderPrimingShift(this.encodingConfig.codec, encoderConfig.codec).catch(() => 0), new Promise((r) => setTimeout(r, ${PROBE_MS}, 0))]) /* Kadr: scripts/no-reserve.ts */`);
+  return code.replace(PROBE, `await (async () => {
+    const measure = () => detectAudioEncoderPrimingShift(this.encodingConfig.codec, encoderConfig.codec);
+    let timer;
+    let expired = false;
+    const deadline = new Promise((resolve) => {
+      timer = setTimeout(() => { expired = true; resolve(0); }, ${PROBE_MS});
+    });
+    try {
+      const shift = measure().catch(() => expired ? 0 : measure()).catch(() => 0);
+      return await Promise.race([shift, deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
+  })() /* Kadr: scripts/no-reserve.ts */`);
 }
 
 // On Chromium for Android, mediabunny copies every decoded frame through a 2D canvas of its own (copyFrameIfNeeded, one

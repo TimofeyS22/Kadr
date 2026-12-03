@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { noReserve, noReservePlugin, patientProbe, releaseFrameCopy } from './no-reserve';
 
 const target = join(import.meta.dirname, '..', 'node_modules', 'mediabunny', 'dist', 'modules', 'src', 'target.js'); // what the app bundles
@@ -21,10 +21,36 @@ describe('no 4 GiB reservation in mediabunny (docs/12 §1.3 item 14)', () => {
 
 describe('mediabunny encoder delay probe', () => {
   const line = 'const s = await detectAudioEncoderPrimingShift(this.encodingConfig.codec, encoderConfig.codec);';
-  it('gives up in time and cannot fail the export', () => {
-    const out = patientProbe(line);
-    expect(out).toContain('Promise.race');
-    expect(out).toContain('.catch(() => 0)');
+  const run = (measure: () => Promise<number>): Promise<number> => {
+    const transformed = new Function(
+      'detectAudioEncoderPrimingShift',
+      `return async function (encoderConfig) { ${patientProbe(line)} return s; }`,
+    )(measure) as (this: { encodingConfig: { codec: string } }, encoderConfig: { codec: string }) => Promise<number>;
+    return transformed.call({ encodingConfig: { codec: 'aac' } }, { codec: 'mp4a.40.2' });
+  };
+  it('measures a transient failure once more before using a fallback', async () => {
+    const measure = vi.fn<() => Promise<number>>().mockRejectedValueOnce(new Error('configure failed')).mockResolvedValue(2112);
+    await expect(run(measure)).resolves.toBe(2112);
+    expect(measure).toHaveBeenCalledTimes(2);
+  });
+  it('gives up after two rejections and never starts another measurement after the deadline', async () => {
+    const unavailable = vi.fn<() => Promise<number>>().mockRejectedValue(new Error('encoder unavailable'));
+    await expect(run(unavailable)).resolves.toBe(0);
+    expect(unavailable).toHaveBeenCalledTimes(2);
+
+    vi.useFakeTimers();
+    try {
+      let rejectMeasurement!: (reason: Error) => void;
+      const stalled = vi.fn(() => new Promise<number>((_resolve, reject) => { rejectMeasurement = reject; }));
+      const result = run(stalled);
+      await vi.advanceTimersByTimeAsync(5000);
+      await expect(result).resolves.toBe(0);
+      rejectMeasurement(new Error('late error'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(stalled).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('stops the build when the library changes that line', () => {
     expect(() => patientProbe('const s = 0;')).toThrow(/encoder delay probe changed/);
