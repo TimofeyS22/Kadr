@@ -63,7 +63,15 @@ const PATCH = `const done = arguments[arguments.length - 1], id = arguments[0];
       const w = (720 * 9 / 16) / 1280 / 4; clips[3].crop = { x: 1 - w, y: 0.75, w, h: 0.25 }; clips[3].effect = { id: 'blur', amount: 1 };
       p.rev = (p.rev ?? 0) + 1; p.updatedAt = Date.now();
       const put = db.transaction('kv', 'readwrite').objectStore('kv').put(p, 'p:' + id);
-      put.onsuccess = () => { db.close(); localStorage.removeItem('kadr.journal'); done(true); };
+      put.onsuccess = () => {
+        db.close();
+        localStorage.removeItem('kadr.journal:' + id);
+        try {
+          const legacy = JSON.parse(localStorage.getItem('kadr.journal') ?? 'null');
+          if (legacy?.project?.id === id) localStorage.removeItem('kadr.journal');
+        } catch { /* no readable legacy journal */ }
+        done(true);
+      };
       put.onerror = () => { db.close(); done(String(put.error)); };
     };
     get.onerror = () => done(String(get.error)); };`;

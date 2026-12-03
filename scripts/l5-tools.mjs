@@ -34,6 +34,17 @@ const S = `/session/${session.sessionId}`;
 await call('POST', `${S}/timeouts`, { script: 320_000 });
 const js = (script, ...args) => call('POST', `${S}/execute/sync`, { script, args });
 const jsAsync = (script, ...args) => call('POST', `${S}/execute/async`, { script, args });
+// Runs in the page so the candidate's Storage methods apply its namespace.
+const JOURNAL_FOR = `const journalFor = (id) => {
+  const read = (key) => {
+    try {
+      const entry = JSON.parse(localStorage.getItem(key) ?? 'null');
+      return entry?.project?.id === id && Number.isFinite(entry.seq) ? entry : null;
+    } catch { return null; }
+  };
+  const scoped = read('kadr.journal:' + id), legacy = read('kadr.journal');
+  return legacy && (!scoped || legacy.seq > scoped.seq) ? legacy : scoped;
+};`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shot = async (name) => writeFileSync(join(OUT, `${name}.png`), Buffer.from(await call('GET', `${S}/screenshot`), 'base64'));
 async function waitFor(what, fn, ms) {
@@ -523,7 +534,7 @@ const SCENARIOS = {
     const back = (await stored()).includes(`p:${id}`);
     if (back) throw new Error('the deleted project was written back');
     if (header !== 'failed') throw new Error(`the header says ${header}`);
-    const journal = await js("return localStorage.getItem('kadr.journal')");
+    const journal = await js(`${JOURNAL_FOR} return !!journalFor(arguments[0]);`, id);
     if (journal) throw new Error('a journal is left that could bring it back');
     return { told, header };
   },
@@ -681,9 +692,11 @@ const SCENARIOS = {
     await selectClip();
     await seek(2);
     await sleep(600);
+    const id = await js("return decodeURIComponent(location.hash.replace(/^#\\/p\\//, ''))");
     const t = Date.now();
     await tap('Split');
-    const ms = await waitFor('the split in the journal', async () => (await js("try { const j = JSON.parse(localStorage.getItem('kadr.journal') || 'null'); return j && j.project.tracks.find((x) => x.kind === 'main').clips.length === 2; } catch { return false; }")) && Date.now() - t, 5000);
+    const ms = await waitFor('the split in the journal', async () => (await js(`${JOURNAL_FOR}
+      return journalFor(arguments[0])?.project.tracks.find((x) => x.kind === 'main')?.clips.length === 2;`, id)) && Date.now() - t, 5000);
     return { journaledWithinMs: ms };
   },
   // docs/20 on the phone. С6: a caption template's tile is never empty while its demo loops.
