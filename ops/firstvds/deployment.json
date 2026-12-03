@@ -9,15 +9,15 @@
     "ramGiB": 4,
     "diskGiB": 60
   },
-  "version": "1.9.17",
-  "runtimeCommit": "1874aa9",
-  "buildCheckoutCommit": "1874aa9",
+  "version": "1.9.18",
+  "runtimeCommit": "146150e",
+  "buildCheckoutCommit": "5e8cfd7",
   "buildEnvironment": {
     "KADR_BASE": "/",
     "KADR_SITE": "https://chetko-montazh.ru/",
-    "VITE_BUILD_SHA": "1874aa9"
+    "VITE_BUILD_SHA": "146150e"
   },
-  "status": "live; optional server Russian captions verified through public HTTPS on 2026-12-03",
+  "status": "live; desktop workspace and optional server reels verified on 2026-12-03",
   "dns": {
     "registrarNameservers": [
       "ns1.firstvds.ru",
@@ -30,14 +30,14 @@
     "registryDns": ".ru authoritative DNS delegates to ns1.firstvds.ru and ns2.firstvds.ru; also confirmed through Cloudflare from server"
   },
   "pendingNextSteps": [],
-  "release": "/var/www/www-root/data/chetko/releases/20261203-1874aa9",
+  "release": "/var/www/www-root/data/chetko/releases/20261203-146150e",
   "models": "/var/www/www-root/data/chetko/shared/models",
   "verifiedModelFiles": 46,
   "modelBytes": 481953931,
   "precompression": {
-    "files": 90,
-    "originalBytes": 46931709,
-    "gzipBytes": 14946445
+    "files": 89,
+    "originalBytes": 46680052,
+    "gzipBytes": 14883311
   },
   "panel": "ispmanager manages the virtual host and certificate lifecycle",
   "ssh": {
@@ -58,18 +58,21 @@
     "missingFiles": "passed: 404, no immutable error caching",
     "serverChromiumSmoke": "passed: same end-to-end export scenario through the server nginx over a temporary SSH tunnel (15.2 seconds)",
     "publicHttps": "passed: HTTP/2 200, certificate chain/hostname, apex/www redirects, service worker and manifest MIME/revalidation, model range 206",
-    "physicalPhone": "not tested on new origin",
+    "physicalPhone": "not tested in this wave; emulated viewport and WebKit do not establish device readiness",
     "networkLimitation": "Current owner Mac VPN path times out. curl --interface en0 reaches public HTTPS. Browser verification uses a temporary localhost CONNECT proxy restricted to apex/www:443, bound to en0, preserving end-to-end TLS and normal certificate validation.",
     "publicBrowserSmoke": "passed: iphone-webkit (29.3 s) and android-chromium (about 60 s), 2 tests in 1.7 min; version, sample, split, undo, export, duration, decoded first/last frames, legal pages, no page errors; through domain-restricted direct-network CONNECT proxy, with normal HTTPS verification",
     "publicBrowserEvidence": "speech-live-20261203.txt",
     "serverSpeech": "passed: 13 Python tests on Ubuntu, complete native-model HTTPS API lifecycle, real 85s speech recognized from live editor in WebKit (18.338s) and Chromium (18.064s), no local ASR model download",
-    "frontend": "typecheck + 926 tests passed, 3 existing skips; lint/build passed"
+    "frontend": "typecheck + 926 tests passed, 3 existing skips; lint/build passed",
+    "desktop1918": "26 integrated browser checks and 4 public HTTPS desktop checks passed across WebKit/Chromium: responsive layout, resize position, split/undo, media panel, export H.264/AAC, mobile home",
+    "liveServerReel": "85s public CC BY fixture: 16.085s WebKit / 19.168s Chromium; one WAV upload, zero local model downloads, one DELETE 204, captions/title and Undo verified",
+    "currentBuild": "933 unit tests passed, 3 existing skips; typecheck, lint, production build passed"
   },
   "migration": {
     "oldSite": "https://timofeys22.github.io/Kadr/",
     "oldSitePreserved": true,
     "projects": "IndexedDB/OPFS remain on the old origin. Use project backup export there and import on the new origin. No automatic redirect or deletion.",
-    "mediaProcessing": "Editing/export remain local. Russian captions optionally send prepared audio to same-origin server after explicit per-run upload action. See speech-runbook.md for bounds and retention."
+    "mediaProcessing": "Editing/export remain local. Russian captions, scripted captions and automatic reels optionally send prepared audio to same-origin server after explicit per-run upload action."
   },
   "futureReleases": "Stage a real document-root directory from a verified release; preserve shared model symlink and prior hashed lazy-loaded assets for open tabs. Atomically exchange directories with renameat2(RENAME_EXCHANGE), retaining the previous directory for rollback. Keep the live docroot a real directory for ispmanager ACME. Never rsync --delete into the live target.",
   "documentRoot": "/var/www/www-root/data/www/chetko-montazh.ru",
@@ -93,7 +96,7 @@
     "http2": "enabled through native ispmanager websettings; negotiated by public client",
     "verification": "public CA and hostname verification passed; TLS 1.0/1.1 rejected, TLS 1.2/1.3 accepted"
   },
-  "rollbackDocumentRoot": "/var/www/www-root/data/chetko/previous-docroot-20261203-pre-speech",
+  "rollbackDocumentRoot": "/var/www/www-root/data/chetko/previous-docroot-20261203-pre-desktop",
   "speech": {
     "backendCommit": "7b498df",
     "service": "chetko-speech.service",
@@ -106,6 +109,12 @@
     "memoryMaxMiB": 1800,
     "audioRemoved": "after completion/error/cancellation; abandoned jobs expire by poll lease",
     "resultRetentionSeconds": 900,
-    "details": "speech-runbook.md"
+    "details": "speech-runbook.md",
+    "frontendOperations": [
+      "automatic captions",
+      "script alignment timing",
+      "one transcript for reel captions, filler removal and title"
+    ],
+    "latestEvidence": "../../reports/team/desktop-server-integration.md"
   }
 }

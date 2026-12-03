@@ -29,3 +29,7 @@ research/*/data/
 
 # unit-test coverage report (npm run coverage)
 coverage/
+
+# Local browser inspection screenshots, snapshots and sessions
+.playwright-cli/
+output/playwright/
