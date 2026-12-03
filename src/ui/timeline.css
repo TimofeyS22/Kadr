@@ -11,6 +11,11 @@
   scrollbar-width: none; touch-action: pan-x pan-y;
 }
 .ck-tl-scroll::-webkit-scrollbar { display: none; }
+
+@media (min-width: 900px) and (min-height: 521px) {
+  .ck-editor .ck-tl-scroll { min-height: 0; max-height: 30dvh; scrollbar-width: thin; }
+  .ck-editor .ck-tl-scroll::-webkit-scrollbar { display: block; }
+}
 /* The playhead for the keyboard: out of sight, and the timeline shows the focus. */
 .ck-tl-position { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .ck-tl-position:focus-visible + .ck-tl-scroll { outline: 2px solid var(--text-primary); outline-offset: -2px; }

@@ -1,4 +1,4 @@
-import { ArchiveRestore, ChevronRight, CircleAlert, Clapperboard, Download, Lock, Pencil, Plus, Smartphone, Sparkles, Trash2, X } from 'lucide-react';
+import { ArchiveRestore, ChevronRight, CircleAlert, Clapperboard, Download, FileUp, Lock, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { produce } from 'immer';
 import { ASPECTS, createProject } from '../core/defaults';
@@ -482,6 +482,26 @@ export function Home() {
     );
   });
 
+  const creationActions = (desktop: boolean) => (
+    <section className={desktop ? 'ck-home-actions' : 'ck-home-dock'} aria-label={t('Start a project')}>
+      {busy ? <p className="ck-home-busy" role="status">{busy}</p> : (
+        <>
+          <Button variant="primary" size={desktop ? undefined : 'large'} disabled={!supported} icon={<Plus aria-hidden />}
+            onClick={() => { dismissMoved(); setPicking(true); }}>{t('New project')}</Button>
+          <div className="ck-home-alt">
+            {desktop && <Button disabled={!supported} icon={<FileUp aria-hidden />} onClick={() => void held(async () => {
+              const files = await pickFiles('video/*,image/*,audio/*');
+              if (files.length) await fromFiles(files, null, freeName());
+            })}>{t('Import files')}</Button>}
+            <Button disabled={!supported} icon={<Sparkles aria-hidden />} onClick={() => void sample()}>{t('Try a sample')}</Button>
+            {desktop && kept > 0 && <Button icon={<Download aria-hidden />} onClick={() => void backupAll()}>{t('Save a backup')}</Button>}
+            <Button icon={<ArchiveRestore aria-hidden />} onClick={() => void held(restore)}>{t('Restore backup')}</Button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+
   return (
     <main
       className="ck ck-home" ref={root}
@@ -508,11 +528,12 @@ export function Home() {
             <Segments label={t('Language')} items={[{ id: 'en', label: 'EN' }, { id: 'ru', label: 'RU' }]} value={locale} onChange={(l) => setLocale(l as typeof locale)} />
           </div>
         </header>
-        <p className="ck-home-note"><Lock aria-hidden />{t('Edit videos right in your browser.')} {t('Nothing is uploaded — your media stays on this device.')}</p>
+        <p className="ck-home-note"><Lock aria-hidden />{t('Edit videos right in your browser.')} {t('Your media stays on this device unless you choose server processing.')}</p>
+        {creationActions(true)}
         {install && !busy && (
           <div className="ck-home-install">
-            <p className="ck-home-dim">{t('Installed, Chetko shows up in “Share” in your gallery: send a video straight to the editor.')}</p>
-            <Button icon={<Smartphone aria-hidden />} onClick={() => void install()}>{t('Install Chetko')}</Button>
+            <p className="ck-home-dim ck-home-share-tip">{t('Installed, Chetko shows up in “Share” in your gallery: send a video straight to the editor.')}</p>
+            <Button icon={<Download aria-hidden />} onClick={() => void install()}>{t('Install Chetko')}</Button>
           </div>
         )}
 
@@ -538,6 +559,8 @@ export function Home() {
           </section>
         )}
 
+        {!!projects?.length && yours}
+
         {!busy && !isTask(route ?? undefined) && (
           <button type="button" className="ck-home-card ck-home-reel" disabled={!supported} onClick={() => void startTask('reel')}>
             <Clapperboard aria-hidden />
@@ -562,7 +585,6 @@ export function Home() {
           </div>
         )}
 
-        {!!projects?.length && yours}
         {kept > 0 && homeTip}
 
         <section className="ck-home-section" aria-labelledby="home-templates">
@@ -570,14 +592,15 @@ export function Home() {
           <div className="ck-home-templates">
             {TEMPLATES.map((tpl) => (
               <button key={tpl.id} type="button" className="ck-home-template template-card" disabled={!supported || !!busy} onClick={() => void held(() => fromTemplate(tpl))}>
-                <span className={`ck-home-art ck-art-${tpl.id}`} style={{ aspectRatio: ASPECTS[tpl.aspect].join(' / ') }} aria-hidden />
+                <span className="ck-home-template-preview" aria-hidden>
+                  <span className={`ck-home-art ck-art-${tpl.id}`} style={{ aspectRatio: ASPECTS[tpl.aspect].join(' / ') }} />
+                </span>
                 <b>{t(tpl.name)}</b>
                 <small>{t(tpl.description)}</small>
               </button>
             ))}
           </div>
         </section>
-
 
         {!projects?.length && yours}
 
@@ -595,18 +618,7 @@ export function Home() {
         </footer>
       </div>
 
-      {/* A separate footer row: scrolling content never passes behind the actions. */}
-      <section className="ck-home-dock" aria-label={t('Start a project')}>
-        {busy ? <p className="ck-home-busy" role="status">{busy}</p> : (
-          <>
-            <Button variant="primary" size="large" disabled={!supported} icon={<Plus aria-hidden />} onClick={() => { dismissMoved(); setPicking(true); }}>{t('New project')}</Button>
-            <div className="ck-home-alt">
-              <Button disabled={!supported} icon={<Sparkles aria-hidden />} onClick={() => void sample()}>{t('Try a sample')}</Button>
-              <Button icon={<ArchiveRestore aria-hidden />} onClick={() => void held(restore)}>{t('Restore backup')}</Button>
-            </div>
-          </>
-        )}
-      </section>
+      {creationActions(false)}
 
       <Sheet open={picking && !busy} title={t('Frame format')} closeLabel={t('Close')} closeIcon={<X aria-hidden />} onClose={() => setPicking(false)}>
         <div className="ck-home-aspects">{aspects}</div>
@@ -621,7 +633,7 @@ export function Home() {
       <Confirm open={!!asked} title={t('Delete “{name}”?', { name: asked?.name ?? '' })}
         text={t('Its video and edits will be removed from this device. They cannot be brought back.')}
         confirmLabel={t('Delete')} cancelLabel={t('Cancel')} busy={deleting ? t('Deleting…') : undefined} onCancel={() => setAsked(null)} onConfirm={() => { if (asked) void remove(asked); }}
-        afterClose={() => root.current?.querySelector<HTMLElement>('.ck-project-open') ?? root.current?.querySelector<HTMLElement>('.ck-home-dock .ck-primary')} />
+        afterClose={() => root.current?.querySelector<HTMLElement>('.ck-project-open') ?? [...root.current?.querySelectorAll<HTMLElement>(':is(.ck-home-dock, .ck-home-actions) .ck-primary') ?? []].find((button) => button.getClientRects().length)} />
       {dropping && <div className="drop-hint ck-drop">{t('Drop videos, photos or music to start a project')}</div>}
     </main>
   );

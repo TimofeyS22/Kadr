@@ -1,5 +1,5 @@
 import { produce } from 'immer';
-import { Check, ChevronDown, ChevronLeft, Pause, Play, Redo2, Smartphone, Undo2, Upload } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, FileUp, FolderOpen, Music, Pause, Play, Plus, Redo2, Smartphone, Undo2, Upload, X } from 'lucide-react';
 import { Suspense, lazy, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { runStartTask } from './tasks';
 import { normalizeProject, projectDuration, withUsedAssets } from '../core/timeline';
@@ -14,7 +14,7 @@ import { loadMediabunny } from '../engine/mediabunny';
 import { importStored } from '../engine/importer';
 import { findKeptExport } from '../engine/keptExport';
 import { uid } from '../core/defaults';
-import { addFiles, placeAssets, placeVoice, deleteMulti, deleteSelected, duplicateMulti, duplicateSelected, splitAtPlayhead, outdatedSoundClips, prepareStaleSounds, withBusy } from './actions';
+import { addFiles, addMedia, placeAssets, placeVoice, deleteMulti, deleteSelected, duplicateMulti, duplicateSelected, splitAtPlayhead, outdatedSoundClips, prepareStaleSounds, withBusy } from './actions';
 import { formatTime } from './format';
 import { Preview } from './Preview';
 import { Timeline } from './Timeline';
@@ -29,9 +29,10 @@ import { t } from '../lib/i18n';
 import './ck/ck.css';
 import './editor.css';
 import { Button, IconButton, Progress } from './ck/controls';
-import { PHONE_UPRIGHT, useMedia } from './controls';
+import { DESKTOP_EDITOR, PHONE_UPRIGHT, useMedia } from './controls';
 import { FrameFitNote, useFrameFit } from './FrameFit';
 import { Empty } from './ck/home';
+import { Sheet as ChoiceSheet } from './ck/Sheet';
 import { Transport as Row } from './ck/timeline';
 
 // Fetched once the editor is shown, not before it can be used: the editor's first load is the budget that counts (audit
@@ -82,6 +83,8 @@ export async function leaveEditor(): Promise<void> {
 export function Editor({ id }: { id: string }) {
   const project = useEditor((s) => s.project);
   const sheetOpen = useEditor((s) => s.sheet !== null);
+  const guard = useEditor((s) => !!s.sheetGuard);
+  const [mediaOpen, setMediaOpen] = useState(false);
   // With a sheet open on an upright phone the header folds and gives the frame its room (UI-7, editor.css); it stays
   // where it has something to say: saving failed, or the project changed in another tab.
   const keepTop = useEditor((s) => s.saving === 'failed' || s.elsewhere);
@@ -278,14 +281,15 @@ export function Editor({ id }: { id: string }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement;
+      if (e.defaultPrevented || e.isComposing || !(e.target instanceof HTMLElement)) return;
+      const el = e.target;
+      if (el.closest('[aria-modal="true"]')) return;
       const s = useEditor.getState();
       if (e.key === 'Escape') { // from a field or a slider in a sheet too
-        if (e.isComposing) return; // it ends a word being composed (an input method), not the sheet (Q-33, SW-U-2)
-        if (s.closeSheet()) s.select(null);
+        if (s.closeSheet() && (!s.sheet || !matchMedia(DESKTOP_EDITOR).matches)) s.select(null);
         return;
       }
-      if (s.sheet === 'camera') return; // the modal's controls handle their own keys; the project stays paused
+      if (s.sheet === 'camera' || s.sheetGuard) return; // the modal's controls handle their own keys; the project stays paused
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable) return; // the s in a list must not cut the video (audit V-186)
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
@@ -339,16 +343,20 @@ export function Editor({ id }: { id: string }) {
         void addFiles(files.filter((f) => !audio.includes(f)), 'main').then(() => addFiles(audio, 'audio'));
       }}
     >
-      <TopBar project={project} moved={!undoMovedSeen && !sheetOpen} onMovedSeen={undoMovedFound} folded={topFolded} />
+      <TopBar project={project} moved={!undoMovedSeen && !sheetOpen} onMovedSeen={undoMovedFound} folded={topFolded}
+        onMedia={() => setMediaOpen(true)} />
       <Preview />
       {/* In the flow, between the frame and the row under it: it covers nothing — not the frame a finger drags on, not
           Undo and Redo, not the timeline (SW-U-7, SW-U-8); the frame gives it its height while it is up. */}
       {frameFit && <FrameFitNote {...frameFit} />}
       <Transport onUsed={undoMovedFound} />
-      <Timeline />
+      <div className="ck-editor-editing" inert={guard || undefined}>
+        <Timeline />
+        <Toolbar />
+      </div>
       {showPerf && <PerfOverlay />}
-      <Toolbar />
       <Suspense fallback={null}><Sheets /></Suspense>
+      <ProjectMedia project={project} open={mediaOpen} onClose={() => setMediaOpen(false)} />
       <BusyOverlay />
       <ElsewhereNotice />
       <Coach hold={!undoMovedSeen} seen={tipsSeen} onSeen={setTipsSeen} />
@@ -377,9 +385,12 @@ function Saved({ id }: { id: string }) {
   );
 }
 
-function TopBar({ project, moved, onMovedSeen, folded }: { project: Project; moved: boolean; onMovedSeen: () => void; folded: boolean }) {
+function TopBar({ project, moved, onMovedSeen, folded, onMedia }: { project: Project; moved: boolean; onMovedSeen: () => void; folded: boolean; onMedia: () => void }) {
   const s = useEditor.getState();
   const id = useId();
+  const open = (next: () => void) => {
+    if (!useEditor.getState().sheetGuard || useEditor.getState().closeSheet()) next();
+  };
   return (
     <header className="ck ck-editor-top topbar" inert={folded || undefined}>
       <IconButton label={t('Back to projects')} onClick={() => void leaveEditor()}><ChevronLeft aria-hidden /></IconButton>
@@ -389,13 +400,14 @@ function TopBar({ project, moved, onMovedSeen, folded }: { project: Project; mov
           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
         <Saved id={`${id}-saved`} />
       </div>
+      <Button hook="ck-editor-media-trigger" icon={<FolderOpen aria-hidden />} aria-haspopup="dialog" onClick={() => open(onMedia)}>{t('Project media')}</Button>
       {/* The size a tap on «Экспорт» makes, and the way to the settings before anything renders (UI-2): a qualifier of the
           white button, in words, not a second white button. */}
       {projectDuration(project) > 0 && exportSizeLabel(project) && (
         <Button variant="plain" hook="ck-editor-size" aria-haspopup="dialog" aria-label={t('Resolution and settings: {size}', { size: exportSizeLabel(project) })}
-          onClick={openExportSettings}>{exportSizeLabel(project)}<ChevronDown aria-hidden /></Button>
+          onClick={() => open(openExportSettings)}>{exportSizeLabel(project)}<ChevronDown aria-hidden /></Button>
       )}
-      <Button variant="primary" icon={<Upload aria-hidden />} disabled={projectDuration(project) <= 0} onClick={startExport}>{t('Export')}</Button>
+      <Button variant="primary" icon={<Upload aria-hidden />} disabled={projectDuration(project) <= 0} onClick={() => open(startExport)}>{t('Export')}</Button>
       {moved && (
         <div className="ck-editor-moved" role="note">
           <p>{t('“Undo” and “Redo” are now under the frame ↓')}</p>
@@ -403,6 +415,33 @@ function TopBar({ project, moved, onMovedSeen, folded }: { project: Project; mov
         </div>
       )}
     </header>
+  );
+}
+
+function ProjectMedia({ project, open, onClose }: { project: Project; open: boolean; onClose: () => void }) {
+  const assets = open ? Object.values(project.assets) : [];
+  return (
+    <ChoiceSheet open={open} title={t('Project media')} closeLabel={t('Close')} closeIcon={<X aria-hidden />} onClose={onClose}>
+      {open && <div className="ck-editor-media">
+        <div className="ck-editor-media-actions">
+          <Button variant="primary" icon={<FileUp aria-hidden />} onClick={() => { onClose(); void addMedia('main'); }}>{t('Import files')}</Button>
+          <Button icon={<Music aria-hidden />} onClick={() => { onClose(); void addMedia('audio'); }}>{t('Audio')}</Button>
+        </div>
+        {assets.length ? (
+          <ul className="ck-editor-media-list">
+            {assets.map((asset) => (
+              <li key={asset.id}>
+                <span>{asset.name}</span>
+                <IconButton label={t('Add {name} to the timeline', { name: asset.name })} onClick={() => {
+                  onClose();
+                  void placeAssets([asset], asset.kind === 'audio' ? 'audio' : 'main', project.id);
+                }}><Plus aria-hidden /></IconButton>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="ck-hint">{t('No media in this project yet.')}</p>}
+      </div>}
+    </ChoiceSheet>
   );
 }
 

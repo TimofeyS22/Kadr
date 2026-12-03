@@ -1,5 +1,4 @@
-/* The home screen on the Chetko system (docs/17 stage Ч4, release 2). Every value comes from tokens.css; the drift test
-   reads this file. The first step lives in the dock at the bottom, in reach of the thumb (rule Ж3). */
+/* Home uses the Chetko system (docs/17 stage Ч4). The phone dock keeps creation actions within thumb reach (rule Ж3). */
 
 .ck-home { position: relative; height: 100%; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 .ck-home-in {
@@ -117,4 +116,60 @@ button.ck-home-card:focus-visible { outline: 2px solid var(--text-primary); outl
   .ck-home-in { flex: none; overflow: visible; }
   .ck-home-dock { padding: var(--space-3) max(var(--space-4), env(safe-area-inset-right, 0px)) calc(var(--space-3) + env(safe-area-inset-bottom, 0px)) max(var(--space-4), env(safe-area-inset-left, 0px)); }
   .ck-home-moved { display: none; }
+}
+
+.ck-home-actions { display: none; }
+
+@media (min-width: 900px) and (min-height: 521px) {
+  .ck-home-in {
+    max-width: 1920px;
+    gap: var(--space-6);
+    padding-top: calc(var(--space-6) + env(safe-area-inset-top, 0px));
+    padding-inline: max(var(--space-8), env(safe-area-inset-left, 0px)) max(var(--space-8), env(safe-area-inset-right, 0px));
+  }
+  .ck-home-name { font-size: var(--type-display); }
+  .ck-home-note { line-height: var(--leading-text); }
+  .ck-home-title { margin: 0; font-size: var(--type-xl); }
+  .ck-home-section { gap: var(--space-4); }
+  .ck-home-dock, .ck-home-moved, .ck-home-share-tip { display: none; }
+  .ck-home-actions {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
+    padding-block: var(--space-3);
+    border-block: var(--hairline) solid var(--border-subtle);
+  }
+  .ck-home-actions .ck-home-alt { flex-wrap: wrap; }
+  .ck-home-actions .ck-home-alt .ck-btn { flex: none; padding-inline: var(--space-3); font-size: inherit; }
+  .ck-home-actions .ck-home-busy { min-height: var(--touch); }
+  .ck-home-reel { max-width: 68ch; }
+  .ck-home-tip { max-width: 68ch; }
+  .ck-home-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: var(--space-3);
+  }
+  .ck-home-list .ck-project {
+    height: 100%; padding: var(--space-3); border-radius: var(--radius-control);
+    background: var(--surface-raised); box-shadow: inset 0 0 0 var(--hairline) var(--border-subtle);
+  }
+  .ck-home-templates { grid-template-columns: repeat(auto-fit, minmax(min(100%, 196px), 1fr)); }
+  .ck-home-template { gap: var(--space-2); padding: var(--space-4); }
+  .ck-home-template-preview {
+    display: grid; place-items: center; padding: var(--space-3);
+    min-height: calc(84px + 2 * var(--space-3));
+    border-radius: var(--radius-clip); background: var(--surface-field);
+  }
+  .ck-home-template b { margin-top: var(--space-1); }
+  .ck-home-template small { font-size: var(--type-sm); max-width: 34ch; }
+  .ck-home .ck-empty { justify-items: start; padding: var(--space-3) 0; text-align: left; }
+  .ck-home .ck-sheet { inset-inline: max(var(--space-4), calc((100% - 480px) / 2)); }
+}
+
+@media (pointer: fine) {
+  .ck-home-share-tip { display: none; }
+}
+
+@media (min-width: 900px) and (min-height: 521px) and (hover: hover) {
+  .ck-home-template:hover:not(:disabled), .ck-home-list .ck-project:has(.ck-project-open:hover) {
+    box-shadow: inset 0 0 0 var(--hairline) var(--text-secondary);
+  }
 }

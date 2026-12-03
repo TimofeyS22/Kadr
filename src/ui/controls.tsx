@@ -45,6 +45,7 @@ const PEEK = 24;
 
 /** A phone held upright: the editor's sheets rise from the bottom over the timeline and the ribbon (editor.css). */
 export const PHONE_UPRIGHT = '(max-width: 899px) and (orientation: portrait)';
+export const DESKTOP_EDITOR = '(min-width: 900px) and (min-height: 521px)';
 /** Whether `query` matches now, and a new render when that changes. */
 export function useMedia(query: string): boolean {
   return useSyncExternalStore((changed) => {
@@ -83,6 +84,7 @@ export function InHead({ back, children }: { back?: boolean; children: ReactNode
 }
 
 export function Sheet({ title, children }: { title: string; children: ReactNode }) {
+  const desktop = useMedia(DESKTOP_EDITOR);
   const close = () => { useEditor.getState().closeSheet(); };
   const [tools, setTools] = useState<HTMLElement | null>(null);
   const [back, setBack] = useState<HTMLElement | null>(null);
@@ -113,7 +115,7 @@ export function Sheet({ title, children }: { title: string; children: ReactNode 
   // jump when a tab or a category changes; it grows only with what the person opened in it (the spectrum).
   useLayoutEffect(() => {
     const el = ref.current, host = el?.closest<HTMLElement>('.ck-editor');
-    if (!el || !host) return;
+    if (!el || !host || desktop) return;
     let tallest = 0, frame = 0, cap = 0;
     // Later changes wait for the next frame: changing the editor's layout inside the observer's own callback made the
     // browser report "ResizeObserver loop completed with undelivered notifications".
@@ -138,13 +140,28 @@ export function Sheet({ title, children }: { title: string; children: ReactNode 
       el.style.minHeight = `${h}px`; // the sheet itself keeps it too: no gap opens between the frame and the sheet
       host.style.setProperty('--sheet-h', `${h}px`);
     };
+    const resetSize = () => {
+      tallest = 0;
+      cap = 0;
+      el.style.minHeight = '';
+      el.style.maxHeight = '';
+      el.removeAttribute('data-capped');
+      host.style.removeProperty('--sheet-h');
+    };
+    const resize = () => { resetSize(); fit(); };
     fit();
     ro.observe(el);
-    return () => { ro.disconnect(); cancelAnimationFrame(frame); el.style.minHeight = ''; el.style.maxHeight = ''; el.removeAttribute('data-capped'); host.style.removeProperty('--sheet-h'); };
-  }, [title]);
+    window.addEventListener('resize', resize);
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', resize);
+      resetSize();
+    };
+  }, [desktop, title]);
   const slide = (dy: number) => { if (ref.current) ref.current.style.transform = dy ? `translateY(${dy}px)` : ''; };
   const down = (e: PointerEvent<HTMLElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
+    if (desktop || (e.target as HTMLElement).closest('button')) return;
     drag.current = { y0: e.clientY, y: e.clientY, t: e.timeStamp, v: 0, on: false };
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* a pointer already gone (SW-U-12) */ }
   };
@@ -180,7 +197,7 @@ export function Sheet({ title, children }: { title: string; children: ReactNode 
     slide(0);
   };
   return (
-    <section ref={ref} className="sheet ck ck-panel" role="dialog" aria-label={t(title)}>
+    <section ref={ref} className="sheet ck ck-panel" role="dialog" aria-labelledby={id}>
       <header className="sheet-head ck-panel-head" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
         <span ref={setBack} className="ck-panel-back" />
         <h2 id={id} ref={heading} tabIndex={-1}>{t(title)}</h2>

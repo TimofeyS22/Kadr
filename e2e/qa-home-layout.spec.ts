@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-for (const [width, height] of [[375, 812], [393, 659], [1280, 800]]) {
+for (const [width, height] of [[375, 812], [393, 659]]) {
   test(`home actions occupy their own row at ${width}x${height}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height });
     await page.addInitScript(() => {
