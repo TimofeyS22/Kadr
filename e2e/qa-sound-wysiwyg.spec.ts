@@ -71,6 +71,53 @@ async function applyVoiceEffect(page: Page, effect: string) {
   await page.getByRole('button', { name: 'Done' }).click();
 }
 
+test('Deep on the same enhanced clip plays the complete processed chain (Q-22, Q-23)', async ({ page }, info) => {
+  test.setTimeout(360_000);
+  await tapPreviewSound(page);
+  await newProject(page);
+  await importFiles(page, 'Audio', ['noisy_en.m4a']);
+  const clip = page.locator('.tl-row.audio .clip').first();
+  await expect(clip).toBeVisible();
+  await selectClip(page, clip);
+  await tool(page, 'Volume').click();
+  const enhance = page.getByRole('switch', { name: 'Enhance voice' });
+  await enhance.check();
+  await expect(enhance).toBeChecked({ timeout: 180_000 });
+  await page.getByRole('button', { name: 'Done' }).click();
+  await applyVoiceEffect(page, 'Deep');
+  const close = page.getByRole('button', { name: 'Close tools' });
+  if (await close.isVisible()) await close.click();
+
+  await expect.poll(async () => {
+    const p = await storedProject<Project>(page);
+    const audio = p?.tracks.flatMap((track) => track.clips).find((candidate) => candidate.kind === 'audio');
+    if (!audio) return null;
+    const stages = p.assets[audio.assetId]?.derived;
+    const chain = [stages?.denoise, stages?.enhance, stages?.voice?.evdeep];
+    return {
+      stages: new Set(chain.filter((id) => id && p.assets[id])).size,
+      attached: Boolean(audio.audioAssetId && audio.audioAssetId === chain.at(-1)),
+    };
+  }).toEqual({ stages: 3, attached: true });
+
+  const { played, rate } = await playPreviewSound(page, info);
+  const exportSound = async () => exportedSound(await exportAs(page, info, 'Audio', { loudness: false }), rate);
+  const processed = await exportSound();
+  const windows = [['speech starts', 0.2, 1.8], ['middle of speech', 1.8, 3.6], ['end of speech', 3.6, 5.4]] as const;
+  const same = compareSound(played, processed, rate, windows);
+  console.log(`Three-stage voice (${info.project.name}): ${same.header}\n${same.rows.join('\n')}`);
+  expect(played.length - same.best).toBeGreaterThan(processed.length - rate / 2);
+  expect.soft(same.drops).toEqual([]);
+  for (const { name, gain, rest, shiftMs } of same.stats) {
+    expect.soft(Math.abs(gain - 1), `level, ${name}`).toBeLessThan(0.03);
+    expect.soft(rest, `left over, ${name}`).toBeLessThan(0.06);
+    expect.soft(Math.abs(shiftMs), `local timing, ${name}`).toBeLessThan(1);
+  }
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  const withoutDeep = compareSound(played, await exportSound(), rate, windows);
+  expect(Math.min(...withoutDeep.stats.map(({ rest }) => rest))).toBeGreaterThan(0.2);
+});
+
 for (const effect of ['Robot', 'Chipmunk']) {
   test(`voice DSP parity: ${effect} matches the exported audio (Q-23)`, async ({ page }, info) => {
     test.setTimeout(120_000);
