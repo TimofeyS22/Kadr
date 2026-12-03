@@ -111,11 +111,16 @@ export function Editor({ id }: { id: string }) {
     setUndoMovedSeen(true);
   };
 
-  // However the editor is left (the system Back too), nothing of this project stays for the next one to write into.
-  useEffect(() => () => {
-    useEditor.getState().close();
-    forgetLoadedMedia();
-    forgetThumbs();
+  // A hard reload can discard the document without unmounting React. End its film-strip work before that happens.
+  useEffect(() => {
+    const leavePage = (event: PageTransitionEvent) => { if (!event.persisted) forgetThumbs(); };
+    window.addEventListener('pagehide', leavePage);
+    return () => {
+      window.removeEventListener('pagehide', leavePage);
+      useEditor.getState().close();
+      forgetLoadedMedia();
+      forgetThumbs();
+    };
   }, []);
 
   useEffect(() => {

@@ -10,6 +10,84 @@ const pixels = (page: Page) => clip(page).locator('.clip-canvas').evaluate((canv
   return data?.some((value, index) => index % 4 === 3 && value > 0) ?? false;
 });
 
+test('a hard reload ends the pending thumbnail worker and the reopened editor starts a new one', async ({ page }) => {
+  const audit = await watch(page);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    const NativeWorker = Worker;
+    window.Worker = class extends NativeWorker {
+      constructor(private readonly entry: string | URL, options?: WorkerOptions) { super(entry, options); }
+      terminate() {
+        if (/thumbs\.worker/.test(String(this.entry))) sessionStorage.setItem('test.thumbnail-terminated', 'yes');
+        super.terminate();
+      }
+    };
+  });
+  let release = () => {};
+  const hold = new Promise<void>((resolve) => { release = resolve; });
+  let pending = false;
+  await page.context().route(script, async (route) => {
+    if (!pending) { pending = true; await hold; return; }
+    await route.continue();
+  });
+  try {
+    await newProject(page);
+    await importFiles(page, 'Media', ['landscape.mp4']);
+    await expect.poll(() => pending, { message: 'the first thumbnail worker is waiting for its script' }).toBe(true);
+    await page.evaluate(() => {
+      dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    expect(await page.evaluate(() => sessionStorage.getItem('test.thumbnail-terminated')),
+      'a page going into the back-forward cache keeps its thumbnail work').toBeNull();
+    await page.reload();
+    expect(await page.evaluate(() => sessionStorage.getItem('test.thumbnail-terminated')),
+      'the departing document explicitly terminates the worker before discarding it').toBe('yes');
+    await expect(clip(page)).toHaveCount(1);
+    await expect.poll(() => pixels(page), { message: 'the new editor paints the film strip after reload' }).toBe(true);
+    expect(errors).toEqual([]);
+    expect(await errorToasts(page)).toEqual([]);
+    audit();
+  } finally { release(); }
+});
+
+test('canceling a hard reload keeps the editor able to recover from a thumbnail worker startup failure', async ({ page, browserName }) => {
+  const audit = await watch(page);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  let deny: (() => Promise<void>) | undefined;
+  let workerURL: URL | undefined;
+  await page.context().route(script, (route) => {
+    if (workerURL) return route.continue();
+    workerURL = new URL(route.request().url());
+    deny = () => route.abort('accessdenied');
+  });
+  await newProject(page);
+  await importFiles(page, 'Media', ['landscape.mp4']);
+  await expect.poll(() => !!deny).toBe(true);
+  await page.evaluate(() => {
+    document.documentElement.dataset.keptEditor = 'yes';
+    addEventListener('beforeunload', (event) => {
+      event.preventDefault();
+      event.returnValue = true;
+    }, { once: true });
+  });
+  const dialog = page.waitForEvent('dialog');
+  const reload = page.evaluate(() => location.reload());
+  const prompt = await dialog;
+  expect(prompt.type()).toBe('beforeunload');
+  await prompt.dismiss();
+  await reload;
+  await deny!();
+  await expect.poll(() => pixels(page), { message: 'the editor that stayed paints its original film strip' }).toBe(true);
+  await expect(page.locator('html')).toHaveAttribute('data-kept-editor', 'yes');
+  const url = workerURL!;
+  expect(errors).toEqual(browserName === 'webkit' ? [`/${url.host}${url.pathname} due to access control checks.`] : []);
+  expect(await errorToasts(page)).toEqual([]);
+  audit();
+});
+
 test('a thumbnail worker denied at startup draws the first film strip without another editor visit', async ({ page, browserName }) => {
   const audit = await watch(page);
   const errors: string[] = [];

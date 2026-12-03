@@ -698,11 +698,21 @@ let thumbWorker: Worker | null | undefined;
 let nextJob = 0;
 const waiting = new Map<number, { out: Thumb[]; media: ChunkedMedia; failed?: unknown; resolve: (t: Thumb[]) => void; reject: (e: unknown) => void }>();
 
+// WebKit can cancel the worker script before pagehide. If the person cancels leaving, the film strip can still recover.
+let leavingDuringThumbStartup: Promise<void> | null = null;
+function onLeaveDuringThumbStartup(): void {
+  leavingDuringThumbStartup ??= new Promise((resolve) => setTimeout(() => {
+    leavingDuringThumbStartup = null;
+    resolve();
+  }, 2000));
+}
+
 function closeThumbs(list: Thumb[]): void {
   for (const thumb of list) thumb.bmp.close();
 }
 
 function stopThumbWorker(wk: Worker, error: Error): void {
+  window.removeEventListener('beforeunload', onLeaveDuringThumbStartup);
   wk.onmessage = null;
   wk.onerror = null;
   wk.terminate();
@@ -720,6 +730,10 @@ function worker(): Worker | null {
   try {
     if (typeof OffscreenCanvas === 'undefined' || typeof VideoDecoder === 'undefined') throw new Error('no worker decoding');
     const wk = (thumbWorker = new Worker(new URL('./thumbs.worker.ts', import.meta.url), { type: 'module' }));
+    window.addEventListener('beforeunload', onLeaveDuringThumbStartup);
+    wk.addEventListener('message', () => {
+      if (thumbWorker === wk) window.removeEventListener('beforeunload', onLeaveDuringThumbStartup);
+    }, { once: true });
     const answer = (m: ThumbIn, transfer: Transferable[] = []) => {
       if (thumbWorker === wk) wk.postMessage(m, transfer);
     };
@@ -811,8 +825,9 @@ export function thumbnails(assetId: string, duration: number, height = 96): Prom
           const error = new Error('thumbnails took too long');
           if (thumbWorker === w) stopThumbWorker(w, error);
           throw error;
-        }).catch((error: unknown) => {
+        }).catch(async (error: unknown) => {
           if (!(error instanceof ThumbWorkerFailure)) throw error;
+          if (leavingDuringThumbStartup) await leavingDuringThumbStartup;
           // Retry the current strip once. A project that closed has already released its media.
           return generation === thumbGeneration ? renderThumbsHere(job, generation) : [];
         })
