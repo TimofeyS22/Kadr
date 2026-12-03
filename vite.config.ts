@@ -147,7 +147,7 @@ export default defineConfig({
       manifest: stageManifest({
         name: 'Chetko — video editor',
         short_name: 'Chetko',
-        description: 'Private video editor that runs entirely on your device.',
+        description: 'Private video editor with on-device editing and optional server captions.',
         theme_color: '#161616',
         background_color: '#161616',
         display: 'standalone',
@@ -169,9 +169,11 @@ export default defineConfig({
         globIgnores: ['**/rnnoise-*.js', '**/asr.worker-*.js', '**/vision.worker-*.js', '**/vision_bundle-*.js', '**/vision_wasm_internal-*.js', '**/vision_wasm_module_internal-*.js', 'ru/**', 'en/**'],
         // Task pages are plain pages from the network, never the app shell. Nor is the candidate (V-234): its pages
         // are another build under another worker, and the live site's shell in their place would run the live code.
-        navigateFallbackDenylist: [/\/(ru|en)\//, ...(STAGE ? [] : [new RegExp(`^${base}next/`)])],
+        navigateFallbackDenylist: [/^\/api\//, /\/(ru|en)\//, ...(STAGE ? [] : [new RegExp(`^${base}next/`)])],
         maximumFileSizeToCacheInBytes: 4_000_000,
         runtimeCaching: ownCaches([
+          // Private job results must never enter a service-worker cache.
+          { urlPattern: ({ url }) => url.pathname.startsWith('/api/'), handler: 'NetworkOnly' },
           {
             // Model files from Hugging Face are fetched by the service worker itself: when WebKit lets a request of a
             // controlled page go past the worker, it drops the Range header (FACT, 2026-10-28), and the model would

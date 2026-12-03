@@ -26,7 +26,7 @@ export const UI: Record<Lang, {
     how: 'Как это сделать', why: 'Почему «Чётко»',
     whyItems: [
       'Бесплатно и без водяного знака: экспорт MP4 вплоть до 4K.',
-      'Видео не покидает телефон: всё обрабатывается на устройстве, ничего не загружается на сервер.',
+      'Монтаж и экспорт — на устройстве. Для русских субтитров можно отдельно выбрать отправку звука на сервер.',
       'Открывается по ссылке в браузере: рассчитан на iPhone (Safari, iOS 26+) и Android (Chrome). Это бета: проверка на настоящих телефонах ещё идёт. После первого визита работает и без интернета.',
       'Никаких кредитов и подписок за базовые функции, права на ваш контент остаются у вас.',
     ],
@@ -44,7 +44,7 @@ export const UI: Record<Lang, {
     how: 'How to do it', why: 'Why Chetko',
     whyItems: [
       'Free with no watermark: MP4 export up to 4K.',
-      'Your video never leaves your phone: everything is processed on the device, nothing is uploaded.',
+      'Editing and export stay on your device. For Russian captions, you can separately choose to send audio to the server.',
       'Opens from a link in the browser, built for iPhone (Safari, iOS 26+) and Android (Chrome). This is a beta: testing on real phones is still under way. After the first visit it works offline too.',
       'No credits or subscriptions for the basics, and your content stays yours.',
     ],
@@ -95,8 +95,8 @@ export const PAGES: TaskPage[] = [
     slug: { ru: 'subtitry-k-video', en: 'add-captions-to-video' },
     title: { ru: 'Субтитры к видео бесплатно на телефоне | Чётко', en: 'Add captions to video free on your phone | Chetko' },
     description: {
-      ru: 'Автоматические субтитры к видео прямо на телефоне: по слову, фразой или с подсветкой слова. Без водяного знака, звук не загружается на сервер.',
-      en: 'Automatic captions for your video right on your phone: word by word, as phrases or with the spoken word highlighted. No watermark, audio never uploaded.',
+      ru: 'Автоматические субтитры по слову, фразой или с подсветкой. На устройстве; для русской речи доступна обработка звука на сервере по вашему выбору.',
+      en: 'Automatic captions with word highlighting. Process on your device, or choose server processing for Russian speech. No watermark.',
     },
     h1: { ru: 'Субтитры к видео — автоматически и бесплатно', en: 'Add captions to a video — automatically and free' },
     intro: {
@@ -109,14 +109,14 @@ export const PAGES: TaskPage[] = [
     },
     faq: {
       ru: [
-        ['Это правда бесплатно?', 'Да, без лимитов по длине и без водяного знака.'],
-        ['Куда уходит звук моего видео?', 'Никуда: речь распознаётся прямо на телефоне. Из сети скачивается только сама модель, один раз.'],
+        ['Это правда бесплатно?', 'Да, без водяного знака. Серверный режим пока принимает проекты до 10 минут; на устройстве этого ограничения нет.'],
+        ['Куда уходит звук моего видео?', 'По умолчанию речь распознаётся на телефоне. Если отдельно выбрать серверный режим и подтвердить отправку, только звук поступит на сервер «Чётко» и будет удалён после обработки. Результат доступен не дольше 15 минут.'],
         ['Можно загрузить свои субтитры?', 'Да, «Чётко» импортирует .srt и .vtt и сохраняет субтитры в .srt.'],
         ['Насколько точно?', 'Для русской речи есть своя модель: 225 МБ, на слабом телефоне компактная, 132 МБ. Для других языков — три модели от 41 до 249 МБ. Чем больше модель, тем меньше ошибок, особенно когда в видео играет музыка.'],
       ],
       en: [
-        ['Is it really free?', 'Yes — no length limits and no watermark.'],
-        ['Where does my video’s audio go?', 'Nowhere: speech is recognized right on your phone. Only the model itself is downloaded, once.'],
+        ['Is it really free?', 'Yes, with no watermark. Server mode currently accepts projects up to 10 minutes; on-device recognition has no such limit.'],
+        ['Where does my video’s audio go?', 'By default, speech is recognized on your phone. If you separately choose server mode and confirm the upload, only audio is sent to Chetko’s server and deleted after processing. Results remain available for no longer than 15 minutes.'],
         ['Can I upload my own subtitles?', 'Yes, Chetko imports .srt and .vtt and saves captions as .srt.'],
         ['How accurate is it?', 'There are three models, from 41 to 249 MB, with 77 MB by default, and a separate model for Russian speech. Bigger models make fewer mistakes, especially with music in the background.'],
       ],
