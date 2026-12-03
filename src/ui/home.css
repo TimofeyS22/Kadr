@@ -173,3 +173,186 @@ button.ck-home-card:focus-visible { outline: 2px solid var(--text-primary); outl
     box-shadow: inset 0 0 0 var(--hairline) var(--text-secondary);
   }
 }
+
+.ck-home-start { display: contents; }
+
+@media (min-width: 900px) and (min-height: 521px) and (pointer: fine) {
+  .ck-home-in {
+    max-width: 1680px;
+    gap: var(--space-6);
+    padding-inline: var(--space-8);
+  }
+  .ck-home-note { max-width: 88ch; margin-top: calc(-1 * var(--space-3)); }
+  .ck-home-start {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    background: var(--surface-raised);
+    border-radius: var(--radius-sheet);
+    box-shadow: inset 0 0 0 var(--hairline) var(--border-subtle);
+  }
+  .ck-home-actions { padding: 0; border: 0; }
+  .ck-home-actions .ck-home-alt { gap: var(--space-1); }
+  .ck-home-actions .ck-home-alt .ck-btn { box-shadow: none; }
+  .ck-home-actions .ck-home-alt .ck-btn:hover:not(:disabled) {
+    background: var(--border-subtle);
+  }
+  .ck-home-install { margin-inline-start: auto; }
+  .ck-home-install .ck-btn { color: var(--text-secondary); }
+  .ck-home-install .ck-btn:hover { color: var(--text-primary); }
+  .ck-home-reel { max-width: none; }
+  .ck-home-reel:hover:not(:disabled) { box-shadow: inset 0 0 0 var(--hairline) var(--text-secondary); }
+  .ck-home-reel > svg:first-child {
+    width: var(--touch);
+    height: var(--touch);
+    padding: var(--space-2);
+    border-radius: var(--radius-control);
+    background: var(--track-text);
+  }
+  .ck-home-templates { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ck-home-template { padding: var(--space-3); border-radius: var(--radius-sheet); }
+  .ck-home-template-preview {
+    min-height: 112px;
+    overflow: hidden;
+    border-radius: var(--radius-control);
+    background: radial-gradient(ellipse at 50% 100%, var(--poster-tint, var(--track-text)), transparent 72%), var(--surface-field);
+  }
+  .ck-home-template:has(.ck-art-slideshow, .ck-art-vlog) { --poster-tint: var(--track-audio); }
+  .ck-home-template:has(.ck-art-beforeAfter) { --poster-tint: var(--track-caption); }
+  .ck-home-art {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 88px;
+    background: var(--poster-tint, var(--track-text));
+    outline: var(--hairline) solid var(--image-outline);
+    outline-offset: calc(-1 * var(--hairline));
+    box-shadow: 0 var(--space-1) var(--space-3) var(--scrim);
+  }
+  .ck-home-art::before, .ck-home-art::after { content: ''; position: absolute; }
+  .ck-art-slideshow::before,
+  .ck-art-slideshow::after {
+    width: 61%;
+    height: 46%;
+    border: var(--hairline) solid var(--mark-was);
+    border-radius: var(--radius-clip);
+    background: linear-gradient(146deg, var(--track-audio) 0 48%, var(--track-text) 49%);
+  }
+  .ck-art-slideshow::before { transform: translate(-13%, -18%) rotate(-12deg); opacity: .58; }
+  .ck-art-slideshow::after { transform: translate(10%, 12%) rotate(9deg); }
+  .ck-art-beat {
+    background: repeating-linear-gradient(0deg, transparent 0 12px, var(--image-outline) 12px 13px), var(--track-text);
+  }
+  .ck-art-beat::before {
+    width: 70%;
+    height: 46%;
+    background:
+      linear-gradient(var(--mark-was), var(--mark-was)) 0 50% / 13% 42%,
+      linear-gradient(var(--mark-was), var(--mark-was)) 25% 50% / 13% 78%,
+      linear-gradient(var(--signal), var(--signal)) 50% 50% / 13% 100%,
+      linear-gradient(var(--mark-was), var(--mark-was)) 75% 50% / 13% 59%,
+      linear-gradient(var(--mark-was), var(--mark-was)) 100% 50% / 13% 33%;
+    background-repeat: no-repeat;
+  }
+  .ck-art-vlog {
+    background: radial-gradient(circle at 68% 32%, var(--image-outline) 0 13%, transparent 14%), var(--track-audio);
+  }
+  .ck-art-vlog::before {
+    inset: 44% 15% 23%;
+    background: linear-gradient(147deg, var(--track-text) 50%, var(--surface-field) 51%);
+    border-radius: var(--radius-clip);
+  }
+  .ck-art-vlog::after { inset: auto 17% 15% 17%; height: 5%; background: var(--signal); }
+  .ck-art-beforeAfter {
+    background: linear-gradient(var(--track-caption) 0 49%, var(--image-outline) 49% 51%, var(--track-audio) 51%);
+  }
+  .ck-art-beforeAfter::before, .ck-art-beforeAfter::after {
+    left: 16%;
+    width: 31%;
+    height: 6%;
+    border-radius: var(--radius-clip);
+  }
+  .ck-art-beforeAfter::before { top: 16%; background: var(--mark-was); }
+  .ck-art-beforeAfter::after { top: 66%; background: var(--signal); }
+  .ck-art-quote {
+    background: radial-gradient(ellipse at 50% 110%, var(--track-audio), transparent 80%), var(--surface-raised);
+  }
+  .ck-art-quote::before {
+    content: '“';
+    top: 11%;
+    color: var(--mark-was);
+    font-size: var(--type-display);
+    line-height: 1;
+  }
+  .ck-art-quote::after {
+    inset: 57% 19% 23%;
+    background: linear-gradient(var(--mark-was), var(--mark-was)) 50% 0 / 100% 14%,
+      linear-gradient(var(--mark-was), var(--mark-was)) 50% 50% / 72% 14%,
+      linear-gradient(var(--signal), var(--signal)) 50% 100% / 26% 14%;
+    background-repeat: no-repeat;
+  }
+  .ck-art-intro {
+    width: min(100%, 156px);
+    height: auto;
+    background: radial-gradient(ellipse at 77% 61%, var(--track-text), transparent 60%), var(--surface-raised);
+  }
+  .ck-art-intro::before {
+    inset: 18% 11%;
+    border: var(--hairline) solid var(--image-outline);
+    border-inline-start-color: var(--signal);
+  }
+  .ck-art-intro::after {
+    inset: 39% 28% 35% 20%;
+    background: linear-gradient(var(--mark-was), var(--mark-was)) 0 0 / 100% 47%,
+      linear-gradient(var(--mark-was), var(--mark-was)) 0 100% / 59% 26%;
+    background-repeat: no-repeat;
+  }
+  .ck-home .ck-empty {
+    padding: var(--space-4);
+    border: var(--hairline) dashed var(--border-subtle);
+    border-radius: var(--radius-control);
+  }
+  .ck-home-foot { margin-top: 0; }
+  .ck-home > .ck-sheet-layer .ck-sheet {
+    inset: 0;
+    width: min(480px, calc(100% - 2 * var(--space-8)));
+    height: max-content;
+    max-height: calc(100% - 2 * var(--space-8));
+    margin: auto;
+    border: var(--hairline) solid var(--border-subtle);
+    border-radius: var(--radius-sheet);
+    box-shadow: 0 var(--space-3) var(--space-8) var(--scrim);
+    opacity: 0;
+    translate: 0 var(--space-3);
+    transition-property: opacity, translate;
+  }
+  .ck-home > .ck-sheet-layer[data-open='true'] .ck-sheet { opacity: 1; translate: 0 0; }
+  .ck-home > .ck-sheet-layer .ck-sheet:has(.ck-home-aspects) { width: min(748px, calc(100% - 2 * var(--space-8))); }
+  .ck-home .ck-sheet-head {
+    min-height: calc(var(--touch) + var(--space-4));
+    padding-inline: var(--space-6) var(--space-3);
+  }
+  .ck-home .ck-sheet-body { padding: 0 var(--space-6) var(--space-6); }
+  .ck-home-aspects { grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 0; }
+  .ck-home-aspect { grid-template-rows: 54px auto auto; align-items: center; padding: var(--space-4) var(--space-2); }
+  .ck-home-aspect-shape { height: 54px; max-width: 96px; }
+  .ck-home-aspect:hover { background: var(--border-subtle); }
+  .ck-home-aspect small { min-height: calc(2em * var(--leading-text)); align-content: start; }
+  .ck-home-form { padding: 0; }
+  .ck-home-form > .ck-btn { justify-self: end; min-width: calc(2 * var(--touch)); }
+  .ck-home > .ck-confirm {
+    width: min(440px, calc(100% - 2 * var(--space-8)));
+    margin: auto;
+    border: var(--hairline) solid var(--border-subtle);
+    box-shadow: 0 var(--space-3) var(--space-8) var(--scrim);
+  }
+  .ck-home > .ck-confirm .ck-confirm-in { padding: var(--space-6); }
+  .ck-home > .ck-confirm .ck-confirm-acts { display: flex; justify-content: end; }
+}
+
+@media (min-width: 1160px) and (min-height: 521px) and (pointer: fine) {
+  .ck-home-templates { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}

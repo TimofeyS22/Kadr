@@ -529,13 +529,15 @@ export function Home() {
           </div>
         </header>
         <p className="ck-home-note"><Lock aria-hidden />{t('Edit videos right in your browser.')} {t('Your media stays on this device unless you choose server processing.')}</p>
-        {creationActions(true)}
-        {install && !busy && (
-          <div className="ck-home-install">
-            <p className="ck-home-dim ck-home-share-tip">{t('Installed, Chetko shows up in “Share” in your gallery: send a video straight to the editor.')}</p>
-            <Button icon={<Download aria-hidden />} onClick={() => void install()}>{t('Install Chetko')}</Button>
-          </div>
-        )}
+        <div className="ck-home-start">
+          {creationActions(true)}
+          {install && !busy && (
+            <div className="ck-home-install">
+              <p className="ck-home-dim ck-home-share-tip">{t('Installed, Chetko shows up in “Share” in your gallery: send a video straight to the editor.')}</p>
+              <Button icon={<Download aria-hidden />} onClick={() => void install()}>{t('Install Chetko')}</Button>
+            </div>
+          )}
+        </div>
 
         {inAppNotice.shown && <InAppNotice onDismiss={inAppNotice.dismiss} />}
 
