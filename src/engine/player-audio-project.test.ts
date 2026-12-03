@@ -266,7 +266,7 @@ const audioChanges: [string, (draft: Project) => void, (number | undefined)[]][]
   ['remove a clip and retime another', (p) => { p.tracks[1].clips.pop(); p.tracks[0].clips[0].duration = 9; }, [undefined]],
   ['replace the referenced asset', (p) => { p.assets.music = { ...p.assets.music, size: 200 }; }, [0, undefined]],
   ['switch the source asset', (p) => { const clip = p.tracks[0].clips[0]; if (clip.kind === 'video') clip.assetId = 'music'; }, [undefined, 1]],
-  ['exclude the speaker as a guide', (p) => { p.tracks[0].clips[0].guide = true; }, [undefined, 1]],
+  ['exclude the speaker as a guide', (p) => { const clip = p.tracks[0].clips[0]; if (clip.kind === 'video') clip.guide = true; }, [undefined, 1]],
 ];
 
 it.each(audioChanges)('only replaces changed sources after an edit to %s', (_name, update, expectedSlots) => {
