@@ -79,12 +79,12 @@ export const PAGES: TaskPage[] = [
     },
     faq: {
       ru: [
-        ['Нужен ли интернет?', 'Один раз — чтобы скачать модель распознавания речи (до 225 МБ для русской речи) и трек музыки. Сама речь распознаётся на телефоне и никуда не отправляется.'],
+        ['Нужен ли интернет?', 'Для обработки на устройстве интернет нужен для первой загрузки модели (до 225 МБ для русской речи) и музыки. Можно отдельно выбрать серверное распознавание русской речи: после подтверждения отправляется только звук, до 10 минут. Он удаляется после обработки; результат хранится не дольше 15 минут.'],
         ['Можно отменить, если что-то вырезалось не так?', 'Да. Кнопка «Отменить всё» возвращает исходное видео, а любой шаг можно поправить на таймлайне.'],
         ['На каких языках работает?', 'Русский, английский и ещё 26 языков: от испанского и польского до японского и арабского.'],
       ],
       en: [
-        ['Do I need the internet?', 'Once — to download the speech model (about 77 MB) and a music track. The speech itself is recognized on your phone and never sent anywhere.'],
+        ['Do I need the internet?', 'On-device processing needs an initial model download (up to 225 MB for Russian speech) and music. You can separately choose server recognition of Russian speech: after confirmation, only audio is uploaded, up to 10 minutes. Audio is deleted after processing; results remain available for no longer than 15 minutes.'],
         ['Can I undo it if something was cut wrong?', 'Yes. “Undo all” brings back the original video, and every step can be adjusted on the timeline.'],
         ['Which languages work?', 'English, Russian and 26 more, from Spanish and Polish to Japanese and Arabic.'],
       ],
@@ -110,13 +110,13 @@ export const PAGES: TaskPage[] = [
     faq: {
       ru: [
         ['Это правда бесплатно?', 'Да, без водяного знака. Серверный режим пока принимает проекты до 10 минут; на устройстве этого ограничения нет.'],
-        ['Куда уходит звук моего видео?', 'По умолчанию речь распознаётся на телефоне. Если отдельно выбрать серверный режим и подтвердить отправку, только звук поступит на сервер «Чётко» и будет удалён после обработки. Результат доступен не дольше 15 минут.'],
+        ['Куда уходит звук моего видео?', 'По умолчанию речь распознаётся на устройстве. Если отдельно выбрать серверный режим и подтвердить отправку, только звук поступит на сервер «Чётко» и будет удалён после обработки. Результат доступен не дольше 15 минут.'],
         ['Можно загрузить свои субтитры?', 'Да, «Чётко» импортирует .srt и .vtt и сохраняет субтитры в .srt.'],
         ['Насколько точно?', 'Для русской речи есть своя модель: 225 МБ, на слабом телефоне компактная, 132 МБ. Для других языков — три модели от 41 до 249 МБ. Чем больше модель, тем меньше ошибок, особенно когда в видео играет музыка.'],
       ],
       en: [
         ['Is it really free?', 'Yes, with no watermark. Server mode currently accepts projects up to 10 minutes; on-device recognition has no such limit.'],
-        ['Where does my video’s audio go?', 'By default, speech is recognized on your phone. If you separately choose server mode and confirm the upload, only audio is sent to Chetko’s server and deleted after processing. Results remain available for no longer than 15 minutes.'],
+        ['Where does my video’s audio go?', 'By default, speech is recognized on your device. If you separately choose server mode and confirm the upload, only audio is sent to Chetko’s server and deleted after processing. Results remain available for no longer than 15 minutes.'],
         ['Can I upload my own subtitles?', 'Yes, Chetko imports .srt and .vtt and saves captions as .srt.'],
         ['How accurate is it?', 'There are three models, from 41 to 249 MB, with 77 MB by default, and a separate model for Russian speech. Bigger models make fewer mistakes, especially with music in the background.'],
       ],
