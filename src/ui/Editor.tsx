@@ -1,5 +1,5 @@
 import { produce } from 'immer';
-import { Check, ChevronDown, ChevronLeft, FileUp, FolderOpen, Music, Pause, Play, Plus, Redo2, Smartphone, Undo2, Upload, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, FileUp, FolderOpen, Music, Pause, Play, Plus, Redo2, Smartphone, Undo2, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { Suspense, lazy, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { runStartTask } from './tasks';
 import { normalizeProject, projectDuration, withUsedAssets } from '../core/timeline';
@@ -446,7 +446,17 @@ function ProjectMedia({ project, open, onClose }: { project: Project; open: bool
 }
 
 /** Under the frame: Undo and Redo by the thumb (owner, 2026-11-10), play, the time, the safe zones. */
+function TimelineZoom({ disabled }: { disabled: boolean }) {
+  const zoom = useEditor((s) => s.zoom);
+  const change = useEditor((s) => s.setZoom);
+  return <>
+    <IconButton label={t('Zoom out timeline')} disabled={disabled || zoom <= 8} onClick={() => change(zoom / 1.5)}><ZoomOut aria-hidden /></IconButton>
+    <IconButton label={t('Zoom in timeline')} disabled={disabled || zoom >= 600} onClick={() => change(zoom * 1.5)}><ZoomIn aria-hidden /></IconButton>
+  </>;
+}
+
 function Transport({ onUsed }: { onUsed: () => void }) {
+  const desktop = useMedia(DESKTOP_EDITOR + ' and (pointer: fine)');
   const time = useEditor((s) => s.time);
   const playing = useEditor((s) => s.playing);
   const locked = useEditor((s) => s.locked);
@@ -458,6 +468,7 @@ function Transport({ onUsed }: { onUsed: () => void }) {
   return (
     <Row hooks={{ row: 'transport', play: 'play-btn', time: 'time' }} playing={playing} onPlay={() => player.toggle()} disabled={locked || duration <= 0}
       playLabel={t('Play')} pauseLabel={t('Pause')} playIcon={<Play aria-hidden />} pauseIcon={<Pause aria-hidden />}
+      middle={desktop && <TimelineZoom disabled={locked || !duration} />}
       time={formatTime(time)} total={formatTime(duration)}
       start={<>
         <IconButton label={t('Undo')} disabled={!canUndo} onClick={() => { onUsed(); s.undo(); }}><Undo2 aria-hidden /></IconButton>

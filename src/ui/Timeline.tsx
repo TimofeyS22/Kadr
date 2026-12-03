@@ -11,6 +11,7 @@ import { PEAKS_PER_SEC, thumbnails, waveform, type Thumb } from '../engine/media
 import { letGo } from '../lib/canvas';
 import { player } from '../engine/player';
 import { useEditor } from '../state/store';
+import { DESKTOP_EDITOR, useMedia } from './controls';
 import { addMedia } from './actions';
 import { formatTime } from './format';
 import { t } from '../lib/i18n';
@@ -94,7 +95,8 @@ export function Timeline() {
   /** Until when the person holds the timeline: a finger or a button on it, a wheel, and the glide after them. */
   const heldUntil = useRef(0);
   const duration = projectDuration(project);
-  const pad = vw / 2;
+  const desktop = useMedia(DESKTOP_EDITOR + ' and (pointer: fine)');
+  const pad = desktop ? vw / 4 : vw / 2;
   const live = useRef({ zoom, pad });
   live.current = { zoom, pad };
 
@@ -431,7 +433,7 @@ export function Timeline() {
   );
 
   return (
-    <div className="timeline ck-tl">
+    <div className="timeline ck-tl" data-empty={duration === 0 || undefined}>
       <Position duration={duration} fps={project.settings.fps} />
       <div
         className="tl-scroll ck-tl-scroll" ref={scroller} onScroll={onScroll}
@@ -464,7 +466,15 @@ function Ruler({ duration, zoom, pad, span }: { duration: number; zoom: number; 
   const chunk = useEditor((s) => Math.floor(s.time / RULER_CHUNK));
   const around = span + RULER_CHUNK;
   return (
-    <div style={{ paddingLeft: pad }}>
+    <div className="ck-tl-ruler" style={{ paddingLeft: pad }}
+      onClick={(e) => {
+        if (!duration || !matchMedia(DESKTOP_EDITOR + ' and (pointer: fine)').matches) return;
+        e.stopPropagation();
+        const seconds = (e.clientX - e.currentTarget.getBoundingClientRect().left - pad) / zoom;
+        player.pause();
+        player.seek(Math.max(0, Math.min(seconds, duration)));
+        useEditor.setState({ time: player.time });
+      }}>
       <Scale duration={duration} pxPerSecond={zoom} format={rulerClock} visible={[chunk * RULER_CHUNK - around, chunk * RULER_CHUNK + around]} />
     </div>
   );

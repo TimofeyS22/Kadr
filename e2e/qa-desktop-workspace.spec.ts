@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { audited, exportVideo, mainClips, probe, scrubTo, selectClip, time, tool, valueOf } from './qa-video-kit';
+import { audited, exportVideo, mainClips, probe, selectClip, time, tool, valueOf } from './qa-video-kit';
 
 test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
 audited();
@@ -55,7 +55,15 @@ test('sample editing and export keep a separate tool panel and full-width timeli
   await expect(mainClips(page)).toHaveCount(2);
   await page.screenshot({ path: info.outputPath('editor-1440.png') });
   await selectClip(page, mainClips(page).first());
-  await scrubTo(page, 90, '0:01.5');
+  const ruler = await bounds(page.locator('.ck-tl-ruler'));
+  const cursor = await bounds(page.locator('.playhead'));
+  await page.mouse.click(cursor.x + cursor.width / 2 + 90, ruler.y + ruler.height / 2);
+  await expect.poll(() => time(page)).toContain('0:01.5');
+  const widthBefore = (await bounds(mainClips(page).first())).width;
+  await tool(page, 'Zoom in timeline').click();
+  await expect.poll(async () => (await bounds(mainClips(page).first())).width).toBeGreaterThan(widthBefore);
+  await tool(page, 'Zoom out timeline').click();
+  await expect.poll(() => time(page)).toContain('0:01.5');
   const at = await time(page);
   await page.keyboard.press('s');
   await expect(mainClips(page)).toHaveCount(3);

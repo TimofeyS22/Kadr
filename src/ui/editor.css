@@ -155,3 +155,17 @@
   .ck-editor > .ck-coach { position: static; grid-area: 5 / 1 / 6 / -1; }
   .ck-editor > .ck-sheet-layer > .ck-sheet { inset-inline: max(var(--space-4), calc((100% - 560px) / 2)); }
 }
+
+@media (pointer: fine) and (min-width: 900px) and (min-height: 521px) {
+  .ck-editor > .ck-transport { position: relative; padding-inline: var(--space-3); }
+  .ck-editor .ck-transport .ck-play { position: absolute; left: 50%; translate: -50% 0; }
+  .ck-editor .ck-transport-mid { border-left: var(--hairline) solid var(--border-subtle); margin-left: var(--space-2); }
+  .ck-editor .ck-transport .ck-time { margin-right: var(--space-2); }
+  .ck-editor .ck-tl .ck-playhead { left: 25%; }
+  .ck-editor .ck-tl-ruler { cursor: pointer; }
+  .ck-editor .ck-tl[data-empty] :is(.ck-playhead, .ck-tl-ruler) { display: none; }
+  .ck-editor .ck-tl[data-empty] .ck-tl-add[data-wide] {
+    margin-left: calc(25% - var(--space-2)); translate: -50% 0;
+    padding-inline: var(--space-6);
+  }
+}

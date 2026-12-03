@@ -691,6 +691,8 @@ export const RU: Record<string, string> = {
   'Spin': 'Вращение',
   'Flash': 'Вспышка',
   'Doors': 'Шторки от центра',
+  'Zoom out timeline': 'Уменьшить масштаб таймлайна',
+  'Zoom in timeline': 'Увеличить масштаб таймлайна',
   'Zoom out': 'Отдаление',
   'Apply to all cuts': 'Применить ко всем склейкам',
   'Music': 'Музыка',
