@@ -55,8 +55,13 @@ let hosts: ModelHosts = { own: null, ranges: HF };
 export const setModelHosts = (h: ModelHosts) => { hosts = h; };
 export const modelHosts = () => hosts;
 
-/** Kadr's site has this file (its repository is mirrored). */
-export const mirrored = (key: string) => MIRROR.some((prefix) => key.startsWith(prefix));
+// The custom host also has the pinned Whisper small release. GitHub Pages keeps the manifest mirror subset.
+const FULL_MIRROR = 'https://chetko-montazh.ru/models/';
+const WHISPER_SMALL = `${SPEECH_REPOS.small}/resolve/65caa70f294b46e1c33ff820aae6b16d048ab818/`;
+
+/** The configured site mirrors this repository and revision. */
+export const mirrored = (key: string) => MIRROR.some((prefix) => key.startsWith(prefix))
+  || (hosts.own === FULL_MIRROR && key.startsWith(WHISPER_SMALL));
 
 /**
  * A URL on Kadr's site of a file models.json does not list, in a repository the site mirrors: the site has exactly

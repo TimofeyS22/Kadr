@@ -24,6 +24,29 @@ describe('model files: hosts and the manifest (docs/12 stage 5)', () => {
     for (const f of Object.values(manifest.files)) expect(f.parts.length).toBe(Math.ceil(f.size / manifest.part));
   });
 
+  it('V-222: tries the pinned Whisper small mirror only on the custom origin', () => {
+    const own = 'https://chetko-montazh.ru/models/';
+    const ranges = 'https://huggingface.co/';
+    const unlisted = SMALL_WHISPER.replace('encoder_model', 'unlisted_model');
+    const unpinned = SMALL_WHISPER.replace(/resolve\/[^/]+\//, 'resolve/main/');
+    try {
+      setModelHosts({ own, ranges });
+      expect(mirrored(SMALL_WHISPER)).toBe(true);
+      expect(mirrored(GIGAAM)).toBe(true);
+      expect(absentOnSite(own + SMALL_WHISPER)).toBe(false);
+      expect(absentOnSite(own + unlisted)).toBe(true);
+      expect(mirrored(unpinned)).toBe(false);
+
+      for (const other of ['https://timofeys22.github.io/Kadr/models/', 'https://chetko-montazh.ru/next/models/', 'https://chetko-montazh.ru.example/models/', null]) {
+        setModelHosts({ own: other, ranges });
+        expect(mirrored(SMALL_WHISPER)).toBe(false);
+        if (other) expect(absentOnSite(other + unlisted)).toBe(false);
+      }
+    } finally {
+      setModelHosts({ own: 'https://example.test/Kadr/models/', ranges });
+    }
+  });
+
   it('knows without asking that the site has no file the manifest leaves out of a mirrored repository', () => {
     const fast = 'istupakov/stt_ru_fastconformer_hybrid_large_pc_onnx/resolve/fb6753736c56de3259d78a26a488548c84b9dccb/';
     // transformers.js 4.3.0 probes onnx/<name>.onnx whatever subfolder it is given: a 404 in the console, live 2026-10-29.
