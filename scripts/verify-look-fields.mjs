@@ -50,6 +50,7 @@ try {
     ['src/core/restore.ts', 'auditTextBoxLimit'],
     ['src/core/style.ts', 'auditTextBoxLimit'],
     ['src/core/restore.ts', 'auditCanvasBackgroundFlag'],
+    ['src/core/frame.ts', 'auditCanvasBackgroundFlag'],
     ['src/core/restore.ts', 'auditStrokeLimit'],
     ['src/core/style.ts', 'auditStrokeLimit'],
     ['src/core/restore.ts', 'auditOutlineLimit'],
@@ -68,11 +69,16 @@ try {
   replace(restore, /const REPAIR_TEXT_COPY: [^\n]+ = \{/, '$& auditCopyLimit: isNum,');
   replace(restore, /const STROKE_RULES: ([^\n]+) = COLOR_WIDTH_REQUIRED;/, 'const STROKE_RULES: $1 = { ...COLOR_WIDTH_REQUIRED, auditStrokeLimit: (st) => st.auditStrokeLimit === undefined || isNum(st.auditStrokeLimit) };');
   replace(restore, /const OUTLINE2_RULES: ([^\n]+) = COLOR_WIDTH_REQUIRED;/, 'const OUTLINE2_RULES: $1 = { ...COLOR_WIDTH_REQUIRED, auditOutlineLimit: (st) => st.auditOutlineLimit === undefined || isNum(st.auditOutlineLimit) };');
+  // Teach restore about the canvas field independently of the frame projection.
+  replace(restore, /} satisfies Required<ProjectSettings\['background'\]>;/, '  auditCanvasBackgroundFlag: bg.auditCanvasBackgroundFlag === true,\n    $&');
   const limits = spawnSync(process.execPath, args, run);
   if (limits.error) throw limits.error;
   const limitErrors = (limits.stdout + limits.stderr).split('\n').filter((line) => line.includes('error TS'));
   const styleFields = expected.filter(([file]) => file === 'src/core/style.ts').map(([, field]) => field);
-  assert.equal(limitErrors.length, expected.length - styleFields.length, limitErrors.join('\n'));
+  assert.equal(limitErrors.length, expected.length - styleFields.length - 1, limitErrors.join('\n'));
+  const canvasErrors = limitErrors.filter((line) => line.includes('auditCanvasBackgroundFlag'));
+  assert.equal(canvasErrors.length, 1, limitErrors.join('\n'));
+  assert.match(canvasErrors[0], /^src\/core\/frame\.ts.*TS2741/);
   for (const field of styleFields) {
     const fieldErrors = limitErrors.filter((line) => line.includes(field));
     assert.equal(fieldErrors.length, 1, limitErrors.join('\n'));
@@ -83,7 +89,7 @@ try {
   for (const [file, field] of expected) {
     assert.ok(diagnostics.some((line) => line.startsWith(file) && line.includes('TS2741') && line.includes(field)), diagnostics.join('\n'));
   }
-  console.log(`Compilation rejects ${expected.length} missing model rules, including ${styleFields.length} drawing limits after teaching restore.`);
+  console.log(`Compilation rejects ${expected.length} missing model rules, including ${styleFields.length} drawing limits and one canvas projection after teaching restore.`);
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

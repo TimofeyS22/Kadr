@@ -6,7 +6,7 @@ import { effectCode, punchScale, seedOf, shake } from './effects';
 import { resolveAdjust } from './filters';
 import { clamp, clipEnd, mainTrack, sourceTime } from './timeline';
 import type {
-  Adjustments, BlendMode, CaptionClip, ChromaKey, Clip, Look, LutData, Mask, Project, Rect, TextAnim, TextClip, TextLoop, TransitionType, VisualClip,
+  Adjustments, BlendMode, CaptionClip, ChromaKey, Clip, Look, LutData, Mask, Project, ProjectSettings, Rect, TextAnim, TextClip, TextLoop, TransitionType, VisualClip,
 } from './types';
 
 export type LayerSource =
@@ -291,7 +291,11 @@ export function applyTransition(type: TransitionType, p: number, a: Layer, b: La
 
 export function buildFrame(p: Project, t: number): FrameDesc {
   const layers: Layer[] = [];
-  const { background } = p.settings;
+  // A new persisted background field requires an explicit frame projection.
+  const background = {
+    mode: p.settings.background.mode,
+    color: p.settings.background.color,
+  } satisfies Required<ProjectSettings['background']>;
   const main = mainTrack(p);
   const onMain = main.hidden ? [] : main.clips.filter((c): c is VisualClip => c.kind !== 'audio' && active(c, t));
 
