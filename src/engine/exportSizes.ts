@@ -1,6 +1,7 @@
 // What the export sheet shows before anything is encoded. Apart from exporter.ts, so the editor opens without the code that
 // writes files (audit V-143).
 import { canEncodeVideo } from 'mediabunny';
+import { outputDimensions } from '../core/outputSettings';
 import type { ProjectSettings } from '../core/types';
 
 export type Resolution = 720 | 1080 | 1440 | 2160;
@@ -18,8 +19,9 @@ const GIF_SIDE = 480;
 const even = (x: number) => Math.max(2, Math.round(x / 2) * 2);
 
 export function outputSize(s: ProjectSettings, resolution: Resolution): [number, number] {
-  const k = resolution / Math.min(s.width, s.height);
-  return [even(s.width * k), even(s.height * k)];
+  const [width, height] = outputDimensions(s);
+  const k = resolution / Math.min(width, height);
+  return [even(width * k), even(height * k)];
 }
 
 /**
@@ -37,6 +39,7 @@ export async function supportedResolutions(s: ProjectSettings, frameRate?: numbe
 }
 
 export const gifSize = (s: ProjectSettings): [number, number] => {
-  const k = GIF_SIDE / Math.max(s.width, s.height);
-  return [even(s.width * k), even(s.height * k)];
+  const [width, height] = outputDimensions(s);
+  const k = GIF_SIDE / Math.max(width, height);
+  return [even(width * k), even(height * k)];
 };

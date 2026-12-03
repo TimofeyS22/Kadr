@@ -1,6 +1,7 @@
 // Preview canvas with direct manipulation: tap selects a layer, drag moves it, two fingers scale and rotate.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import { evalAnim, setAnim } from '../core/anim';
+import { outputDimensions } from '../core/outputSettings';
 import { findClip } from '../core/timeline';
 import type { Project } from '../core/types';
 import type { LayerBounds } from '../engine/compositor';
@@ -55,7 +56,11 @@ function inside(b: LayerBounds, px: number, py: number): boolean {
 }
 
 export function Preview() {
-  const aspect = useEditor((s) => (s.project ? s.project.settings.width / s.project.settings.height : 9 / 16));
+  const aspect = useEditor((s) => {
+    if (!s.project) return 9 / 16;
+    const [width, height] = outputDimensions(s.project.settings);
+    return width / height;
+  });
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const box = useRef<HTMLDivElement>(null);

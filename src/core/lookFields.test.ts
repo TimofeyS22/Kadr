@@ -61,3 +61,20 @@ it.each(['image', 'video'] as const)('keeps every %s Look field through restore 
   expect(c.lut).toBeUndefined();
   expect(buildFrame(p, 0.5).layers[0].lut).toBeNull();
 });
+
+it('projects canvas fill and the optional blurred layer for the shared frame', () => {
+  const p = createProject('Background', '9:16');
+  const asset: Asset = { id: 'photo', kind: 'image', name: 'Photo', mime: 'image/png', size: 1, duration: 0, width: 100, height: 100, hasAudio: false };
+  p.assets[asset.id] = asset;
+  p.tracks[0].clips.push(createImageClip(asset, 0, 3));
+  p.settings.background = { mode: 'color', color: '#123456' };
+  const color = buildFrame(p, 0.5);
+  expect(color.background).toBe('#123456');
+  expect(color.layers.map(({ id }) => id)).not.toContain('__bg');
+
+  p.settings.background.mode = 'blur';
+  const blur = buildFrame(p, 0.5);
+  expect(blur.background).toBe('#123456');
+  expect(blur.layers[0]).toMatchObject({ id: '__bg', fit: 'cover', blur: true, selectable: false });
+  expect(blur.layers.slice(1)).toEqual(color.layers);
+});

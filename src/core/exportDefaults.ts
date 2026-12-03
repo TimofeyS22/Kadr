@@ -2,7 +2,8 @@
 // 30 fps and 1080p: a 60 fps video lost every second frame and a 720p one was blown up to 1080p, both without a word.
 // Now the file has what the video has, as far as this device's encoder goes; less or more only by a choice in the sheet,
 // and the sheet says what such a choice costs (`exportCost`).
-import type { Project } from './types';
+import { OUTPUT_SETTINGS, outputDimensions } from './outputSettings';
+import type { Project, ProjectSettings } from './types';
 
 /** Videos from this rate up are exported at 60: 50 fps cameras too, 60 being the nearest rate the sheet offers. */
 const FAST_FPS = 50;
@@ -34,7 +35,7 @@ export interface ExportSource {
  * design and counts as it was shot.
  */
 export function exportSource(p: Project): ExportSource | null {
-  const { width, height } = p.settings;
+  const [width, height] = outputDimensions(p.settings);
   let fps: number | null = null, side = 0;
   for (const c of p.tracks.find((t) => t.kind === 'main')?.clips ?? []) {
     const a = c.kind === 'video' ? p.assets[c.assetId] : undefined;
@@ -51,7 +52,10 @@ export function exportSource(p: Project): ExportSource | null {
 export const isFast = (source: ExportSource | null): boolean => (source?.fps ?? UNKNOWN_FPS) >= FAST_FPS;
 
 /** The frame rate somebody set for the project: any but the one it was created with, or that one picked on purpose. */
-const projectFps = (p: Project): number | null => (p.settings.fpsSet === true || p.settings.fps !== PROJECT_FPS ? p.settings.fps : null);
+function projectFps(settings: ProjectSettings): number | null {
+  const fps = OUTPUT_SETTINGS.fps(settings);
+  return OUTPUT_SETTINGS.fpsSet(settings) || fps !== PROJECT_FPS ? fps : null;
+}
 
 /**
  * The size and frame rate an export starts with. `sizes` are the short sides this device encodes, smallest first;
@@ -73,7 +77,7 @@ export function exportDefaults<R extends number>(p: Project, sizes: readonly R[]
   const most = Math.min(picked ?? START_MOST, source?.side ?? Infinity);
   const resolution = sizes.filter((r) => r <= most).at(-1) ?? sizes[0];
   const fast = isFast(source) && resolution !== undefined && sizes60.includes(resolution);
-  return { resolution, fps: projectFps(p) ?? (fast ? 60 : PROJECT_FPS) };
+  return { resolution, fps: projectFps(p.settings) ?? (fast ? 60 : PROJECT_FPS) };
 }
 
 export interface ExportCost {
