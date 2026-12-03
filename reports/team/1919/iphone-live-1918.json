@@ -1,0 +1,115 @@
+{
+  "url": "https://chetko-montazh.ru/",
+  "started": "2026-12-03T14:05:51.830Z",
+  "replaced": "sample project instead of Photos; file checked in the page instead of the share sheet; taps are click() in the page, not fingers",
+  "peakMemory": "not available in Safari",
+  "env": {
+    "quotaGb": 41.2,
+    "swControlled": false,
+    "gpu": "Apple GPU",
+    "secure": true,
+    "cores": 4,
+    "screen": [
+      393,
+      852,
+      3
+    ],
+    "opfs": true,
+    "hevc": true,
+    "webgpu": true,
+    "videoEncoder": "function",
+    "videoDecoder": "function",
+    "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5.2 Mobile/15E148 Safari/604.1",
+    "sw": true,
+    "h264High": true,
+    "persisted": false,
+    "maxTexture": 16384
+  },
+  "realtime": 3.44,
+  "errors": {
+    "errors": [],
+    "toasts": []
+  },
+  "finished": "2026-12-03T14:06:12.685Z",
+  "steps": [
+    {
+      "name": "cold start to the home screen",
+      "ms": 1169,
+      "ok": true,
+      "note": {
+        "version": "v1.9.18"
+      }
+    },
+    {
+      "name": "sample project opens",
+      "ms": 3944,
+      "ok": true,
+      "note": {
+        "clips": 2
+      }
+    },
+    {
+      "name": "plays",
+      "ms": 3133,
+      "ok": true,
+      "note": {
+        "uiFps": 60
+      }
+    },
+    {
+      "name": "split and undo",
+      "ms": 1005,
+      "ok": true
+    },
+    {
+      "name": "filter tiles, before and after, all pieces",
+      "ms": 4172,
+      "ok": true,
+      "note": {
+        "firstTileMs": 76,
+        "none": 87,
+        "noir": 20
+      }
+    },
+    {
+      "name": "export 1080p",
+      "ms": 3278,
+      "ok": true,
+      "note": {
+        "ready": "Ready: 3.2 MB",
+        "exportMs": 2161
+      }
+    },
+    {
+      "name": "the file is whole",
+      "ms": 1828,
+      "ok": true,
+      "note": {
+        "video": "h264",
+        "audio": "aac",
+        "width": 1080,
+        "height": 1920,
+        "frames": 223,
+        "duration": 7.444021,
+        "mb": 3.2,
+        "lumaMin": 22,
+        "lumaMax": 81,
+        "blackFrames": 0,
+        "realtimeX": 3.44
+      }
+    },
+    {
+      "name": "close and open: the project is the same",
+      "ms": 2301,
+      "ok": true,
+      "note": {
+        "clips": 2
+      }
+    }
+  ],
+  "device": {
+    "name": "iPhone",
+    "type": "iPhone",
+    "ios": "26.5.2"
+  }
+}

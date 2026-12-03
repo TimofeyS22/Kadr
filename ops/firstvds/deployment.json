@@ -9,15 +9,16 @@
     "ramGiB": 4,
     "diskGiB": 60
   },
-  "version": "1.9.18",
-  "runtimeCommit": "146150e",
-  "buildCheckoutCommit": "5e8cfd7",
+  "version": "1.9.19",
+  "runtimeCommit": "f7c6139",
+  "buildCheckoutCommit": "f7c6139",
   "buildEnvironment": {
     "KADR_BASE": "/",
     "KADR_SITE": "https://chetko-montazh.ru/",
-    "VITE_BUILD_SHA": "146150e"
+    "VITE_BUILD_SHA": "f7c6139",
+    "KADR_RELIABILITY": "1"
   },
-  "status": "live; desktop workspace and optional server reels verified on 2026-12-03",
+  "status": "live, physical iPhone prerelease verified",
   "dns": {
     "registrarNameservers": [
       "ns1.firstvds.ru",
@@ -30,14 +31,14 @@
     "registryDns": ".ru authoritative DNS delegates to ns1.firstvds.ru and ns2.firstvds.ru; also confirmed through Cloudflare from server"
   },
   "pendingNextSteps": [],
-  "release": "/var/www/www-root/data/chetko/releases/20261203-146150e",
+  "release": "/var/www/www-root/data/chetko/releases/20261203-f7c6139",
   "models": "/var/www/www-root/data/chetko/shared/models",
-  "verifiedModelFiles": 46,
-  "modelBytes": 481953931,
+  "verifiedModelFiles": 67,
+  "modelBytes": 733759787,
   "precompression": {
     "files": 89,
-    "originalBytes": 46680052,
-    "gzipBytes": 14883311
+    "originalBytes": 46702239,
+    "gzipBytes": 14888441
   },
   "panel": "ispmanager manages the virtual host and certificate lifecycle",
   "ssh": {
@@ -58,7 +59,7 @@
     "missingFiles": "passed: 404, no immutable error caching",
     "serverChromiumSmoke": "passed: same end-to-end export scenario through the server nginx over a temporary SSH tunnel (15.2 seconds)",
     "publicHttps": "passed: HTTP/2 200, certificate chain/hostname, apex/www redirects, service worker and manifest MIME/revalidation, model range 206",
-    "physicalPhone": "not tested in this wave; emulated viewport and WebKit do not establish device readiness",
+    "physicalPhone": "iPhone 15 Safari 26.5.2, both prerelease checks passed, reports/team/1919/iphone-stage.md",
     "networkLimitation": "Current owner Mac VPN path times out. curl --interface en0 reaches public HTTPS. Browser verification uses a temporary localhost CONNECT proxy restricted to apex/www:443, bound to en0, preserving end-to-end TLS and normal certificate validation.",
     "publicBrowserSmoke": "passed: iphone-webkit (29.3 s) and android-chromium (about 60 s), 2 tests in 1.7 min; version, sample, split, undo, export, duration, decoded first/last frames, legal pages, no page errors; through domain-restricted direct-network CONNECT proxy, with normal HTTPS verification",
     "publicBrowserEvidence": "speech-live-20261203.txt",
@@ -66,7 +67,7 @@
     "frontend": "typecheck + 926 tests passed, 3 existing skips; lint/build passed",
     "desktop1918": "26 integrated browser checks and 4 public HTTPS desktop checks passed across WebKit/Chromium: responsive layout, resize position, split/undo, media panel, export H.264/AAC, mobile home",
     "liveServerReel": "85s public CC BY fixture: 16.085s WebKit / 19.168s Chromium; one WAV upload, zero local model downloads, one DELETE 204, captions/title and Undo verified",
-    "currentBuild": "933 unit tests passed, 3 existing skips; typecheck, lint, production build passed"
+    "currentBuild": "937 passed, 3 existing skips. Types, lint and build passed."
   },
   "migration": {
     "oldSite": "https://timofeys22.github.io/Kadr/",
@@ -96,7 +97,7 @@
     "http2": "enabled through native ispmanager websettings; negotiated by public client",
     "verification": "public CA and hostname verification passed; TLS 1.0/1.1 rejected, TLS 1.2/1.3 accepted"
   },
-  "rollbackDocumentRoot": "/var/www/www-root/data/chetko/previous-docroot-20261203-pre-desktop",
+  "rollbackDocumentRoot": "/var/www/www-root/data/chetko/previous-before-f7c6139",
   "speech": {
     "backendCommit": "7b498df",
     "service": "chetko-speech.service",
@@ -116,5 +117,7 @@
       "one transcript for reel captions, filler removal and title"
     ],
     "latestEvidence": "../../reports/team/desktop-server-integration.md"
-  }
+  },
+  "candidate": "https://chetko-montazh.ru/next/",
+  "reliability": "Desktop opt-in only, disabled by default. Mobile rejected. See reliability-runbook.md"
 }
