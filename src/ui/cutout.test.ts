@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createProject, createVideoClip } from '../core/defaults';
 import type { Asset } from '../core/types';
 import { captureFrame } from '../engine/media';
-import { hasPerson, warmSegmenter } from '../engine/segment';
+import { withPersonDetector, warmSegmenter } from '../engine/segment';
 import { useEditor } from '../state/store';
 import { toggleCutout } from './actions';
 
@@ -10,7 +10,8 @@ vi.mock('../engine/media', async (original) => ({
   ...await original<typeof import('../engine/media')>(),
   captureFrame: vi.fn(),
 }));
-vi.mock('../engine/segment', () => ({ hasPerson: vi.fn(), warmSegmenter: vi.fn() }));
+vi.mock('../engine/segment', () => ({ withPersonDetector: vi.fn(), warmSegmenter: vi.fn() }));
+const hasPerson = vi.fn<(image: ImageBitmap) => Promise<boolean>>();
 
 const commit = vi.fn();
 const toast = vi.fn();
@@ -26,6 +27,7 @@ beforeEach(() => {
   project.tracks[0].clips.push(clip);
   useEditor.setState({ project, selection: clip.id, busy: null, commit, toast });
   vi.mocked(warmSegmenter).mockResolvedValue(undefined);
+  vi.mocked(withPersonDetector).mockImplementation((_, check) => check(Promise.resolve(hasPerson)));
   vi.mocked(captureFrame).mockResolvedValue(new Blob());
   vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(bitmap));
 });
@@ -36,7 +38,7 @@ afterEach(() => {
 });
 
 it('releases the sampled video bitmap when Cutout inference fails', async () => {
-  vi.mocked(hasPerson).mockRejectedValue(new Error('Inference stopped'));
+  hasPerson.mockRejectedValue(new Error('Inference stopped'));
   await toggleCutout();
 
   expect(hasPerson).toHaveBeenCalledWith(bitmap);
@@ -48,7 +50,7 @@ it('releases the sampled video bitmap when Cutout inference fails', async () => 
 
 it('keeps the video bitmap available until inference settles and does not apply a cancelled cutout', async () => {
   const pending = Promise.withResolvers<boolean>();
-  vi.mocked(hasPerson).mockReturnValue(pending.promise);
+  hasPerson.mockReturnValue(pending.promise);
   const applying = toggleCutout();
   await vi.waitFor(() => expect(hasPerson).toHaveBeenCalledWith(bitmap));
   useEditor.getState().busy?.cancel?.();
@@ -67,7 +69,7 @@ it('releases each sampled bitmap and applies Cutout when a later frame has a per
   const laterClose = vi.fn();
   const laterBitmap = { close: laterClose } as unknown as ImageBitmap;
   vi.mocked(createImageBitmap).mockResolvedValueOnce(bitmap).mockResolvedValueOnce(laterBitmap);
-  vi.mocked(hasPerson).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  hasPerson.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   await toggleCutout();
 
   expect(captureFrame).toHaveBeenNthCalledWith(1, 'video', 0.5);
@@ -78,4 +80,19 @@ it('releases each sampled bitmap and applies Cutout when a later frame has a per
   expect(close).toHaveBeenCalledTimes(1);
   expect(laterClose).toHaveBeenCalledTimes(1);
   expect(commit).toHaveBeenCalledTimes(1);
+});
+
+it('cancels the Cutout model load before capturing a frame', async () => {
+  const pending = Promise.withResolvers<typeof hasPerson>();
+  vi.mocked(withPersonDetector).mockImplementation((_, check) => check(pending.promise));
+  const applying = toggleCutout();
+  await vi.waitFor(() => expect(withPersonDetector).toHaveBeenCalled());
+  useEditor.getState().busy?.cancel?.();
+  await applying;
+  pending.resolve(hasPerson);
+
+  expect(captureFrame).not.toHaveBeenCalled();
+  expect(warmSegmenter).not.toHaveBeenCalled();
+  expect(commit).not.toHaveBeenCalled();
+  expect(toast).not.toHaveBeenCalled();
 });

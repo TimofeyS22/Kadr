@@ -10,6 +10,7 @@ import moduleLoader from '@mediapipe/tasks-vision/vision_wasm_module_internal.js
 import moduleBinary from '@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url';
 import faceModel from './mediapipe/blaze_face_short_range.tflite?url';
 import segmenterModel from './mediapipe/selfie_segmenter.tflite?url';
+import personModel from './mediapipe/deeplab_v3.tflite?url';
 import type { VisionFiles } from './visionCore';
 import { watchedBlob, type Got } from './watchedFetch';
 import type { VisionAsk, VisionModel, VisionOut } from './vision.worker';
@@ -33,6 +34,7 @@ export const visionFiles = (where: 'page' | 'worker'): VisionFiles => ({
   wasmBytes: RUNTIME_BYTES[where],
   faceModel: abs(faceModel),
   segmenterModel: abs(segmenterModel),
+  personModel: abs(personModel),
 });
 
 /**
@@ -44,6 +46,7 @@ export const visionFiles = (where: 'page' | 'worker'): VisionFiles => ({
  * failed: the page then runs the same code (visionCore.ts), as it always did before.
  */
 const workers = new Map<VisionModel, Worker | null>();
+const stoppedWorkers = new WeakSet<Worker>();
 let nextId = 1;
 const waiting = new Map<number, { worker: Worker; resolve: (o: VisionOut) => void; reject: (e: Error) => void }>();
 
@@ -72,16 +75,28 @@ export function visionWorker(model: VisionModel): Worker | null {
   // and the next request for its model runs on the page.
   worker.onerror = (e) => {
     e.preventDefault();
-    worker.terminate();
     workers.set(model, null);
-    for (const [id, w] of waiting) {
-      if (w.worker !== worker) continue;
-      waiting.delete(id);
-      w.reject(new Error(e.message || 'The vision worker stopped'));
-    }
+    stopWorker(worker, new Error(e.message || 'The vision worker stopped'));
   };
   workers.set(model, worker);
   return worker;
+}
+
+function stopWorker(worker: Worker, error: Error): void {
+  stoppedWorkers.add(worker);
+  worker.terminate();
+  for (const [id, request] of waiting) {
+    if (request.worker !== worker) continue;
+    waiting.delete(id);
+    request.reject(error);
+  }
+}
+
+/** Cutout presence detection has no work once the sampled frames have been checked. */
+export function releasePersonWorker(worker: Worker): void {
+  if (workers.get('person') !== worker) return;
+  workers.delete('person');
+  stopWorker(worker, new Error('The Cutout check ended'));
 }
 
 function sizeOf(image: TexImageSource): [number, number] {
@@ -146,7 +161,13 @@ export function preloadVision(): void {
 export function askVision(w: Worker, req: VisionAsk): Promise<VisionOut> {
   const id = nextId++;
   return new Promise<VisionOut>((resolve, reject) => {
-    waiting.set(id, { worker: w, resolve, reject });
-    w.postMessage({ ...req, id, files: visionFiles('worker') }, 'image' in req ? [req.image] : []);
+    try {
+      if (stoppedWorkers.has(w)) throw new Error('The vision worker stopped');
+      w.postMessage({ ...req, id, files: visionFiles('worker') }, 'image' in req ? [req.image] : []);
+      waiting.set(id, { worker: w, resolve, reject });
+    } catch (e) {
+      if ('image' in req) req.image.close();
+      reject(e);
+    }
   });
 }

@@ -4,9 +4,9 @@
 // starts one worker for each model (vision.ts), so a frame's mask and its faces are worked out at the same time.
 import type { FaceDetector, ImageSegmenter } from '@mediapipe/tasks-vision';
 import type { Rect } from '../core/types';
-import { detectFaces, loadDetector, loadSegmenter, personConfidence, personSeen, type VisionFiles } from './visionCore';
+import { detectFaces, loadDetector, loadPersonDetector, loadSegmenter, personConfidence, personSeen, type VisionFiles } from './visionCore';
 
-export type VisionModel = 'faces' | 'segmenter';
+export type VisionModel = 'faces' | 'segmenter' | 'person';
 /** What the page asks for. */
 export type VisionAsk =
   | { op: 'warm'; model: VisionModel; runtime?: Blob } // the runtime the page downloaded (SW-L-3)
@@ -47,6 +47,7 @@ const factories = new Map<string, unknown>();
 
 let detector: Promise<FaceDetector> | null = null;
 let segmenter: Promise<ImageSegmenter> | null = null;
+let personDetector: Promise<ImageSegmenter> | undefined;
 const getDetector = (files: VisionFiles, runtime?: Blob) => {
   detector ??= loadDetector(files, runtime);
   detector.catch(() => { detector = null; }); // tried again on the next request
@@ -63,14 +64,21 @@ const scratch = new OffscreenCanvas(1, 1);
 async function answer(m: VisionIn): Promise<VisionOut> {
   switch (m.op) {
     case 'warm':
-      await (m.model === 'faces' ? getDetector(m.files, m.runtime) : getSegmenter(m.files, m.runtime));
+      if (m.model === 'person') {
+        if (!m.runtime) throw new Error('Missing runtime for the Cutout person check');
+        personDetector ??= loadPersonDetector(m.files, m.runtime);
+        await personDetector;
+      } else {
+        await (m.model === 'faces' ? getDetector(m.files, m.runtime) : getSegmenter(m.files, m.runtime));
+      }
       return { id: m.id, ready: true };
     case 'faces':
       return { id: m.id, faces: detectFaces(await getDetector(m.files), m.image, m.w, m.h, frame, scratch) };
     case 'mask':
       return { id: m.id, mask: personConfidence(await getSegmenter(m.files), m.image) };
     case 'person':
-      return { id: m.id, person: personSeen(await getSegmenter(m.files), m.image) };
+      if (!personDetector) throw new Error('The Cutout person check is not ready');
+      return { id: m.id, person: personSeen(await personDetector, m.image) };
   }
 }
 

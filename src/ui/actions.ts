@@ -736,31 +736,36 @@ export function toggleFlip(axis: 'x' | 'y'): void {
 
 /** Is there a person at the start, the middle or the end of the clip (a video may be empty at any one of them)? */
 async function clipHasPerson(c: VideoClip | ImageClip, download: (g: Got) => void, signal: AbortSignal): Promise<boolean> {
-  const { hasPerson, warmSegmenter } = await import('../engine/segment');
-  await orCancel(warmSegmenter(download), signal);
-  const frameHasPerson = async (blob: Blob): Promise<boolean> => {
-    signal.throwIfAborted();
-    const bmp = await createImageBitmap(blob);
-    try {
+  const { withPersonDetector, warmSegmenter } = await import('../engine/segment');
+  signal.throwIfAborted();
+  const found = await withPersonDetector((g) => { if (!signal.aborted) download(g); }, async (ready) => {
+    const hasPerson = await orCancel(ready, signal);
+    const frameHasPerson = async (blob: Blob): Promise<boolean> => {
       signal.throwIfAborted();
-      const found = await hasPerson(bmp);
+      const bmp = await createImageBitmap(blob);
+      try {
+        signal.throwIfAborted();
+        const detected = await hasPerson(bmp);
+        signal.throwIfAborted();
+        return detected;
+      } finally {
+        bmp.close();
+      }
+    };
+    if (c.kind === 'image') {
+      const blob = await getBlob(c.assetId);
       signal.throwIfAborted();
-      return found;
-    } finally {
-      bmp.close(); // a full-size sample's pixels are not left to the collector
+      return blob ? frameHasPerson(blob) : false;
     }
-  };
-  if (c.kind === 'image') {
-    const blob = await getBlob(c.assetId);
-    signal.throwIfAborted();
-    return blob ? frameHasPerson(blob) : false;
-  }
-  const span = c.duration * c.speed;
-  for (const at of [0.1, 0.5, 0.9]) {
-    signal.throwIfAborted();
-    if (await frameHasPerson(await captureFrame(c.assetId, c.in + span * at))) return true;
-  }
-  return false;
+    const span = c.duration * c.speed;
+    for (const at of [0.1, 0.5, 0.9]) {
+      signal.throwIfAborted();
+      if (await frameHasPerson(await captureFrame(c.assetId, c.in + span * at))) return true;
+    }
+    return false;
+  });
+  if (found) await orCancel(warmSegmenter(download), signal);
+  return found;
 }
 
 export async function toggleCutout(): Promise<void> {

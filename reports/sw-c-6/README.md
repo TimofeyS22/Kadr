@@ -43,3 +43,39 @@ rm e2e/sw-c-6/cutout-probe.spec.ts
 ```
 
 Для отдельного прогона модели установите `CUTOUT_DEEPLAB` в абсолютный путь к `deeplab_v3.tflite` версии 1 (SHA-256 `ff36e24d40547fe9e645e2f4e8745d1876d6e38b332d39a82f0bf0f5d1d561b3`) и добавьте `--grep 'Measure raw selfie masks'`. [Вес модели](https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplab_v3/float32/1/deeplab_v3.tflite)
+
+## Исправление 2026-12-03
+
+Cutout проверяет наличие класса `person` от DeepLab-v3 при включении эффекта. Для фото проверяется один кадр, для видео — до трёх прежних проб с ранним выходом. При отказе проверка оставляет клип без изменений. Для построения масок в редакторе и обоих экспортах используется прежний Selfie Segmenter. Модель DeepLab загружается с сайта по запросу, переиспользует тот же WASM-файл и кешируется после первого использования. Её рабочий поток освобождается после проверки. Новый вес: 2 780 176 байт (SHA-256 выше). [Apache 2.0](../../public/licenses/mediapipe-deeplab-v3.txt).
+
+Красный контроль на production build `11ac74e`: WebKit и Chromium показали `Background removed. Works best with people in the frame.` вместо `No person found in this clip, so the background stays.`. В тесте сравниваются превью, JPEG и кадр MP4 до и после попытки Cutout с порогом <1 по шкале RGB 0–255. Контрольные изображения проверяют группу и разные реальные лица и позы, а также кошку без людей. Дополнительные JPEG уменьшены до ширины 384 px из scikit-image 0.25.2. `astronaut.jpg` — снимок NASA, public domain, `camera.jpg` — Lav Varshney, CC0, `chelsea.jpg` — Stefan van der Walt, CC0. [Источники и лицензии файлов](https://scikit-image.org/docs/0.25.x/api/skimage.data.html).
+
+Production build после правки. Средняя абсолютная разница до и после попытки Cutout:
+
+| Движок | Превью | JPEG | Кадр MP4 |
+| --- | ---: | ---: | ---: |
+| WebKit | 0,000 | 0,180 | 0,001 |
+| Chromium | 0,000 | 0,249 | 0,037 |
+
+Оба файла полностью декодировались, ffprobe показал H.264 720×1280, 30 fps, 90 кадров, AAC и длительность 3,007–3,028 с. WebKit прошёл Q-13 (видео 2×, вырез на наложении, повторное включение) и контроль фотографии: 86 % белого фона стало тёмным, 100 % тёмных пикселей костюма сохранено. Chromium прошёл V-103, проверку края и новые сценарии с группой, астронавтом и человеком в профиль. Широкий тест истории на Chromium остановился при выборе клипа перед «Скрыть лица», уже после успешного Cutout. Последние прогоны Chromium прерваны для освобождения общего слота. Новое включение Cutout без сети после кеширования модели не проверялось.
+
+### Независимая проверка
+
+Собрать текущий коммит и поднять production preview:
+
+```sh
+npm run build
+npx vite preview --port 4359 --strictPort
+```
+
+В другом терминале:
+
+```sh
+E2E_SLOTS=1 E2E_URL=http://localhost:4359/ sh scripts/e2e-slot.sh npx playwright test \
+  e2e/qa-cutout-person.spec.ts e2e/qa-verify-cutout.spec.ts e2e/qa-video-ai.spec.ts e2e/editor.spec.ts \
+  --grep 'Cutout|cut-out|background removal' --grep-invert 'history and persistence' --workers=1 --retries=0
+npm run check
+npm run lint
+```
+
+Для красного контроля перенести только `e2e/qa-cutout-person.spec.ts` из исправления на ветку от `11ac74e`, собрать её и запустить ту же команду с одним файлом и `--grep SW-C-6`. Нужны `photo.png`, `person.jpg`, `crowd.png`, `walk.mp4` и `landscape.mp4` из `scripts/make-fixtures.sh`, FFmpeg и браузеры Playwright. Физические телефоны и суммарный расход памяти на них остаются непроверенными.

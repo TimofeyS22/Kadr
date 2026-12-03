@@ -3,8 +3,8 @@
 import type { ImageSegmenter } from '@mediapipe/tasks-vision';
 import type { SegMask } from './text';
 import { modelLoad } from './modelLoad';
-import { askVision, bitmapAt, runtimeBytes, visionFiles, visionWorker } from './vision';
-import { loadSegmenter, personConfidence, personSeen } from './visionCore';
+import { askVision, bitmapAt, releasePersonWorker, runtimeBytes, visionFiles, visionWorker } from './vision';
+import { loadPersonDetector, loadSegmenter, personConfidence, personSeen } from './visionCore';
 import type { Got } from './watchedFetch';
 
 /** On the page, where no worker can run it (vision.ts). */
@@ -45,11 +45,11 @@ export function warmSegmenter(progress?: (g: Got) => void): Promise<unknown> {
 const MASK_SIDE = 512;
 
 /** The worker's answer for a copy of `image`, or undefined when there is no worker (any more): the page answers then. */
-async function inWorker(op: 'mask' | 'person', image: TexImageSource) {
+async function maskInWorker(image: TexImageSource) {
   if (!visionWorker('segmenter')) return undefined;
   await warmSegmenter();
   const w = visionWorker('segmenter');
-  return w ? askVision(w, { op, image: await bitmapAt(image, MASK_SIDE) }) : undefined;
+  return w ? askVision(w, { op: 'mask', image: await bitmapAt(image, MASK_SIDE) }) : undefined;
 }
 
 const cache = new Map<string, SegMask>();
@@ -72,18 +72,50 @@ function smoothInTime(key: string, data: Uint8Array, w: number, h: number): void
   if (previous.size > 8) previous.delete(previous.keys().next().value!);
 }
 
-/** Does the segmenter see a person covering at least 1% of this picture? */
-export async function hasPerson(image: TexImageSource): Promise<boolean> {
-  const out = await inWorker('person', image);
-  if (out && 'person' in out) return out.person;
-  return personSeen(await getSegmenter(), image);
+type PersonCheck = (image: ImageBitmap) => Promise<boolean>;
+let personChecks = 0;
+
+/** The classifier is needed just while checking a clip. Release its WASM heap before creating rendering masks. */
+export async function withPersonDetector<T>(
+  progress: (g: Got) => void,
+  check: (ready: Promise<PersonCheck>) => Promise<T>,
+): Promise<T> {
+  const worker = visionWorker('person');
+  const where = worker ? 'worker' : 'page';
+  const runtime = (alive: () => void) => runtimeBytes(where, (g) => { alive(); progress(g); });
+  if (worker) {
+    personChecks++;
+    try {
+      const loaded = modelLoad(async (alive) => askVision(worker, { op: 'warm', model: 'person', runtime: await runtime(alive) }), () => undefined);
+      return await check(loaded.then((): PersonCheck => async (image) => {
+        const out = await askVision(worker, { op: 'person', image: await bitmapAt(image, MASK_SIDE) });
+        if (!('person' in out)) throw new Error('Unexpected response from the Cutout person check');
+        return out.person;
+      }));
+    } finally {
+      if (--personChecks === 0) releasePersonWorker(worker);
+    }
+  }
+  const loaded = modelLoad(async (alive) => loadPersonDetector(visionFiles(where), await runtime(alive)), (late) => late.close());
+  try {
+    return await check(loaded.then((detector): PersonCheck => async (image) => {
+      const sample = await bitmapAt(image, MASK_SIDE);
+      try {
+        return personSeen(detector, sample);
+      } finally {
+        sample.close();
+      }
+    }));
+  } finally {
+    void loaded.then((detector) => detector.close(), () => undefined);
+  }
 }
 
 /** Person mask for an image; `key` identifies the exact frame so paused previews don't recompute. */
 export async function personMask(key: string, image: TexImageSource): Promise<SegMask | null> {
   const hit = cache.get(key);
   if (hit) return hit;
-  const out = await inWorker('mask', image);
+  const out = await maskInWorker(image);
   const m = out && 'mask' in out ? out.mask : personConfidence(await getSegmenter(), image);
   if (!m) return null;
   smoothInTime(key, m.data, m.w, m.h);

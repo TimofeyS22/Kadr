@@ -34,7 +34,7 @@ test('Cutout at its ends: on a video sped up 2×, on an overlay over another cli
   await expect(overlay).toHaveCount(1);
   await selectClip(page, overlay);
   await cutoutOn();
-  // A picture with nobody in it: «Cutout on a picture with nobody…» (editor.spec, V-103). A fractal read as a person — SW-C-6.
+  // No-person controls: V-103 in editor.spec and the fractal in qa-cutout-person.spec (SW-C-6).
   await closeTools(page);
   const at = await clips.evaluateAll((els) => els.map((e) => ((e as HTMLElement).offsetLeft - (els[0] as HTMLElement).offsetLeft + (e as HTMLElement).offsetWidth / 2) / 60));
   const overlayMid = await overlay.evaluate((e, x0) => (e.getBoundingClientRect().left - x0 + e.getBoundingClientRect().width / 2) / 60, (await clips.first().boundingBox())!.x);

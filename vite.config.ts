@@ -183,7 +183,7 @@ export default defineConfig({
           {
             // Each pattern below leaves the candidate's files to its own worker (V-234): its scope is inside this one's.
             // Written out in each function, which workbox copies into the worker as text.
-            urlPattern: ({ url }) => /\/assets\/(rnnoise|asr\.worker|vision\.worker|vision_bundle|vision_wasm_internal|vision_wasm_module_internal|ort-wasm|selfie_segmenter|blaze_face_short_range)[-.]/.test(url.pathname)
+            urlPattern: ({ url }) => /\/assets\/(rnnoise|asr\.worker|vision\.worker|vision_bundle|vision_wasm_internal|vision_wasm_module_internal|ort-wasm|selfie_segmenter|deeplab_v3|blaze_face_short_range)[-.]/.test(url.pathname)
               && !url.pathname.startsWith(new URL('next/', (self as unknown as { registration: { scope: string } }).registration.scope).pathname),
             handler: 'CacheFirst',
             options: { cacheName: 'kadr-ai', expiration: { maxEntries: 32 } }, // two generations of the speech runtime fit

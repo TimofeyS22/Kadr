@@ -9,6 +9,7 @@ vi.mock('@mediapipe/tasks-vision/vision_wasm_module_internal.js?url', () => ({ d
 vi.mock('@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url', () => ({ default: '/b.wasm' }));
 vi.mock('./mediapipe/blaze_face_short_range.tflite?url', () => ({ default: '/f.tflite' }));
 vi.mock('./mediapipe/selfie_segmenter.tflite?url', () => ({ default: '/s.tflite' }));
+vi.mock('./mediapipe/deeplab_v3.tflite?url', () => ({ default: '/p.tflite' }));
 
 describe('the vision runtimes (SW-L-3)', () => {
   it('are the sizes the package ships', async () => {

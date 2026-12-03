@@ -8,7 +8,7 @@ import { mergeBoxes, tileStarts } from '../core/faceTiles';
  * Absolute URLs of the runtime and the models, as the page's build names them (engine/vision.ts), and the runtime's
  * own size in bytes (its download is counted against it).
  */
-export interface VisionFiles { wasmLoaderPath: string; wasmBinaryPath: string; wasmBytes: number; faceModel: string; segmenterModel: string }
+export interface VisionFiles { wasmLoaderPath: string; wasmBinaryPath: string; wasmBytes: number; faceModel: string; segmenterModel: string; personModel: string }
 
 /**
  * MediaPipe reads the runtime from `runtime`, the bytes the page downloaded with its progress said (SW-L-3), through a
@@ -121,17 +121,25 @@ export function personConfidence(seg: ImageSegmenter, image: TexImageSource): { 
   }
 }
 
-/** Does the segmenter see a person covering at least 1% of this picture? */
-export function personSeen(seg: ImageSegmenter, image: TexImageSource): boolean {
-  const result = seg.segment(image as ImageSource);
+/** DeepLab recognizes semantic categories rather than predicting the foreground of a selfie. */
+export async function loadPersonDetector(files: VisionFiles, runtime: Blob): Promise<ImageSegmenter> {
+  const { ImageSegmenter } = await import('@mediapipe/tasks-vision');
+  return withRuntime(files, runtime, (wasmBinaryPath) => ImageSegmenter.createFromOptions({ wasmLoaderPath: files.wasmLoaderPath, wasmBinaryPath }, {
+    baseOptions: { modelAssetPath: files.personModel, delegate: 'CPU' },
+    runningMode: 'IMAGE',
+    outputCategoryMask: true,
+    outputConfidenceMasks: false,
+  }));
+}
+
+export function personSeen(seg: ImageSegmenter, image: ImageBitmap): boolean {
+  const person = seg.getLabels().indexOf('person');
+  if (person === -1) throw new Error('Missing person category in the Cutout model');
+  const result = seg.segment(image);
   try {
-    const masks = result.confidenceMasks ?? [];
-    const m = masks.length > 1 ? masks[1] : masks[0];
-    if (!m) return false;
-    const f = m.getAsFloat32Array();
-    let n = 0;
-    for (let i = 0; i < f.length; i++) if (f[i] > 0.5) n++;
-    return n > f.length * 0.01;
+    const mask = result.categoryMask;
+    if (!mask) throw new Error('Missing category mask from the Cutout model');
+    return mask.getAsUint8Array().includes(person);
   } finally {
     result.close();
   }
