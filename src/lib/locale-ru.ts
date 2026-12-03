@@ -94,6 +94,16 @@ export const RU: Record<string, string> = {
 
   // Toolbar
   'Tools': 'Инструменты',
+  'Build the project': 'Создание проекта',
+  'Layers and sound': 'Слои и звук',
+  'Capture and canvas': 'Запись и холст',
+  'Clip edits': 'Монтаж фрагмента',
+  'Sound and captions': 'Звук и субтитры',
+  'Picture': 'Изображение',
+  'Masks and privacy': 'Маски и приватность',
+  'Clip utilities': 'Работа с фрагментом',
+  'Text and placement': 'Текст и положение',
+  'Selected clips': 'Выбранные фрагменты',
   'Close tools': 'Закрыть инструменты',
   'Media': 'Медиа',
   'Overlay': 'Наложение',

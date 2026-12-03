@@ -4,6 +4,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { findClip } from '../core/timeline';
 import { useEditor, type SheetId } from '../state/store';
 import {
@@ -15,13 +16,51 @@ import { t } from '../lib/i18n';
 // `toolbar`, `tool` and `tool-back` stay as hooks for the tests and the iPhone scripts.
 import { Ribbon, Tool as ToolButton } from './ck/controls';
 import { Sheet } from './ck/Sheet';
+import { useMedia } from './controls';
+import './desktop-toolbar.css';
 
 /** `on`: the tool has changed the piece (said as «изменено»). `pressed`: the tool is itself a switch, one tap turns it on and off. */
-interface Tool { icon: LucideIcon; label: string; run: () => void; danger?: boolean; on?: boolean; pressed?: boolean }
+interface Tool { icon: LucideIcon; label: string; run: () => void; danger?: boolean; on?: boolean; pressed?: boolean; disabled?: boolean }
 
-const button = (x: Tool, run = x.run, hook: string | undefined = 'tool') => (
-  <ToolButton key={x.label} hook={hook} icon={<x.icon aria-hidden />} label={x.label} danger={x.danger} on={x.on} onNote={t('changed')} pressed={x.pressed} onClick={run} />
+interface ToolGroup {
+  title: string;
+  tools: Tool[];
+  compact: number;
+  wide: number;
+}
+
+const group = (title: string, tools: Tool[], compact = tools.length, wide = compact): ToolGroup => ({ title, tools, compact, wide });
+
+const button = (x: Tool, desktop?: 'compact' | 'wide' | 'catalog', onClick = x.run) => (
+  <ToolButton key={x.label} hook="tool" icon={<x.icon aria-hidden />} label={x.label} danger={x.danger} on={x.on} onNote={t('changed')}
+    pressed={x.pressed} disabled={x.disabled} onClick={onClick} data-desktop-tool={desktop} />
 );
+
+const DESKTOP_TOOLBAR = '(min-width: 900px) and (hover: hover) and (pointer: fine)';
+
+function AllTools({ open, onClose, groups }: { open: boolean; onClose: () => void; groups: ToolGroup[] }) {
+  // Put the desktop dialog next to the whole editor so the sheet's inert handling covers the header and preview.
+  const desktop = useMedia(DESKTOP_TOOLBAR);
+  const host = desktop ? document.querySelector('.ck-editor') : null;
+  const panel = (
+    <Sheet open={open} title={t('All tools')} closeLabel={t('Close')} closeIcon={<X aria-hidden />} onClose={onClose}>
+      <div className="ck-editor-all">
+        {open && groups.map(({ title, tools }) => (
+          <div className="ck-toolgrid" key={title}>
+            <h3 className="ck-desktop-tool-heading">{t(title)}</h3>
+            {tools.map(x => button(x, undefined, () => { onClose(); x.run(); }))}
+          </div>
+        ))}
+      </div>
+    </Sheet>
+  );
+  return host ? createPortal(panel, host) : panel;
+}
+
+function AllToolsButton({ onClick }: { onClick: () => void }) {
+  return <ToolButton icon={<LayoutGrid aria-hidden />} label={t('All')} aria-label={t('All tools')} aria-haspopup="dialog"
+    data-desktop-label={t('All tools')} onClick={onClick} />;
+}
 
 const sheet = (id: SheetId) => () => useEditor.getState().openSheet(id);
 
@@ -52,16 +91,21 @@ export function Toolbar() {
   if (multi) {
     const live = project ? multi.filter((id) => findClip(project, id)) : []; // undo may have removed some
     const off = !live.length;
+    const edit = group('Selected clips', [
+      { icon: Trash2, label: t('Delete'), danger: true, disabled: off, run: deleteMulti },
+      { icon: Copy, label: t('Duplicate'), disabled: off, run: duplicateMulti },
+      { icon: ArrowRightToLine, label: t('To playhead'), disabled: off, run: multiToPlayhead },
+    ]);
     return (
-      <Ribbon label={t('Tools')} hook="toolbar multi"
-        start={<ToolButton hook="tool" icon={<Check aria-hidden />} label={t('Done')} aria-label={t('Done: finish selecting')} onClick={() => useEditor.getState().setMulti(null)} />}>
-        <span className="ck-editor-count" role="status">{t('{n} selected', { n: live.length })}</span>
-        <div className="ck-ribbon-group">
-          <ToolButton hook="tool" icon={<Trash2 aria-hidden />} label={t('Delete')} danger disabled={off} onClick={deleteMulti} />
-          <ToolButton hook="tool" icon={<Copy aria-hidden />} label={t('Duplicate')} disabled={off} onClick={duplicateMulti} />
-          <ToolButton hook="tool" icon={<ArrowRightToLine aria-hidden />} label={t('To playhead')} disabled={off} onClick={multiToPlayhead} />
-        </div>
-      </Ribbon>
+      <>
+        <Ribbon label={t('Tools')} hook="toolbar multi"
+          start={<ToolButton hook="tool" icon={<Check aria-hidden />} label={t('Done')} aria-label={t('Done: finish selecting')} onClick={() => useEditor.getState().setMulti(null)} />}
+          end={<AllToolsButton onClick={() => setAll(true)} />}>
+          <span className="ck-editor-count" role="status">{t('{n} selected', { n: live.length })}</span>
+          <div className="ck-ribbon-group">{edit.tools.map(x => button(x, 'compact'))}</div>
+        </Ribbon>
+        <AllTools open={all} onClose={() => setAll(false)} groups={[edit]} />
+      </>
     );
   }
   const split: Tool = { icon: Scissors, label: t('Split'), run: splitAtPlayhead };
@@ -101,53 +145,68 @@ export function Toolbar() {
   const [adjust, filters, transform] = look;
 
   // In groups, what is used most first: the first screen of a phone holds five tools (audit V-165).
-  let groups: Tool[][];
+  let groups: ToolGroup[];
   switch (kind) {
-    case 'video': groups = [[split, dup, del], [...sound, captions, pauses], [crop, mirror, transform, ...layers, adjust, filters, fx], [mask, hide, cutout, chroma, autoReframeTool], [freeze, reverse, extract, pick]]; break;
-    case 'image': groups = [[split, dup, del], [crop, mirror, transform, ...layers, adjust, filters, fx], [mask, hide, cutout, chroma, pick]]; break;
-    case 'audio': groups = [[split, dup, del], [...sound, beat, captions, pauses, pick]]; break;
-    case 'text': groups = [[{ icon: Type, label: t('Edit text'), run: sheet('text') }, transform, ...layers], [split, dup, del, pick]]; break;
-    case 'caption': groups = [[{ icon: Captions, label: t('Edit captions'), run: sheet('captionEdit') }, transform, ...layers], [split, del, pick]]; break;
+    case 'video': groups = [
+      group('Clip edits', [split, dup, del]),
+      group('Sound and captions', [...sound, captions, pauses], 4),
+      group('Picture', [crop, mirror, transform, ...layers, adjust, filters, fx], 1, 4),
+      group('Masks and privacy', [mask, hide, cutout, chroma, autoReframeTool], 0),
+      group('Clip utilities', [freeze, reverse, extract, pick], 0),
+    ]; break;
+    case 'image': groups = [
+      group('Clip edits', [split, dup, del]),
+      group('Picture', [crop, mirror, transform, ...layers, adjust, filters, fx], 4, 6),
+      group('Masks and privacy', [mask, hide, cutout, chroma, pick], 0, 2),
+    ]; break;
+    case 'audio': groups = [
+      group('Clip edits', [split, dup, del]),
+      group('Sound and captions', [...sound, beat, captions, pauses, pick], 5, 7),
+    ]; break;
+    case 'text': groups = [
+      group('Text and placement', [{ icon: Type, label: t('Edit text'), run: sheet('text') }, transform, ...layers]),
+      group('Clip edits', [split, dup, del, pick]),
+    ]; break;
+    case 'caption': groups = [
+      group('Text and placement', [{ icon: Captions, label: t('Edit captions'), run: sheet('captionEdit') }, transform, ...layers]),
+      group('Clip edits', [split, del, pick]),
+    ]; break;
     default: groups = [
-      [
+      group('Build the project', [
         { icon: Clapperboard, label: t('Reel in 1 tap'), run: sheet('reel') },
         { icon: Film, label: t('Media'), run: () => void addMedia('main') },
         captions,
         { icon: Type, label: t('Text'), run: addText },
         { icon: Disc3, label: t('Music'), run: sheet('music') },
-      ],
-      [
+      ]),
+      group('Layers and sound', [
         { icon: Layers, label: t('Overlay'), run: () => void addMedia('overlay') },
         { icon: Smile, label: t('Stickers'), run: sheet('stickers') },
         { icon: Bell, label: t('Sounds'), run: sheet('sfx') },
         { icon: Music, label: t('Audio'), run: () => void addMedia('audio') },
-      ],
-      [
+      ], 3, 4),
+      group('Capture and canvas', [
         { icon: Video, label: t('Camera'), run: sheet('camera') },
         { icon: Mic, label: t('Record'), run: sheet('voiceover') },
         { icon: Frame, label: t('Canvas'), run: sheet('canvas') },
-      ],
+      ], 0, 3),
     ];
   }
 
   // «Все»: the whole panel with names, a sheet away (audit UI-5: 23 tools in one row, four of them in sight). A tool
   // runs in the same tap that chose it, so a file picker it opens still counts as the person's own act.
-  const fromAll = (x: Tool) => () => { setAll(false); x.run(); };
   return (
     <>
       <Ribbon label={t('Tools')} hook="toolbar"
         start={kind ? <ToolButton hook="tool tool-back" icon={<X aria-hidden />} label={t('Back')} aria-label={t('Back: close tools')} onClick={() => useEditor.getState().select(null)} /> : undefined}
-        end={<ToolButton icon={<LayoutGrid aria-hidden />} label={t('All')} aria-label={t('All tools')} aria-haspopup="dialog" onClick={() => { setAll(true); if (kind === 'video' || kind === 'image') preloadVision(); }} />}>
-        {groups.map((group, i) => <div className="ck-ribbon-group" key={i} ref={group.includes(cutout) ? whenScrolledTo : undefined}>{group.map((x) => button(x))}</div>)}
-      </Ribbon>
-      <Sheet open={all} title={t('All tools')} closeLabel={t('Close')} closeIcon={<X aria-hidden />} onClose={() => setAll(false)}>
-        {/* Built only while open: a closed copy of every tool would answer to the same names as the ribbon. */}
-        {all && (
-          <div className="ck-editor-all">
-            {groups.map((group, i) => <div className="ck-toolgrid" key={i}>{group.map((x) => button(x, fromAll(x), undefined))}</div>)}
+        end={<AllToolsButton onClick={() => { setAll(true); if (kind === 'video' || kind === 'image') preloadVision(); }} />}>
+        {groups.map(({ title, tools, compact, wide }) => (
+          <div className="ck-ribbon-group" key={title} ref={tools.includes(cutout) ? whenScrolledTo : undefined}>
+            {tools.map((x, i) => button(x, i < compact ? 'compact' : i < wide ? 'wide' : 'catalog'))}
           </div>
-        )}
-      </Sheet>
+        ))}
+      </Ribbon>
+      <AllTools open={all} onClose={() => setAll(false)} groups={groups} />
     </>
   );
 }
