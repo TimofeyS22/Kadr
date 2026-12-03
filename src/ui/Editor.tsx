@@ -28,6 +28,7 @@ import { t } from '../lib/i18n';
 // timeline and the tool sheets come later; `topbar`, `transport`, `time`, `play-btn`, `busy` and `coach` stay as hooks.
 import './ck/ck.css';
 import './editor.css';
+import './desktop-panels.css';
 import { Button, IconButton, Progress } from './ck/controls';
 import { DESKTOP_EDITOR, PHONE_UPRIGHT, useMedia } from './controls';
 import { FrameFitNote, useFrameFit } from './FrameFit';

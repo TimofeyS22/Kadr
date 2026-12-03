@@ -1,0 +1,90 @@
+@media (pointer: fine) and (min-width: 900px) {
+  /* Keep the header in view while the inspector's contents scroll, including in the short landscape layout. */
+  .ck-editor > .ck-panel .ck-panel-head { padding-top: 0; touch-action: auto; }
+  .ck-editor > .ck-panel .ck-panel-head::before { display: none; }
+  .ck-editor > .ck-panel .ck-panel-body {
+    min-width: 0;
+    overflow-x: hidden;
+    scrollbar-gutter: stable;
+    scroll-padding-block: var(--space-2);
+  }
+
+  /* Export's action sits above the scroll viewport. Leave room for keyboard focus to clear it. */
+  .ck-editor > .ck-panel .ck-panel-body:has(> .ck-panel-foot) {
+    scroll-padding-block-end: calc(var(--touch) + 2 * var(--space-8));
+  }
+
+  .ck-editor > .ck-panel :is(.ck-chips[data-scroll], .ck-swatches, .ck-cats, .ck-strip, .ck-values .ck-tabs) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--text-disabled) transparent;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .ck-editor > .ck-panel :is(.ck-chips[data-scroll], .ck-swatches, .ck-cats, .ck-strip, .ck-values .ck-tabs)::-webkit-scrollbar {
+    display: block;
+    height: var(--space-2);
+  }
+
+  .ck-editor > .ck-panel :is(.ck-chips[data-scroll], .ck-swatches, .ck-cats, .ck-strip, .ck-values .ck-tabs)::-webkit-scrollbar-thumb {
+    background: var(--text-disabled);
+    border-radius: var(--radius-control);
+  }
+
+  .ck-editor > .ck-panel .ck-strip-group .ck-ptile { width: 100%; }
+  .ck-editor > .ck-panel .ck-ptile-name { white-space: normal; overflow-wrap: anywhere; }
+  .ck-editor > .ck-panel .ck-chips[data-even]:not([data-even='dense']) .ck-chip { white-space: normal; overflow-wrap: anywhere; }
+  .ck-editor > .ck-panel textarea:is(.ck-panel-text, .ck-panel-script) { resize: vertical; }
+
+  .ck-editor > .ck-sheet-layer:has(.ck-editor-media) > .ck-sheet {
+    inset: 0;
+    width: min(560px, calc(100% - 2 * var(--space-6)));
+    height: fit-content;
+    max-height: calc(100% - 2 * var(--space-6));
+    margin: auto;
+    border-radius: var(--radius-sheet);
+    translate: 0 100dvh;
+  }
+
+  .ck-editor > .ck-sheet-layer[data-open='true']:has(.ck-editor-media) > .ck-sheet { translate: 0 0; }
+  .ck-editor > .ck-sheet-layer:has(.ck-editor-media) .ck-sheet-head { flex: none; }
+  .ck-editor > .ck-sheet-layer:has(.ck-editor-media) .ck-sheet-body { min-height: 0; scrollbar-gutter: stable; }
+
+  .ck-editor .ck-confirm[open], .ck-editor .ck-editor-card {
+    max-height: calc(100dvh - 2 * var(--space-4));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .ck-editor .ck-confirm[open] { margin: auto; }
+
+  /* On laptops the camera is a modal with the entire recording frame visible. */
+  .ck-editor > .ck-cam[open] {
+    width: min(1000px, calc(100% - 2 * var(--space-6)));
+    height: min(740px, calc(100dvh - 2 * var(--space-6)));
+    min-width: 0;
+    margin: auto;
+    border-radius: var(--radius-sheet);
+    overflow: hidden;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ck-editor > .ck-cam::backdrop { background: var(--scrim); }
+  .ck-editor > .ck-cam .ck-cam-video { object-fit: contain; }
+  .ck-editor > .ck-cam .ck-cam-note { overflow-wrap: anywhere; }
+  .ck-editor > .ck-cam :is(.ck-prompter, .ck-countdown, .ck-cam-note) { grid-area: 1 / 1; }
+
+  /* The script gets its own scroll area and keeps the camera controls and preview in view. */
+  .ck-editor > .ck-cam[open]:has(> .ck-script) {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 38%);
+  }
+  .ck-editor > .ck-cam > .ck-script {
+    position: relative;
+    inset: auto;
+    grid-area: 1 / 2 / -1;
+    grid-auto-rows: max-content;
+    min-width: 0;
+    max-height: none;
+    border-radius: 0;
+    scrollbar-gutter: stable;
+    overscroll-behavior: contain;
+  }
+}
