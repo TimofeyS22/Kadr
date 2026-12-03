@@ -157,12 +157,14 @@ for (const edit of ['mute', 'zero volume', 'delete and undo', 'speed and undo'] 
   let edits!: Promise<void>;
   const { played, rate } = await playPreviewSound(page, info, async () => {
     edits = (async () => {
-      await reached(edit === 'speed and undo' ? 3.2 : 2.6);
+      await reached(edit === 'speed and undo' ? 2 : 2.6);
       await expect(pause).toBeVisible();
       if (edit === 'speed and undo') {
         // At 4× the twelve-second clip ends at 3 s. The backing track keeps playing.
         await tool(page, 'Speed').click();
         const fast = page.getByRole('radio', { name: '4×' });
+        await expect(fast).toBeVisible();
+        await reached(3.2);
         uiMute = await uiTime();
         await fast.click();
         await expect(fast).toBeChecked();
