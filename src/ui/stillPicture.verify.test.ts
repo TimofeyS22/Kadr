@@ -16,7 +16,7 @@ vi.mock('../engine/importer', () => ({
 }));
 vi.mock('../engine/media', () => ({ MediaError: class extends Error {}, captureFrame: vi.fn() }));
 vi.mock('../engine/player', () => ({ player: {} }));
-vi.mock('../engine/save', () => ({ saveFile: vi.fn() }));
+vi.mock('../engine/save', () => ({ offerFile: vi.fn() }));
 vi.mock('../storage/db', () => ({ deleteBlob: vi.fn(), getBlob: vi.fn(), putBlob: vi.fn() }));
 
 const { createProject } = await import('../core/defaults');

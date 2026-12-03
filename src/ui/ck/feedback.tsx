@@ -62,6 +62,7 @@ interface ConfirmProps {
   /** What exactly will be lost and that it cannot be brought back. */
   text: string;
   confirmLabel: string;
+  confirmVariant?: 'danger' | 'primary';
   cancelLabel: string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -70,8 +71,8 @@ interface ConfirmProps {
   /** The answer is being carried out («Удаляю…»): both buttons wait, and neither Escape nor a tap outside cancels what has begun. */
   busy?: string;
 }
-/** Asked only before what cannot be undone (docs/17 §4, principle 7). The safe answer has the focus. */
-export function Confirm({ open, title, text, confirmLabel, cancelLabel, onConfirm, onCancel, afterClose, busy }: ConfirmProps) {
+/** The safe answer has the focus, including for destructive actions (docs/17 §4, principle 7). */
+export function Confirm({ open, title, text, confirmLabel, confirmVariant = 'danger', cancelLabel, onConfirm, onCancel, afterClose, busy }: ConfirmProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const safe = useRef<HTMLButtonElement>(null);
   const back = useRef<Element | null>(null);
@@ -95,7 +96,7 @@ export function Confirm({ open, title, text, confirmLabel, cancelLabel, onConfir
         <p className="ck-confirm-busy" role="status">{busy}</p>
         <div className="ck-confirm-acts">
           <Button ref={safe} disabled={!!busy} onClick={onCancel}>{cancelLabel}</Button>
-          <Button variant="danger" disabled={!!busy} onClick={onConfirm}>{confirmLabel}</Button>
+          <Button variant={confirmVariant} disabled={!!busy} onClick={onConfirm}>{confirmLabel}</Button>
         </div>
       </div>
     </dialog>

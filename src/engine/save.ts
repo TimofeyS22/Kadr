@@ -9,8 +9,8 @@ export type Offered = 'saved' | 'declined' | 'refused';
  * tap on «Save» after an export did nothing and only the second worked (audit V-138). A download there shows nothing
  * either, and the file looked saved, so «Done» let it go without a word: now it stays to be offered on the next tap.
  */
-export async function offerFile(blob: Blob, fileName: string, release?: () => void): Promise<Offered> {
-  let downloaded = false;
+export async function offerFile(blob: Blob, fileName: string, release?: () => void, options?: { retainOnRefusal?: boolean }): Promise<Offered> {
+  let keepLease = false;
   try {
     const file = new File([blob], fileName, { type: blob.type });
     if (navigator.canShare?.({ files: [file] })) {
@@ -20,21 +20,20 @@ export async function offerFile(blob: Blob, fileName: string, release?: () => vo
       } catch (e) {
         const name = (e as Error)?.name;
         if (name === 'AbortError') return 'declined';
-        if (name === 'NotAllowedError') { console.warn('The share sheet was refused without being shown', e); return 'refused'; }
+        if (name === 'NotAllowedError') {
+          keepLease = !!options?.retainOnRefusal;
+          console.warn('The share sheet was refused without being shown', e);
+          return 'refused';
+        }
         // Any other refusal (a file this sheet does not take): the browser's own download.
       }
     }
     downloadFile(blob, fileName, release);
-    downloaded = true;
+    keepLease = true; // the download URL owns the lease until it is revoked
     return 'saved';
   } finally {
-    if (!downloaded) release?.();
+    if (!keepLease) release?.();
   }
-}
-
-/** Offers the file; false when it was not saved (the sheet was closed or refused). */
-export async function saveFile(blob: Blob, fileName: string, release?: () => void): Promise<boolean> {
-  return (await offerFile(blob, fileName, release)) === 'saved';
 }
 
 /** Saves through the browser's downloads, with no share sheet (needs no fresh tap, so it works when an export finishes). */

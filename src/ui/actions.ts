@@ -12,7 +12,7 @@ import {
 import type { Asset, CaptionClip, CaptionWord, Clip, ImageClip, Project, SoundClip, VideoClip } from '../core/types';
 import { deleteBlob, getBlob } from '../storage/db';
 import { coverScale, reframeKeys } from '../core/reframe';
-import { saveFile } from '../engine/save';
+import { offerFile } from '../engine/save';
 import { MediaError, captureFrame } from '../engine/media';
 import { importFile, importFiles, importStored, pickFiles } from '../engine/importer';
 import { putBlob } from '../storage/db';
@@ -420,7 +420,8 @@ export async function exportSubtitles(): Promise<void> {
   if (!p) return;
   const clips = p.tracks.flatMap((t) => t.clips.filter((c): c is CaptionClip => c.kind === 'caption'));
   if (!clips.length) { editor().toast(t('There are no captions yet')); return; }
-  await saveFile(new Blob([toSrt(clips)], { type: 'application/x-subrip' }), `${p.name || 'captions'}.srt`);
+  const offered = await offerFile(new Blob([toSrt(clips)], { type: 'application/x-subrip' }), `${p.name || 'captions'}.srt`);
+  if (offered === 'refused') editor().toast(t('The menu did not open: tap the button again.'));
 }
 
 /**

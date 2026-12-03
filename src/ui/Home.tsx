@@ -14,6 +14,7 @@ import { useEditor } from '../state/store';
 import { collectOrphans, deleteProject, keepProjects, listProjects, loadProject, saveProject, storageKept, type ProjectMeta } from '../storage/db';
 import { formatTime } from './format';
 import { importNoteText, t, useLocale } from '../lib/i18n';
+import type { offerFile } from '../engine/save';
 import type { ImportNote } from '../engine/importer';
 import { InAppNotice, useInAppNotice } from './InAppNotice';
 import { useInstall } from './install';
@@ -129,6 +130,15 @@ const STORAGE_WAIT_MS = 10_000;
 const seenKey = (key: string) => { try { return localStorage.getItem(key) !== null; } catch { return true; } };
 const setKey = (key: string) => { try { localStorage.setItem(key, '1'); } catch { /* said again next time */ } };
 
+type BackupOffer = {
+  blob: Blob;
+  fileName: string;
+  release?: () => void;
+  projects?: number;
+  partial: boolean;
+  offerFile: typeof offerFile;
+};
+
 export function Home() {
   const [projects, setProjects] = useState<ProjectMeta[] | null>(null);
   const [picking, setPicking] = useState(false);
@@ -140,7 +150,16 @@ export function Home() {
   const [deleting, setDeleting] = useState(false);
   const [movedSeen, setMovedSeen] = useState(() => seenKey(MOVED_KEY));
   const root = useRef<HTMLElement>(null);
-  const backupInProgress = useRef(false);
+  const backupUnlock = useRef<(() => void) | null>(null);
+  const pendingBackup = useRef<BackupOffer | null>(null);
+  const [backupRetry, setBackupRetry] = useState(false);
+  const [backupSharing, setBackupSharing] = useState(false);
+  useEffect(() => () => {
+    pendingBackup.current?.release?.();
+    pendingBackup.current = null;
+    backupUnlock.current?.();
+    backupUnlock.current = null;
+  }, []);
   useHoldUpdates(!!busy);
   const toast = useEditor((s) => s.toast);
   const noted = (name: string, note: ImportNote) => toast(importNoteText(name, note), 'info', 10_000);
@@ -316,47 +335,84 @@ export function Home() {
     }
   }
 
-  /** One file with every project (SW-A-22): how projects get from Safari to a Kadr on the Home Screen. */
-  async function backupAll() {
-    if (backupInProgress.current) return;
-    backupInProgress.current = true;
-    setBusy(t('Packing every project…'));
-    try {
-      const [{ exportAllBackup }, { saveFile }] = await Promise.all([import('../engine/backup'), import('../engine/save')]);
-      const all = (await Promise.all((projects ?? []).map((m) => loadProject(m.id)))).filter((p): p is Project => !!p);
-      const { blob, missing, release } = await exportAllBackup(all);
-      setBusy(null);
-      if (missing) toast(t('{n} media files are missing from this device, so they are not in the backup.', { n: missing }), 'error', 10_000);
-      if (!await saveFile(blob, t('Chetko — all projects.kadr'), release)) return;
-      try { localStorage.setItem(ALL_COPIED_KEY, String(all.length)); } catch { /* the advice may come once more */ }
-      setAllCopied(String(all.length));
-      track('backup_saved', { mb: Math.round(blob.size / 1e6), projects: all.length });
-    } catch (e) {
-      toast(t('Could not save the backup: {error}', { error: errorMessage(e) }), 'error');
-    } finally {
-      backupInProgress.current = false;
-      setBusy(null);
-    }
+  function finishBackup() {
+    backupUnlock.current?.();
+    backupUnlock.current = null;
+    if (!root.current) return;
+    setBusy(null);
+    setBackupRetry(false);
+    setBackupSharing(false);
   }
 
-  async function backup(m: ProjectMeta) {
-    if (backupInProgress.current) return;
-    backupInProgress.current = true;
+  async function offerBackup(backup: BackupOffer) {
+    setBackupSharing(true);
     try {
-      const p = await loadProject(m.id);
-      if (!p) return;
-      setBusy(t('Packing “{name}”…', { name: m.name }));
-      const [{ exportBackup }, { saveFile }] = await Promise.all([import('../engine/backup'), import('../engine/save')]);
-      const { blob, missing, release } = await exportBackup(p);
-      setBusy(null);
-      if (missing) toast(t('{n} media files of this project are missing from this device, so they are not in the backup.', { n: missing }), 'error', 10_000);
-      if (!await saveFile(blob, `${m.name.replace(/[^\p{L}\p{N}\-_ ]/gu, '').trim() || 'project'}.kadr`, release)) return;
-      track('backup_saved', { mb: Math.round(blob.size / 1e6) });
+      // Called before any await in the retry handler so Safari sees the new tap.
+      const offered = await backup.offerFile(backup.blob, backup.fileName, backup.release, { retainOnRefusal: true });
+      if (offered === 'refused') {
+        if (!root.current) { backup.release?.(); finishBackup(); return; }
+        pendingBackup.current = backup;
+        setBackupSharing(false);
+        setBackupRetry(true);
+        return;
+      }
+      if (offered === 'saved' && !backup.partial) {
+        if (backup.projects !== undefined) {
+          const count = String(backup.projects);
+          try { localStorage.setItem(ALL_COPIED_KEY, count); } catch { /* the advice may come once more */ }
+          if (root.current) setAllCopied(count);
+        }
+        track('backup_saved', { mb: Math.round(backup.blob.size / 1e6), ...(backup.projects === undefined ? {} : { projects: backup.projects }) });
+      }
     } catch (e) {
-      toast(t('Could not save the backup: {error}', { error: errorMessage(e) }), 'error');
-    } finally {
-      backupInProgress.current = false;
+      if (root.current) toast(t('Could not save the backup: {error}', { error: errorMessage(e) }), 'error');
+    }
+    finishBackup();
+  }
+
+  function retryBackup() {
+    const backup = pendingBackup.current;
+    if (!backup) return;
+    pendingBackup.current = null;
+    void offerBackup(backup);
+  }
+
+  function cancelBackup() {
+    const backup = pendingBackup.current;
+    if (!backup) return;
+    pendingBackup.current = null;
+    backup.release?.();
+    finishBackup();
+  }
+
+  /** With no selection, one archive moves every project from Safari to the Home Screen (SW-A-22). */
+  async function packBackup(m?: ProjectMeta) {
+    if (backupUnlock.current) return;
+    backupUnlock.current = holdUpdates();
+    setBusy(m ? t('Packing “{name}”…', { name: m.name }) : t('Packing every project…'));
+    try {
+      const [{ exportBackup, exportAllBackup }, { offerFile }] = await Promise.all([import('../engine/backup'), import('../engine/save')]);
+      const selected = m ? [m] : projects ?? [];
+      const all = (await Promise.all(selected.map((meta) => loadProject(meta.id)))).filter((p): p is Project => !!p);
+      if (!root.current) { finishBackup(); return; }
+      if (m && !all.length) {
+        toast(t('Could not read “{name}” for the backup.', { name: m.name }), 'error');
+        finishBackup();
+        return;
+      }
+      const skipped = selected.length - all.length;
+      const { blob, missing, release } = await (m ? exportBackup(all[0]) : exportAllBackup(all));
+      if (!root.current) { release?.(); finishBackup(); return; }
       setBusy(null);
+      if (skipped) toast(t('{n} projects could not be read and are missing from the backup.', { n: skipped }), 'error', 10_000);
+      if (missing) toast(m
+        ? t('{n} media files of this project are missing from this device, so they are not in the backup.', { n: missing })
+        : t('{n} media files are missing from this device, so they are not in the backup.', { n: missing }), 'error', 10_000);
+      const fileName = m ? `${m.name.replace(/[^\p{L}\p{N}\-_ ]/gu, '').trim() || 'project'}.kadr` : t('Chetko — all projects.kadr');
+      await offerBackup({ blob, fileName, release, offerFile, projects: m ? undefined : all.length, partial: !!(missing || skipped) });
+    } catch (e) {
+      if (root.current) toast(t('Could not save the backup: {error}', { error: errorMessage(e) }), 'error');
+      finishBackup();
     }
   }
 
@@ -447,7 +503,7 @@ export function Home() {
         <>
           <p className="ck-home-tip-how">{t('Projects from Safari do not move to the app by themselves. Move them:')}</p>
           <ol className="ck-home-tip-steps">
-            <li>{t('Save a backup of all projects.')}<Button icon={<Download aria-hidden />} onClick={() => void backupAll()}>{t('Save a backup')}</Button></li>
+            <li>{t('Save a backup of all projects.')}<Button icon={<Download aria-hidden />} onClick={() => void packBackup()}>{t('Save a backup')}</Button></li>
             <li>{how}</li>
             <li>{t('In the app, tap “Restore backup”.')}</li>
           </ol>
@@ -470,7 +526,7 @@ export function Home() {
               <ProjectRow title={m.name} meta={`${formatTime(m.duration, false)}, ${new Date(m.updatedAt).toLocaleDateString()}, ${t('saved')}`}
                 thumb={m.thumb ? <img src={m.thumb} alt="" /> : <span />} aspect={frame(m.aspect)} onOpen={() => open(m.id)} openLabel={t('Open {name}', { name: m.name })} hooks={{ row: 'project-card', open: 'project-open' }}
                 actions={<>
-                  <IconButton label={t('Save a backup of {name}', { name: m.name })} onClick={() => void backup(m)}><Download aria-hidden /></IconButton>
+                  <IconButton label={t('Save a backup of {name}', { name: m.name })} onClick={() => void packBackup(m)}><Download aria-hidden /></IconButton>
                   <IconButton label={t('Rename {name}', { name: m.name })} onClick={() => { setName(m.name); setNaming(m); }}><Pencil aria-hidden /></IconButton>
                   <IconButton label={t('Delete {name}', { name: m.name })} danger onClick={() => setAsked(m)}><Trash2 aria-hidden /></IconButton>
                 </>} />
@@ -504,7 +560,7 @@ export function Home() {
               if (files.length) await fromFiles(files, null, freeName());
             })}>{t('Import files')}</Button>}
             <Button disabled={!supported} icon={<Sparkles aria-hidden />} onClick={() => void sample()}>{t('Try a sample')}</Button>
-            {desktop && kept > 0 && <Button icon={<Download aria-hidden />} onClick={() => void backupAll()}>{t('Save a backup')}</Button>}
+            {desktop && kept > 0 && <Button icon={<Download aria-hidden />} onClick={() => void packBackup()}>{t('Save a backup')}</Button>}
             <Button icon={<ArchiveRestore aria-hidden />} onClick={() => void held(restore)}>{t('Restore backup')}</Button>
           </div>
         </>
@@ -646,6 +702,10 @@ export function Home() {
         text={t('Its video and edits will be removed from this device. They cannot be brought back.')}
         confirmLabel={t('Delete')} cancelLabel={t('Cancel')} busy={deleting ? t('Deleting…') : undefined} onCancel={() => setAsked(null)} onConfirm={() => { if (asked) void remove(asked); }}
         afterClose={() => root.current?.querySelector<HTMLElement>('.ck-project-open') ?? [...root.current?.querySelectorAll<HTMLElement>(':is(.ck-home-dock, .ck-home-actions) .ck-primary') ?? []].find((button) => button.getClientRects().length)} />
+      <Confirm open={backupRetry} title={t('Backup ready to save')}
+        text={t('The menu did not open: tap the button again.')} confirmLabel={t('Save / Share')} cancelLabel={t('Cancel')}
+        confirmVariant="primary" busy={backupSharing ? t('Opening the save menu…') : undefined}
+        onCancel={cancelBackup} onConfirm={retryBackup} />
       {dropping && <div className="drop-hint ck-drop">{t('Drop videos, photos or music to start a project')}</div>}
     </main>
   );
