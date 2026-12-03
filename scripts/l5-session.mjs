@@ -233,10 +233,16 @@ export async function connect({ url, out, port = Number(process.env.L5_PORT ?? 4
       return foot && { next: foot.querySelector('[data-stage="next"]') !== null };`), 60_000);
     if (nextPath && !home.next) throw new Error('The /next/ page did not load a candidate build');
     storagePrefix = home.next ? 'next:' : '';
-    // The candidate app patches these Storage methods before rendering its home, so it prefixes the keys itself.
-    await js(`localStorage.setItem('kadr.tips','99');localStorage.setItem('kadr.locale',arguments[0]);localStorage.setItem('kadr.hint.move','1');localStorage.setItem('kadr.undoMoved.v1','1');localStorage.setItem('kadr.iosVideoTip.v3','1');localStorage.setItem('kadr.iosFormatCard.v1','1');localStorage.setItem('kadr.exportPrefs',JSON.stringify({quick:false}));`, ru ? 'ru' : 'en');
-    await call('POST', `${S}/url`, { url });
-    await waitFor('home', () => has(ru ? 'Новый проект' : 'New project'), 60_000);
+    // Write the physical keys. SafariDriver may evaluate this outside the realm where the app wraps Storage methods.
+    await js(`const prefix = arguments[1];
+      const prefs = { 'kadr.tips': '99', 'kadr.locale': arguments[0], 'kadr.hint.move': '1',
+        'kadr.undoMoved.v1': '1', 'kadr.iosVideoTip.v3': '1', 'kadr.iosFormatCard.v1': '1',
+        'kadr.exportPrefs': JSON.stringify({ quick: false }) };
+      for (const [key, value] of Object.entries(prefs)) localStorage[prefix + key] = value;`, ru ? 'ru' : 'en', storagePrefix);
+    await call('POST', `${S}/refresh`, {});
+    const newProject = ru ? 'Новый проект' : 'New project';
+    if (!(await has(newProject))) await tap(ru ? 'RU' : 'EN', 15_000);
+    await waitFor('home', () => has(newProject), 60_000);
     await watch();
   }
   /** A new project of the given frame with the files added through «Media», the editor settled. */
