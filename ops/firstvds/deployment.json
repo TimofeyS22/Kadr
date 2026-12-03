@@ -1,0 +1,51 @@
+{
+  "domain": "chetko-montazh.ru",
+  "ipv4": "45.130.171.71",
+  "provider": "FirstVDS",
+  "serverId": "19287360",
+  "os": "Ubuntu 24.04",
+  "resources": { "vcpus": 2, "ramGiB": 4, "diskGiB": 60 },
+  "version": "1.9.17",
+  "runtimeCommit": "5b7436d",
+  "buildCheckoutCommit": "77fff22",
+  "buildEnvironment": {
+    "KADR_BASE": "/",
+    "KADR_SITE": "https://chetko-montazh.ru/",
+    "VITE_BUILD_SHA": "5b7436d"
+  },
+  "status": "uploaded; public DNS delegation and HTTPS pending",
+  "release": "/var/www/www-root/data/chetko/releases/20261203-5b7436d",
+  "documentRootSymlink": "/var/www/www-root/data/www/chetko-montazh.ru",
+  "models": "/var/www/www-root/data/chetko/shared/models",
+  "verifiedModelFiles": 46,
+  "modelBytes": 481953931,
+  "precompression": { "files": 90, "originalBytes": 46931709, "gzipBytes": 14946445 },
+  "panel": "ispmanager manages the virtual host and certificate lifecycle",
+  "ssh": {
+    "user": "root",
+    "privateKeyOnOwnerMac": "~/.ssh/chetko_firstvds_ed25519",
+    "directNetworkWorkaround": "ssh -B en0 (the current VPN route times out)",
+    "keyRestrictions": "restrict (no agent, X11 or port forwarding; no PTY)"
+  },
+  "configurationBackupOnOwnerMac": "~/.local/share/chetko/backups/firstvds-20261203-config.tar.gz",
+  "firewall": "UFW enabled; SSH rate limited; HTTP, HTTPS, DNS and ispmanager allowed; unused FTP/mail rules removed",
+  "checks": {
+    "productionBuild": "passed",
+    "localChromiumSmoke": "passed: open, sample, split, undo, export, decoded first/last frames, legal pages",
+    "nginxConfiguration": "passed",
+    "deliveredFileTypesAndHashes": "passed: JS, module JS, WASM",
+    "cache": "passed: immutable hashed bundles, revalidation for entry and service worker, ETag 304",
+    "range": "passed: model response 206 with correct bytes",
+    "missingFiles": "passed: 404, no immutable error caching",
+    "serverChromiumSmoke": "passed: same end-to-end export scenario through the server nginx over a temporary SSH tunnel (15.2 seconds)",
+    "publicHttps": "pending",
+    "physicalPhone": "not tested on new origin"
+  },
+  "migration": {
+    "oldSite": "https://timofeys22.github.io/Kadr/",
+    "oldSitePreserved": true,
+    "projects": "IndexedDB/OPFS remain on the old origin. Use project backup export there and import on the new origin. No automatic redirect or deletion.",
+    "mediaProcessing": "local; no cloud media uploads or processing introduced"
+  },
+  "futureReleases": "Upload a new release directory, verify it, retain prior hashed lazy-loaded assets for open tabs, then atomically replace the document-root symlink. Retain prior releases for rollback. Never rsync --delete into the live target."
+}
