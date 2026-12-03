@@ -5,7 +5,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA, type ManifestOptions, type VitePWAOptions } from 'vite-plugin-pwa';
 import { APP_TITLE, DEFAULT_SITE, appMeta, buildSite } from './seo/render.ts';
-import { eventsUrl, withEvents } from './scripts/events-sink.ts';
+import { withEvents } from './scripts/events-sink.ts';
 import { noReservePlugin } from './scripts/no-reserve.ts';
 import { oneCopyPlugin } from './scripts/one-copy.ts';
 
@@ -43,10 +43,8 @@ const dropUnusedOrt: Plugin = {
   },
 };
 
-// Anonymous statistics (G-3): the sink only where CI sets KADR_EVENTS_KEY (scripts/events-sink.ts).
-const eventsKey = process.env.KADR_EVENTS_KEY ?? '';
-const eventsAt = eventsUrl(eventsKey, process.env.KADR_EVENTS_URL);
-const eventsHost = eventsAt ? new URL(eventsAt).host : '';
+// First-party reliability counters are enabled only in an explicitly configured VPS build.
+const reliability = process.env.KADR_RELIABILITY === '1';
 
 // The candidate at /Kadr/next/ (V-234, src/lib/stage.ts): its own cache names, its own worker, and no search engine.
 const STAGE = process.env.VITE_STAGE === 'next' ? 'next' : '';
@@ -81,9 +79,9 @@ const site = process.env.KADR_SITE ?? DEFAULT_SITE;
 const taskPages: Plugin = {
   name: 'kadr-task-pages',
   apply: 'build',
-  transformIndexHtml: (html) => withEvents(html.replace('<title>Chetko</title>', `<title>${APP_TITLE}</title>\n    ${appMeta(site)}`), eventsKey, eventsAt),
+  transformIndexHtml: (html) => withEvents(html.replace('<title>Chetko</title>', `<title>${APP_TITLE}</title>\n    ${appMeta(site)}`), reliability),
   generateBundle() {
-    for (const [fileName, source] of Object.entries(buildSite(site, eventsHost))) this.emitFile({ type: 'asset', fileName, source });
+    for (const [fileName, source] of Object.entries(buildSite(site, reliability))) this.emitFile({ type: 'asset', fileName, source });
   },
 };
 

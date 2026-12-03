@@ -10,7 +10,7 @@ import { SIZE_NAME as LABEL, exportPrefs, openedAtSize, rememberSizes, savePrefs
 import { releaseSpeechModel } from '../engine/captions';
 import { player } from '../engine/player';
 import { within } from '../lib/limits';
-import { errorMessage, track } from '../lib/telemetry';
+import { errorMessage, track, trackAttempt } from '../lib/telemetry';
 import { keepAwake } from '../lib/wakeLock';
 import { editor, useEditor } from '../state/store';
 import { IOS, prepareStaleSounds, staleSoundClips } from './actions';
@@ -204,7 +204,7 @@ export function ExportSheet() {
     // Keep the screen on: a phone going to sleep is the most common way long exports die. Not awaited: a lock that
     // never answers must not hold the export.
     const awake = keepAwake();
-    track('export_started', { format, resolution: res, fps: rate, quality, loudness, quick: isQuick, duration: Math.round(duration) });
+    const finishAttempt = trackAttempt('export', 'export_started', { format, resolution: res, fps: rate, quality, loudness, quick: isQuick, duration: Math.round(duration) });
     releaseSpeechModel(); // an export needs the memory more than a speech model kept for later
     try {
       let last = 0, since = performance.now();
@@ -220,7 +220,7 @@ export function ExportSheet() {
       // Sound with natural pitch (or noise reduction) that is not ready yet is made first, so the file matches the settings.
       const withSound = format === 'video' || format === 'audio';
       const p = withSound && staleSoundClips(project).length ? await prepareStaleSounds((f) => setPhase({ kind: 'running', progress: f, label: t('Preparing the sound…') }), ac.signal) : project;
-      if (!p) return;
+      if (!p) { finishAttempt('cancelled'); return; }
       const exporter = await import('../engine/exporter');
       const result = format === 'photo' ? await exporter.exportFrame(p, player.time, resolution)
         : format === 'gif' ? await exporter.exportGif(p, progress, ac.signal, film)
@@ -229,13 +229,15 @@ export function ExportSheet() {
       setPhase({ kind: 'done', result, quick: isQuick });
       if (isQuick && !IOS) downloadFile(result.blob, result.fileName);
       else void keepExport(project.id, result, { quick: isQuick, made: making } satisfies KeptView);
+      finishAttempt('succeeded');
       track('export_completed', { resolution: res, fps: rate, quick: isQuick, seconds: Math.round(result.seconds), mb: Math.round(result.blob.size / 1e6) });
     } catch (e) {
       // An encoder or decoder interrupted by Cancel fails with its own error: that is a cancel, not a failure.
-      if ((e as Error).name === 'AbortError' || ac.signal.aborted) { setPhase({ kind: 'setup' }); track('export_cancelled'); return; }
+      if ((e as Error).name === 'AbortError' || ac.signal.aborted) { setPhase({ kind: 'setup' }); track('export_cancelled'); finishAttempt('cancelled'); return; }
       const message = errorMessage(e);
       setPhase({ kind: 'error', message, detail: keepError(e, 'export') });
-      track('export_failed', { resolution: res, fps: rate, quick: isQuick, error: message }); // whole: the sink keeps only Kadr's own sentences (G-3)
+      finishAttempt('failed');
+      track('export_failed', { resolution: res, fps: rate, quick: isQuick, error: message });
     }
     finally {
       awake();

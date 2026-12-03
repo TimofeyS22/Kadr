@@ -144,8 +144,8 @@ export function renderHub(lang: Lang, site: string): string {
 const linked = (s: string) => esc(s).replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label: string, url: string) => `<a href="${url}">${label}</a>`);
 
 /** "Privacy" or "Licenses" (seo/legal.ts) at <lang>/<id>/; `events`: the host anonymous statistics go to, if any (G-3). */
-export function renderLegal(id: LegalId, lang: Lang, site: string, events = ''): string {
-  const page = id === 'privacy' ? (events ? privacyWithEvents(lang, events) : PRIVACY[lang]) : LICENSES[lang];
+export function renderLegal(id: LegalId, lang: Lang, site: string, events = false): string {
+  const page = id === 'privacy' ? (events ? privacyWithEvents(lang) : PRIVACY[lang]) : LICENSES[lang];
   const body = `<h1>${esc(page.h1)}</h1>
 <p>${linked(page.intro)}</p>
 ${page.sections.map((x) => `<h2>${esc(x.h)}</h2>${(x.p ?? []).map((t) => `<p>${linked(t)}</p>`).join('')}${x.items ? `<ul>${x.items.map((t) => `<li>${linked(t)}</li>`).join('')}</ul>` : ''}`).join('\n')}
@@ -159,7 +159,7 @@ ${page.sections.map((x) => `<h2>${esc(x.h)}</h2>${(x.p ?? []).map((t) => `<p>${l
 }
 
 /** Every generated file: path inside dist/ → contents. */
-export function buildSite(site: string, events = ''): Record<string, string> {
+export function buildSite(site: string, events = false): Record<string, string> {
   const files: Record<string, string> = {};
   for (const lang of LANGS) {
     files[`${hubPath(lang)}index.html`] = renderHub(lang, site);

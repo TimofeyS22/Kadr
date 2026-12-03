@@ -19,7 +19,7 @@ import { putBlob } from '../storage/db';
 import { player } from '../engine/player';
 import { IOS } from '../lib/device';
 import { readBody, within } from '../lib/limits';
-import { errorMessage, track } from '../lib/telemetry';
+import { errorMessage, track, trackAttempt } from '../lib/telemetry';
 import { editor, useEditor } from '../state/store';
 import { mark } from '../lib/perf';
 import { importNoteText, t, useLocale } from '../lib/i18n';
@@ -51,21 +51,28 @@ export async function addFiles(files: File[], target: AddTarget, meta: { script?
   const busy = (i: number) => useEditor.setState({ busy: { label: t('Adding {i} of {n}…', { i: i + 1, n: files.length }), progress: i / files.length } });
   busy(0);
   mark('import:start');
-  track('media_import_started', { files: files.length });
+  const finishAttempt = trackAttempt('import', 'media_import_started', { files: files.length });
   let assets: Asset[] = [];
   let failed = 0;
+  let succeeded = false;
   try {
-    assets = await importFiles(files, (name, e) => {
-      const error = errorMessage(e);
-      failed++;
-      track('media_import_failed', { error }); // the sentence, not the file's name (G-3)
-      s.toast(t('Could not add {name}: {error}', { name, error }), 'error');
-    }, busy, (name, note) => s.toast(importNoteText(name, note), 'info', 10_000));
+    try {
+      assets = await importFiles(files, (name, e) => {
+        const error = errorMessage(e);
+        failed++;
+        track('media_import_failed', { error });
+        s.toast(t('Could not add {name}: {error}', { name, error }), 'error');
+      }, busy, (name, note) => s.toast(importNoteText(name, note), 'info', 10_000));
+    } finally {
+      useEditor.setState({ busy: null });
+      track('media_import_ended', { added: assets.length, failed });
+    }
+    const placed = await placeAssets(assets, target, owner, meta, pickMs);
+    succeeded = placed > 0 && failed === 0;
+    return placed;
   } finally {
-    useEditor.setState({ busy: null });
-    track('media_import_ended', { added: assets.length, failed });
+    finishAttempt(succeeded ? 'succeeded' : 'failed');
   }
-  return placeAssets(assets, target, owner, meta, pickMs);
 }
 
 /**

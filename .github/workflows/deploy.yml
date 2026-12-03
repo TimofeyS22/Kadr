@@ -41,9 +41,6 @@ jobs:
         run: npm run build
         env:
           KADR_BASE: /Kadr/
-          # Anonymous statistics (G-3, src/lib/events.ts): the owner's Aptabase app key, a repository variable. Unset, the
-          # site has no sink and sends nothing; set, its one host joins the CSP and the Privacy page says what goes there.
-          KADR_EVENTS_KEY: ${{ vars.KADR_EVENTS_KEY }}
       # The candidate, when the branch `next` exists: built from it with names of its own in the browser's storage
       # (VITE_STAGE, src/lib/stage.ts), its own service worker at /Kadr/next/, noindex, and the speech models read from
       # the live site's copy (two copies do not fit in 1 GB). A candidate that does not build fails a push to next; a

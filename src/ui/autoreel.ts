@@ -14,7 +14,7 @@ import { SERVER_SPEECH_MAX_SECONDS, serverSpeechTooLong } from '../engine/server
 import { SERVER_SPEECH_LABELS } from './speechExecution';
 import { player } from '../engine/player';
 import { t } from '../lib/i18n';
-import { errorMessage, track } from '../lib/telemetry';
+import { errorMessage, track, trackAttempt } from '../lib/telemetry';
 import { editor, useEditor } from '../state/store';
 import { downloadLibraryTrack, loadManifest } from './actions';
 import { keepAwake } from '../lib/wakeLock';
@@ -82,7 +82,7 @@ export async function makeReel(
     if (state.project !== current || state.session !== session) ac.abort();
   });
   const check = () => signal.throwIfAborted();
-  track('reel_started', { ...o, execution: speech === 'upload' ? 'server' : 'device', music: o.music ?? 'none', clips: mainTrack(p0).clips.length, seconds: Math.round(r.before) });
+  const finishAttempt = trackAttempt('reel', 'reel_started', { ...o, execution: speech === 'upload' ? 'server' : 'device', music: o.music ?? 'none', clips: mainTrack(p0).clips.length, seconds: Math.round(r.before) });
   const awake = keepAwake(); // minutes of work: a dark screen would suspend it
   try {
     const clips = soundMainClips(p0);
@@ -175,6 +175,7 @@ export async function makeReel(
     r.steps = planned.length;
     r.after = projectDuration(r.result);
     r.seconds = (performance.now() - started) / 1000;
+    finishAttempt('succeeded');
     track('reel_done', {
       steps: r.steps, seconds: Math.round(r.seconds), before: Math.round(r.before), after: Math.round(r.after),
       pauses: r.pauses, fillers: r.fillers, words: r.words, zoomed: r.zoomed, music: !!r.music, noSpeech: r.noSpeech,
@@ -185,8 +186,9 @@ export async function makeReel(
     useEditor.setState({ time: 0 });
     return r;
   } catch (e) {
+    finishAttempt((e as Error).name === 'AbortError' ? 'cancelled' : 'failed');
     if ((e as Error).name === 'AbortError') track('reel_cancelled', { steps: r.steps });
-    else track('reel_failed', { error: (e as Error).message }); // the sink keeps it only if it is Kadr's own sentence (G-3)
+    else track('reel_failed', { error: (e as Error).message });
     throw e;
   } finally {
     unwatch();

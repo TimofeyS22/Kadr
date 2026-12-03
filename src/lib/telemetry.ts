@@ -1,11 +1,9 @@
 import { noteError } from './errorLog';
-import { optedOut, sinkEvent } from './events';
+import { optedOut, startReliability } from './events';
 import { t } from './i18n';
 import { RU } from './locale-ru';
 import { isStaleCode, updatingMessage } from './update';
-// Privacy-first product telemetry: event names and coarse numbers only, never media or text content. The events kept in
-// the tab's memory; the few outcome events of lib/events.ts, cleaned to their listed values, go to the sink when the
-// site has one and the person has not said no (G-3).
+// Local diagnostic telemetry. Reliability outcomes use a separate fixed-schema counter.
 type Props = Record<string, string | number | boolean>;
 
 const buffer: { name: string; props: Props; at: number }[] = [];
@@ -15,7 +13,11 @@ export function track(name: string, props: Props = {}): void {
   buffer.push({ name, props, at: Date.now() });
   if (buffer.length > 500) buffer.shift();
   if (import.meta.env.DEV) console.debug('[telemetry]', name, props);
-  sinkEvent(name, props);
+}
+
+export function trackAttempt(operation: Parameters<typeof startReliability>[0], name: string, props: Props) {
+  track(name, props);
+  return startReliability(operation);
 }
 
 /** User-facing, translated message; MediaError-style errors carry `vars` for their placeholders. */

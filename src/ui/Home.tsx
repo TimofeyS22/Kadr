@@ -5,7 +5,7 @@ import { ASPECTS, createProject } from '../core/defaults';
 import { TEMPLATES, buildTemplate, type TemplateSpec } from '../core/templates';
 import type { AspectId, Project } from '../core/types';
 import { IN_APP, IOS, WEBKIT, standalone } from '../lib/device';
-import { optedOut, setOptedOut, sinkConfig } from '../lib/events';
+import { setStatsOptIn, sinkConfig, statsOptedIn } from '../lib/events';
 import { errorMessage, track } from '../lib/telemetry';
 import { within } from '../lib/limits';
 import { pickFiles } from '../lib/pickFiles';
@@ -640,14 +640,18 @@ export function Home() {
 }
 
 /**
- * The person's no to anonymous statistics (G-3, CLAUDE.md §3.1), where the Privacy page that describes them is linked.
- * Shown only when the site sends any: a build without a sink has nothing to switch off.
+ * Explicit consent for first-party counts, alongside the Privacy link.
  */
 function StatsSwitch() {
-  const [on, setOn] = useState(() => !optedOut());
+  const [on, setOn] = useState(statsOptedIn);
+  useEffect(() => {
+    const sync = () => setOn(statsOptedIn());
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={t('Anonymous statistics')} className="ck-home-foot-switch"
-      onClick={() => { setOptedOut(on); setOn(!on); }}>
+      onClick={() => setOn(setStatsOptIn(!on))}>
       {on ? t('Anonymous statistics: on') : t('Anonymous statistics: off')}
     </button>
   );

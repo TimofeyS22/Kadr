@@ -22,7 +22,7 @@ import { deleteBlob } from '../storage/db';
 import './capture.css';
 import './catalog.css';
 import './detail.css';
-import { errorMessage, track } from '../lib/telemetry';
+import { errorMessage, track, trackAttempt } from '../lib/telemetry';
 import { editor, useEditor } from '../state/store';
 import { addCaptions, addSticker, editClip, exportSubtitles, importSubtitles, placeVoice } from './actions';
 import { Chips, Slider, Swatches, Toggle, Values, num, pct, useSheetGuard } from './controls';
@@ -402,6 +402,7 @@ export function CaptionsBody() {
     const runLanguage = upload ? 'russian' : lang || null;
     const releaseWakeLock = upload ? keepAwake() : undefined;
     checking.current = true;
+    let finishAttempt: ReturnType<typeof trackAttempt> | undefined;
     try {
       // Before anything starts: the model this run loads first, when this device does not keep it yet. "Not now"
       // leaves the sheet as it was, without a word.
@@ -418,7 +419,7 @@ export function CaptionsBody() {
       const starts = upload ? 'ru' : startingModel(model, runLanguage);
       pace.current = upload ? null : startPace(speechStages(starts, seconds, { script: withScript }), performance.now());
       setProgress(t('Getting ready…'));
-      track('captions_started', { model: runModel, seconds: Math.round(seconds) }); // after the model was agreed to: an attempt (G-3)
+      finishAttempt = trackAttempt('captions', 'captions_started', { model: runModel, seconds: Math.round(seconds) }); // after the model was agreed to: an attempt (G-3)
       const report = (pr: CaptionProgress) => {
         if (pace.current) reportPace(pace.current, speechStage(pr.phase), pr.phase === 'download' || pr.phase === 'transcribe' ? pr.fraction : null, performance.now());
         const label = progressLabel(pr);
@@ -446,6 +447,7 @@ export function CaptionsBody() {
       // The pace is this device's only when one model did the whole run (no switch for the language or the memory).
       if (pace.current && !waited && tr.engine === starts) learnPace(starts, seconds, finishPace(pace.current, performance.now()));
       addCaptions(words, preset, layout, true, ranges);
+      finishAttempt('succeeded');
       if (detected && language) editor().toast(t('Speech language: {language}. Wrong? Pick it and create again.', { language: languageLabel(language) }), 'info', 6000);
       // Whisper on Russian speech gets a third of the words wrong; the Russian model, one in ten (audit V-191).
       if (detected && language === 'russian' && tr.engine !== 'ru' && tr.engine !== 'ru-fast') editor().toast(t('This is Russian speech: choose the Russian model for far fewer mistakes.'), 'info', 8000);
@@ -453,6 +455,7 @@ export function CaptionsBody() {
     } catch (e) {
       // A decoder interrupted by Cancel or by leaving the project fails with its own error: that is a cancel, not a failure.
       const cancelled = (e as Error).name === 'AbortError' || ac.signal.aborted;
+      finishAttempt?.(cancelled ? 'cancelled' : 'failed');
       if (cancelled) track('captions_cancelled');
       else {
         const error = errorMessage(e);
