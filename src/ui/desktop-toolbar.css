@@ -34,7 +34,8 @@
   .ck-editor .toolbar .ck-ribbon-edge,
   .ck-editor .toolbar .ck-ribbon-edge.ck-end { box-shadow: none; }
   .ck-editor .toolbar .ck-ribbon-edge .ck-tool { min-height: var(--touch); }
-  .ck-editor .toolbar .ck-ribbon-edge.ck-end { display: flex; }
+  .ck-editor .toolbar .ck-ribbon-edge.ck-end,
+  .ck-editor .toolbar.multi > .ck-ribbon-edge.ck-end { display: flex; }
   .ck-editor .toolbar [data-desktop-label] {
     display: flex;
     align-items: center;
