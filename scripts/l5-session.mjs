@@ -191,10 +191,12 @@ export async function connect({ url, out, port = Number(process.env.L5_PORT ?? 4
   const toolOn = (name) => js(`const t = [...document.querySelectorAll('.toolbar .tool')].find((e) => (e.querySelector(':scope > span:not(.ck-sr)')?.textContent ?? e.textContent).trim() === arguments[0]);
     return !!t && (t.hasAttribute('data-on') || t.getAttribute('aria-pressed') === 'true');`, name);
   let lastId = '';
-  /** The stored project of the open editor (IndexedDB `kadr`/`kv`, key `p:<id>`), as the app saved it. */
+  const nextPath = new URL(url).pathname.split('/').includes('next');
+  let storagePrefix = nextPath ? 'next:' : '';
+  /** The open editor's saved project (its stage's IndexedDB, store `kv`, key `p:<id>`). */
   const stored = () => jsAsync(`const done = arguments[arguments.length - 1]; const id = decodeURIComponent(location.hash.replace(/^#\\/p\\//, '')) || arguments[0];
-    const o = indexedDB.open('kadr'); o.onerror = () => done(null);
-    o.onsuccess = () => { try { const r = o.result.transaction('kv').objectStore('kv').get('p:' + id); r.onsuccess = () => { o.result.close(); done(r.result ?? null); }; r.onerror = () => { o.result.close(); done(null); }; } catch (e) { done(null); } };`, lastId);
+    const o = indexedDB.open(arguments[1]); o.onupgradeneeded = () => o.transaction.abort(); o.onerror = () => done(null);
+    o.onsuccess = () => { try { const r = o.result.transaction('kv').objectStore('kv').get('p:' + id); r.onsuccess = () => { o.result.close(); done(r.result ?? null); }; r.onerror = () => { o.result.close(); done(null); }; } catch (e) { o.result.close(); done(null); } };`, lastId, storagePrefix + 'kadr');
   /** The timeline's length as Kadr computes it (core/timeline.ts projectDuration: the latest clip end of any track). */
   const timelineLength = async () => {
     const p = await stored();
@@ -227,6 +229,11 @@ export async function connect({ url, out, port = Number(process.env.L5_PORT ?? 4
   /** The site with the first-run tips and cards answered, the locale set; the page watched. */
   async function home({ ru = false } = {}) {
     await call('POST', `${S}/url`, { url });
+    const home = await waitFor('home footer', () => js(`const foot = document.querySelector('.home-foot');
+      return foot && { next: foot.querySelector('[data-stage="next"]') !== null };`), 60_000);
+    if (nextPath && !home.next) throw new Error('The /next/ page did not load a candidate build');
+    storagePrefix = home.next ? 'next:' : '';
+    // The candidate app patches these Storage methods before rendering its home, so it prefixes the keys itself.
     await js(`localStorage.setItem('kadr.tips','99');localStorage.setItem('kadr.locale',arguments[0]);localStorage.setItem('kadr.hint.move','1');localStorage.setItem('kadr.undoMoved.v1','1');localStorage.setItem('kadr.iosVideoTip.v3','1');localStorage.setItem('kadr.iosFormatCard.v1','1');localStorage.setItem('kadr.exportPrefs',JSON.stringify({quick:false}));`, ru ? 'ru' : 'en');
     await call('POST', `${S}/url`, { url });
     await waitFor('home', () => has(ru ? 'Новый проект' : 'New project'), 60_000);
@@ -312,9 +319,9 @@ export async function connect({ url, out, port = Number(process.env.L5_PORT ?? 4
     if (ready.startsWith('Export failed')) {
       // «Something went wrong» says nothing: the sheet's «Details» and Kadr's own error log (lib/errorLog) say what failed.
       const details = await js("const d = document.querySelector('details.error-more'); if (!d) return ''; d.open = true; return d.textContent.replace(/\\s+/g, ' ').trim().slice(0, 500);").catch(() => '');
-      const log = await jsAsync(`const done = arguments[arguments.length - 1]; const o = indexedDB.open('kadr-log');
-        o.onsuccess = () => { try { const r = o.result.transaction('log').objectStore('log').getAll(); r.onsuccess = () => done(JSON.stringify(r.result.slice(-1)).slice(0, 700)); r.onerror = () => done(''); } catch (e) { done(''); } };
-        o.onerror = () => done('');`).catch(() => '');
+      const log = await jsAsync(`const done = arguments[arguments.length - 1]; const o = indexedDB.open(arguments[0]); o.onupgradeneeded = () => o.transaction.abort();
+        o.onsuccess = () => { try { const r = o.result.transaction('log').objectStore('log').getAll(); r.onsuccess = () => { o.result.close(); done(JSON.stringify(r.result.slice(-1)).slice(0, 700)); }; r.onerror = () => { o.result.close(); done(''); }; } catch (e) { o.result.close(); done(''); } };
+        o.onerror = () => done('');`, storagePrefix + 'kadr-log').catch(() => '');
       await shot(`export-failed-${Date.now()}`).catch(() => undefined);
       throw new Error(`${ready}${details ? ` | ${details}` : ''}${log ? ` | log ${log}` : ''}`);
     }
@@ -359,13 +366,13 @@ export async function connect({ url, out, port = Number(process.env.L5_PORT ?? 4
   /** A stored media file as Kadr keeps it (a whole Blob `b:<id>`, or chunks `c:<id>:<i>`), brought to the Mac. */
   async function pullAsset(assetId, name) {
     const got = await jsAsync(`const done = arguments[arguments.length - 1], id = arguments[0];
-      const o = indexedDB.open('kadr'); o.onerror = () => done('no db');
+      const o = indexedDB.open(arguments[1]); o.onupgradeneeded = () => o.transaction.abort(); o.onerror = () => done('no db');
       o.onsuccess = () => { const s = () => o.result.transaction('kv').objectStore('kv');
         const ask = (key) => new Promise((ok, ko) => { const r = s().get(key); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
         (async () => { const whole = await ask('b:' + id); if (whole) return whole;
           const meta = await ask('c:' + id); if (!meta) throw new Error('no record of ' + id);
           const parts = []; for (let i = 0; i < meta.chunks; i++) parts.push(await ask('c:' + id + ':' + i)); return new Blob(parts, { type: meta.type }); })()
-          .then((b) => { o.result.close(); window.__l5.blob = b; done(b.size); }, (e) => { o.result.close(); done(String(e)); }); };`, assetId);
+          .then((b) => { o.result.close(); window.__l5.blob = b; done(b.size); }, (e) => { o.result.close(); done(String(e)); }); };`, assetId, storagePrefix + 'kadr');
     if (typeof got !== 'number') throw new Error(`the stored file ${assetId} could not be read: ${got}`);
     return pull(name);
   }
