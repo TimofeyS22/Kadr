@@ -46,8 +46,9 @@ if (process.env.SERVER_REEL_LIVE === '1') test('public Russian speech makes an u
   const started = Date.now();
   await page.getByRole('button', { name: 'Upload audio and make the reel', exact: true }).click();
   await expect(page.locator('.reel-done')).toContainText(/Captions: [1-9]\d* words/, { timeout: 90_000 });
-  await expect(page.locator('.clip-caption').first()).toBeVisible();
-  await expect(page.locator('.clip-text').first()).toBeVisible();
+  // On phones the open Reel sheet folds the timeline; clips remain mounted for Undo.
+  await expect(page.locator('.clip-caption').first()).toBeAttached();
+  await expect(page.locator('.clip-text').first()).toBeAttached();
   await expect.poll(() => deleteStatuses).toEqual([204]);
   expect(uploads).toEqual(['audio/wav']);
   expect(localModels).toHaveLength(0);
