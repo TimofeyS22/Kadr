@@ -9,7 +9,13 @@
     scroll-padding-block: var(--space-2);
   }
 
-  /* Export's action sits above the scroll viewport. Leave room for keyboard focus to clear it. */
+  /* Keep transient editor messages over the preview while the inspector is open. */
+  #root:has(> .ck-editor > .ck-panel) > .ck-apptoasts {
+    left: 25%;
+    width: min(420px, calc(50vw - 2 * var(--space-4)));
+  }
+
+  /* The sticky export action covers the bottom of the viewport. Keep keyboard focus clear of it. */
   .ck-editor > .ck-panel .ck-panel-body:has(> .ck-panel-foot) {
     scroll-padding-block-end: calc(var(--touch) + 2 * var(--space-8));
   }
