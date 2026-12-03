@@ -3,7 +3,7 @@ import {
   LayoutGrid, SlidersHorizontal, Smile, Snowflake, Sparkles, Trash2, Type, Video, Volume2, WandSparkles, X,
   type LucideIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { findClip } from '../core/timeline';
 import { useEditor, type SheetId } from '../state/store';
@@ -38,12 +38,27 @@ const button = (x: Tool, desktop?: 'compact' | 'wide' | 'catalog', onClick = x.r
 
 const DESKTOP_TOOLBAR = '(min-width: 900px) and (hover: hover) and (pointer: fine)';
 
+/** Safari's keyboard setting can skip buttons on Tab. Keep every catalog action reachable while the dialog is open. */
+function moveCatalogFocus(e: KeyboardEvent<HTMLElement>) {
+  if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return;
+  const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+  const current = buttons.findIndex(button => button === document.activeElement);
+  const step = e.shiftKey ? -1 : 1;
+  const next = current === -1
+    ? (e.shiftKey ? buttons.at(-1) : buttons[0])
+    : buttons[(current + step + buttons.length) % buttons.length];
+  if (!next) return;
+  e.preventDefault();
+  next.focus();
+}
+
 function AllTools({ open, onClose, groups }: { open: boolean; onClose: () => void; groups: ToolGroup[] }) {
   // Put the desktop dialog next to the whole editor so the sheet's inert handling covers the header and preview.
   const desktop = useMedia(DESKTOP_TOOLBAR);
   const host = desktop ? document.querySelector('.ck-editor') : null;
   const panel = (
-    <Sheet open={open} title={t('All tools')} closeLabel={t('Close')} closeIcon={<X aria-hidden />} onClose={onClose}>
+    <Sheet open={open} title={t('All tools')} closeLabel={t('Close')} closeIcon={<X aria-hidden />} onClose={onClose}
+      onKeyDown={desktop ? moveCatalogFocus : undefined}>
       <div className="ck-editor-all">
         {open && groups.map(({ title, tools }) => (
           <div className="ck-toolgrid" key={title}>

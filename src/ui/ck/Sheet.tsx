@@ -2,7 +2,7 @@
 // It is a dialog to a screen reader, takes the focus and gives it back, closes on Escape, on a tap outside and on a
 // swipe of its header down, like the sheets of the system (docs/09 Q2). It lives inside its host, which is `position:
 // relative` or fixed to the screen.
-import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type KeyboardEventHandler, type PointerEvent, type ReactNode } from 'react';
 import { giveBack, opener, watchPressed } from './focus';
 
 interface Props {
@@ -12,12 +12,13 @@ interface Props {
   closeLabel: string;
   closeIcon: ReactNode;
   onClose: () => void;
+  onKeyDown?: KeyboardEventHandler<HTMLElement>;
   children: ReactNode;
 }
 
 const SLOP = 6;
 
-export function Sheet({ open, title, closeLabel, closeIcon, onClose, children }: Props) {
+export function Sheet({ open, title, closeLabel, closeIcon, onClose, onKeyDown, children }: Props) {
   const panel = useRef<HTMLElement>(null);
   const back = useRef<Element | null>(null);
   const drag = useRef<{ y0: number; y: number; t: number; v: number; on: boolean } | null>(null);
@@ -88,7 +89,10 @@ export function Sheet({ open, title, closeLabel, closeIcon, onClose, children }:
     <div className="ck-sheet-layer" data-open={open} inert={!open} aria-hidden={!open}>
       <div className="ck-scrim" onClick={onClose} />
       <section ref={panel} className="ck-sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
-        onKeyDown={(e) => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.stopPropagation(); onClose(); } }}>
+        onKeyDown={(e) => {
+          onKeyDown?.(e);
+          if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.stopPropagation(); onClose(); }
+        }}>
         <header className="ck-sheet-head" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
           <h2>{title}</h2>
           <button type="button" className="ck-ib" aria-label={closeLabel} onClick={onClose}>{closeIcon}</button>
