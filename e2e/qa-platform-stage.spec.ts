@@ -102,6 +102,10 @@ test('a project made on the candidate is not on the live site, nor the other way
   await page.goto(next.href);
   await page.getByRole('radio', { name: 'RU' }).click();
   await expect(page.getByRole('button', { name: 'Новый проект' })).toBeVisible();
+  // Read the underlying keys before the next page's test setup can seed the live locale again.
+  expect(await page.evaluate(() => ({
+    live: localStorage['kadr.locale'], candidate: localStorage['next:kadr.locale'],
+  }))).toEqual({ live: 'en', candidate: 'ru' });
   await page.goto(live.href);
   await expect(page.getByRole('button', { name: 'New project' }), 'the live site keeps its own language').toBeVisible();
   const names = await page.evaluate(async () => (indexedDB.databases ? (await indexedDB.databases()).map((d) => d.name).sort() : null));
