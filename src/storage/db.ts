@@ -129,45 +129,59 @@ export async function listProjects(): Promise<ProjectMeta[]> {
 // page unloads: a split made half a second before a reload was lost (docs/11 QA). localStorage is synchronous and
 // survives; the journal is dropped once the IndexedDB save of that very version lands, and replayed on the next open.
 const JOURNAL = 'kadr.journal';
+const JOURNAL_PREFIX = `${JOURNAL}:`;
+const journalKey = (id: string) => JOURNAL_PREFIX + id;
 let journalSeq = 0;
 /** `base`: the stored revision the edits were made on (journals before v1.6.2 have none: their time is compared). */
 type Journal = { seq: number; project: Project; base?: number };
 
-function readJournal(id: string): Journal | null {
+function readJournal(key: string): Journal | null {
   try {
-    const j = JSON.parse(localStorage.getItem(JOURNAL) ?? 'null') as Journal | null;
-    return j?.project?.id === id ? j : null;
+    const j = JSON.parse(localStorage.getItem(key) ?? 'null') as Journal | null;
+    return typeof j?.project?.id === 'string' && Number.isFinite(j.seq) ? j : null;
   } catch { return null; }
+}
+
+function projectJournals(id: string): Journal[] {
+  return [readJournal(journalKey(id)), readJournal(JOURNAL)]
+    .filter((j): j is Journal => j?.project.id === id)
+    .sort((a, b) => b.seq - a.seq);
 }
 
 /** Synchronously keeps this version of the project until `clearJournal(seq)`; returns the version number (0 if not kept). */
 export function journalProject(project: Project): number {
   const seq = Date.now() * 1000 + (journalSeq++ % 1000);
-  try { localStorage.setItem(JOURNAL, JSON.stringify({ seq, project, base: seen.get(project.id) ?? 0 } satisfies Journal)); return seq; }
+  // Distinct projects can have outstanding IndexedDB saves in different tabs. Each needs its own recovery copy.
+  try { localStorage.setItem(journalKey(project.id), JSON.stringify({ seq, project, base: seen.get(project.id) ?? 0 } satisfies Journal)); return seq; }
   catch (e) { console.warn('Unsaved edits could not be journaled', e); return 0; }
 }
 
 /** Drops the journal if it still holds version `seq` of project `id` (a newer edit keeps its own). */
 export function clearJournal(id: string, seq: number): void {
-  try { if (readJournal(id)?.seq === seq) localStorage.removeItem(JOURNAL); } catch { /* storage blocked */ }
+  try {
+    for (const key of [journalKey(id), JOURNAL]) {
+      const j = readJournal(key);
+      if (j?.project.id === id && j.seq === seq) localStorage.removeItem(key);
+    }
+  } catch { /* storage blocked */ }
 }
 
 export async function loadProject(id: string): Promise<Project | undefined> {
   const stored = await get<Stored>(`p:${id}`, store);
-  const j = readJournal(id);
+  const journals = projectJournals(id);
+  // Only replay edits if nothing was saved after them (V-120). An absent project was deleted (S-1-1).
+  const j = stored && journals.find((entry) => entry.base !== undefined
+    ? (stored.rev ?? 0) === entry.base : stored.updatedAt < Math.floor(entry.seq / 1000));
   if (j) {
-    // The page went away before these edits reached IndexedDB. Only if nothing was saved after them: a journal left by
-    // a save that failed was replayed over later edits, which were lost (audit V-120).
-    // A project no longer stored was deleted: its journal does not bring it back without its media (S-1-1).
-    const fresh = !!stored && (j.base !== undefined ? (stored.rev ?? 0) === j.base : stored.updatedAt < Math.floor(j.seq / 1000));
-    if (fresh) {
-      seen.set(id, stored.rev ?? 0);
-      // A full disk must not stand between the person and their project (audit V-107): it opens, the journal stays.
-      await saveProject(j.project).then(() => clearJournal(id, j.seq), (e) => console.warn('the journal could not be written back', e));
-      return j.project;
-    }
-    clearJournal(id, j.seq);
+    seen.set(id, stored.rev ?? 0);
+    // A full disk must not stand between the person and their project (audit V-107): it opens, the journal stays.
+    await saveProject(j.project).then(
+      () => { for (const entry of journals) clearJournal(id, entry.seq); },
+      (e) => console.warn('the journal could not be written back', e),
+    );
+    return j.project;
   }
+  for (const entry of journals) clearJournal(id, entry.seq);
   if (!stored) return undefined;
   seen.set(id, stored.rev ?? 0);
   return bare(stored);
@@ -222,10 +236,10 @@ export function forgetProject(id: string): void { seen.delete(id); }
 export async function deleteProject(id: string): Promise<void> {
   // Read as it is: going through the journal wrote to storage first, and a full disk then refused the delete (audit V-107).
   const stored = await get<Stored>(`p:${id}`, store);
-  const j = readJournal(id);
-  const media = new Set([stored, j?.project].flatMap((p) => (p ? [...Object.keys(p.assets), ...Object.values(p.fonts ?? {}).map((f) => f.blobId)] : [])));
+  const journals = projectJournals(id);
+  const media = new Set([stored, ...journals.map((j) => j.project)].flatMap((p) => (p ? [...Object.keys(p.assets), ...Object.values(p.fonts ?? {}).map((f) => f.blobId)] : [])));
   await Promise.all([...media].map(deleteBlob));
-  if (j) clearJournal(id, j.seq);
+  for (const entry of journals) clearJournal(id, entry.seq);
   await Promise.all((await keys(store)).filter((k) => typeof k === 'string' && k.startsWith(`t:${id}:`)).map((k) => del(k, store)));
   await del(`p:${id}`, store);
   seen.delete(id);
@@ -359,10 +373,22 @@ export async function collectOrphans(): Promise<number> {
     const p = await get<Stored>(k, store);
     if (p) hold(p);
   }
-  try {
-    const j = JSON.parse(localStorage.getItem(JOURNAL) ?? 'null') as Journal | null;
-    if (j?.project) hold(j.project);
-  } catch { /* no journal to honour */ }
+  const legacy = readJournal(JOURNAL);
+  if (legacy) hold(legacy.project);
+  // Enumerate only our namespace. Check the current record before clearing a journal for a missing project.
+  const storedKeys = new Set(all);
+  const physicalPrefix = own(JOURNAL_PREFIX);
+  let localKeys: string[] = [];
+  try { localKeys = Object.keys(localStorage); } catch { /* storage blocked */ }
+  for (const key of localKeys) {
+    if (!key.startsWith(physicalPrefix)) continue;
+    const id = key.slice(physicalPrefix.length);
+    const j = readJournal(journalKey(id));
+    if (j?.project.id !== id) continue;
+    const projectKey = `p:${id}`;
+    if (storedKeys.has(projectKey) || await get<Stored>(projectKey, store)) hold(j.project);
+    else clearJournal(id, j.seq);
+  }
   const orphans = new Set(all.flatMap((k) => (typeof k === 'string' && /^[bwc]:/.test(k) ? [k.split(':')[1]] : [])).filter((id) => !used.has(id)));
   await Promise.all([...orphans].map(deleteBlob));
   return orphans.size;

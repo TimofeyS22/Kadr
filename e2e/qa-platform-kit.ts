@@ -190,7 +190,10 @@ export async function putProject<T>(page: Page, edit: (p: T) => void) {
   edit(p);
   await page.evaluate(async (next) => {
     const id = /#\/p\/([\w-]+)/.exec(location.hash)![1];
-    localStorage.removeItem('kadr.journal'); // the saved version is the one to open
+    // The saved version is the one to open; don't discard another project's pending copy.
+    localStorage.removeItem(`kadr.journal:${id}`);
+    const legacy = JSON.parse(localStorage.getItem('kadr.journal') ?? 'null') as { project?: { id?: string } } | null;
+    if (legacy?.project?.id === id) localStorage.removeItem('kadr.journal');
     const db = await new Promise<IDBDatabase>((res, rej) => { const r = indexedDB.open('kadr'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
     await new Promise<void>((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(next, `p:${id}`); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
     db.close();

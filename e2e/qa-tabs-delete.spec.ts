@@ -88,7 +88,7 @@ test('deleted on the home screen of another tab: the open tab says so and never 
   await home.reload();
   await expect(home.getByRole('button', { name: 'New project' })).toBeVisible();
   await expect(home.getByRole('button', { name: /^Open / }), 'not back in the list of the tab that deleted it').toHaveCount(0);
-  expect(await page.evaluate(() => localStorage.getItem('kadr.journal')), 'no journal left to bring it back').toBeNull();
+  expect(await page.evaluate((projectId) => localStorage.getItem(`kadr.journal:${projectId}`), id), 'no journal left to bring it back').toBeNull();
   expect(errors, 'uncaught errors').toEqual([]);
 });
 
