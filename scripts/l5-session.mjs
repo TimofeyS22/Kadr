@@ -100,6 +100,11 @@ async function playwright(out) {
     if (method === 'POST' && tail === '/element') return { 'element-6066-11e4-a52e-4f735466cecf': encodeURIComponent(body.value) };
     const el = /^\/element\/([^/]+)\/screenshot$/.exec(tail);
     if (method === 'GET' && el) return b64(await current.locator(decodeURIComponent(el[1])).first().screenshot());
+    const keyed = /^\/element\/([^/]+)\/value$/.exec(tail);
+    if (method === 'POST' && keyed && body.text === '\uE00D') {
+      await current.locator(decodeURIComponent(keyed[1])).first().press('Space');
+      return null;
+    }
     if (method === 'GET' && tail === '/window') return handle(current);
     if (method === 'POST' && tail === '/window/new') { const p = await context.newPage(); pages.push(p); return { handle: handle(p), type: 'tab' }; }
     if (method === 'POST' && tail === '/window') { current = pages[Number(body.handle.slice(3))]; await current.bringToFront(); return null; }
@@ -171,6 +176,13 @@ export async function connect({ url, out, port = Number(process.env.L5_PORT ?? 4
   const has = (names) => js(`${FIND} return !!el;`, [names].flat());
   /** Clicks a control by name once it is on screen. */
   const tap = (names, ms = 30_000) => waitFor(`"${[names].flat()[0]}"`, () => js(`${FIND} if (!el) return false; el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); el.click(); return true;`, [names].flat()), ms);
+  /** Send a trusted Space through WebDriver. A scripted click does not unlock iOS audio. */
+  async function pressSpace(selector) {
+    await js("document.querySelector(arguments[0]).focus({ preventScroll: true })", selector);
+    const el = await call('POST', `${S}/element`, { using: 'css selector', value: selector });
+    const space = '\uE00D';
+    await call('POST', `${S}/element/${Object.values(el)[0]}/value`, { text: space, value: [space] });
+  }
   const checked = (names) => js(`${FIND} return !!el && (el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-pressed') === 'true' || el.checked === true);`, [names].flat());
   const count = (css) => js('return document.querySelectorAll(arguments[0]).length', css);
   const closeTools = () => js("const c = document.querySelector('[aria-label=\"Back: close tools\"],[aria-label=\"Назад: закрыть инструменты\"],[aria-label=\"Close tools\"],[aria-label=\"Закрыть инструменты\"]'); if (c) c.click();");
@@ -393,7 +405,7 @@ export async function connect({ url, out, port = Number(process.env.L5_PORT ?? 4
     await call('DELETE', S).catch(() => undefined);
     driver.kill();
   }
-  return { url, out, session, S, call, js, jsAsync, shot, waitFor, has, tap, checked, count, closeTools, selectClip, tool, idle, seek, usage, watch, page, push, home, fresh, settled, projectId, leave, cleanup, setSwitch, exportAs, pull, pullAsset, previewShot, close, toolOn, stored, timelineLength, exactAt, enabled, openFirst };
+  return { url, out, session, S, call, js, jsAsync, shot, waitFor, has, tap, pressSpace, checked, count, closeTools, selectClip, tool, idle, seek, usage, watch, page, push, home, fresh, settled, projectId, leave, cleanup, setSwitch, exportAs, pull, pullAsset, previewShot, close, toolOn, stored, timelineLength, exactAt, enabled, openFirst };
 }
 
 // ---------- on the Mac ----------

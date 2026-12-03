@@ -79,10 +79,13 @@ await sweep({
         await c.fresh(['speech_ru.mp4']);
         t.importS = (Date.now() - t0) / 1000;
         // The sound: the audio context the preview plays through, caught as the app connects its nodes.
-        await c.js("const k = AudioNode.prototype.connect; AudioNode.prototype.connect = function (...a) { window.__l5.ctx = this.context; return k.apply(this, a); };");
-        await c.tap('Play');
+        await c.js(`const play = document.querySelector('.ck-play');
+          play.addEventListener('click', e => { window.__l5.trustedPlay = e.isTrusted; }, { once: true });
+          const k = AudioNode.prototype.connect;
+          AudioNode.prototype.connect = function (...a) { window.__l5.ctx = this.context; return k.apply(this, a); };`);
+        await c.pressSpace('.ck-play');
         await sleep(2000);
-        const played = await c.js("const x = window.__l5.ctx; return { drawn: window.__kadrPerf?.drawn ?? 0, audio: x ? x.state : null, audioTime: x ? x.currentTime : 0 };");
+        const played = await c.js("const x = window.__l5.ctx; return { drawn: window.__kadrPerf?.drawn ?? 0, audio: x ? x.state : null, audioTime: x ? x.currentTime : 0, trusted: window.__l5.trustedPlay === true };");
         await sleep(1000);
         const later = await c.js("const x = window.__l5.ctx; return { drawn: window.__kadrPerf?.drawn ?? 0, audioTime: x ? x.currentTime : 0 };");
         await c.tap('Pause').catch(() => undefined);
@@ -108,6 +111,7 @@ await sweep({
       judge: (m) => [
         atMost('импорт до клипа', m.importS, 60, ' с'),
         atLeast('превью: кадров за 1 с', m.later.drawn - m.played.drawn, 20),
+        holds('превью: доверенный запуск клавишей', m.played.trusted, m.played.trusted, 'да'),
         equals('превью: звук играет (AudioContext)', m.played.audio, 'running'), atLeast('превью: звук идёт', Math.round((m.later.audioTime - m.played.audioTime) * 10) / 10, 0.8, ' с'),
         holds('разрез и текст сохранены', m.saved, m.saved, 'да'),
         ...wholeFile(m.file, { duration: m.length, tolerance: 0.1, minHeight: 1080 }), atLeast('звук в файле слышен (пик)', m.sound.max, -30, ' дБ'),
