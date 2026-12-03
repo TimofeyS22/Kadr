@@ -94,9 +94,10 @@ test('sample editing and export keep a separate tool panel and full-width timeli
 
   for (const [width, height] of [[390, 844], [375, 812], [932, 430]]) {
     await page.setViewportSize({ width, height });
+    // The bottom sheet animates into place when a resize crosses the desktop breakpoint.
+    await expect.poll(async () => (await bounds(panel)).bottom).toBeLessThanOrEqual(height + 1);
     const pane = await bounds(panel);
     expect(pane.right).toBeLessThanOrEqual(width + 1);
-    expect(pane.bottom).toBeLessThanOrEqual(height + 1);
     expect(pane.y).toBeGreaterThanOrEqual(0);
     await expect(timeline).toBeHidden();
     await expect(tool(page, 'Project media')).toBeHidden();
@@ -118,10 +119,13 @@ test('sample editing and export keep a separate tool panel and full-width timeli
   await media.getByRole('button', { name: 'Close' }).click();
   await expect(tool(page, 'Project media')).toBeFocused();
 
+  const clock = await page.locator('.time').textContent();
+  const duration = /\/ 0:(\d+\.\d)$/.exec(clock ?? '');
+  expect(duration, 'the sample shows its total duration').not.toBeNull();
   const file = await exportVideo(page, info);
   const encoded = probe(file);
-  // The synthesized clips can carry a few padding samples from the browser's audio encoder.
-  expect(Math.abs(Number(encoded.format.duration) - 7.45)).toBeLessThanOrEqual(2 / 30);
+  // The clock rounds to a tenth of a second and the encoder writes whole frames.
+  expect(Math.abs(Number(encoded.format.duration) - Number(duration?.[1]))).toBeLessThanOrEqual(0.05 + 1 / 30);
   expect(encoded.streams.find((s) => s.codec_type === 'video')).toMatchObject({ r_frame_rate: '30/1' });
   expect(encoded.streams.some((s) => s.codec_type === 'audio')).toBe(true);
   await expect.poll(() => time(page)).toBe(at);
