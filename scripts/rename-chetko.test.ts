@@ -43,7 +43,7 @@ describe('the rename Kadr → Chetko (docs/17 Ч5)', () => {
     for (const s of ["'Install Chetko': 'Установить «Чётко»'", "'«Чётко» обновилось. Перезагружаем страницу…'", '«Чётко» определило само', '«Чётко» само берёт модель']) expect(ru).toContain(s);
     expect(ru).not.toMatch(/«Чётко» (обновился|определил сам|сам берёт)/);
     const site = renamed.get('seo/tasks.ts')!;
-    expect(site).toContain("hubTitle: 'Чётко — бесплатный видеоредактор в браузере телефона'");
+    expect(site).toContain("hubTitle: 'Чётко — бесплатный видеоредактор в браузере'");
     expect(site).toContain('| Чётко');
     expect(renamed.get('seo/legal.ts')).toContain('Само «Чётко» — с этого сайта (GitHub Pages). После первого визита оно работает');
   });
