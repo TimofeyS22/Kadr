@@ -24,6 +24,43 @@ describe('caption pages', () => {
     expect(captionAt(c, 2.4)?.active).toBe(1);
   });
 
+  it('only reads nearby page timings on warm frames of a long immutable caption', () => {
+    let reads = 0;
+    const c = { wordsPerPage: 3, words: Array.from({ length: 10_800 }, (_, i) => Object.freeze({
+      get t0() { reads++; return i * 0.4; },
+      t1: i * 0.4 + 0.35,
+      text: `word ${i}`,
+    })) };
+    Object.freeze(c.words);
+    captionAt(c, 0);
+    reads = 0;
+    expect(captionAt(c, 4319.7)).toMatchObject({ words: ['word 10797', 'word 10798', 'word 10799'], active: 2, shown: 3 });
+    expect(reads).toBeLessThan(40);
+  });
+
+  it('refreshes pages after text edits and page size changes', () => {
+    const c = produce({ words: words.map((word) => ({ ...word })), wordsPerPage: 5 }, () => {});
+    expect(captionAt(c, 0.5)?.words).toEqual(['Hello', 'there.']);
+    const edited = produce(c, (draft) => { draft.words[1].text = 'again.'; });
+    const resized = produce(edited, (draft) => { draft.wordsPerPage = 1; });
+    expect(captionAt(edited, 0.5)?.words).toEqual(['Hello', 'again.']);
+    expect(captionAt(resized, 0.5)?.words).toEqual(['again.']);
+    expect(captionAt(c, 0.5)?.words).toEqual(['Hello', 'there.']);
+  });
+
+  it('uses the first covering page when imported page starts are unordered', () => {
+    const c = { words: [w(0, 1.5, 'first'), w(2, 2.5, 'second'), w(1, 1.5, 'third')], wordsPerPage: 1 };
+    expect(captionAt(c, 1.25)?.words).toEqual(['first']);
+  });
+
+  it('does not retain page breaks when a frozen array holds mutable words', () => {
+    const c = { words: [w(0, 0.4, 'Hello'), w(0.4, 0.8, 'there.')], wordsPerPage: 5 };
+    Object.freeze(c.words);
+    expect(captionAt(c, 0.5)?.words).toEqual(['Hello', 'there.']);
+    c.words[0].text = 'Hello.';
+    expect(captionAt(c, 0.5)?.words).toEqual(['there.']);
+  });
+
   it('layouts: phrase, word by word, highlight, reveal (v1.0)', () => {
     const c: { wordsPerPage: number; highlight: string | null; reveal?: boolean } = { wordsPerPage: 3, highlight: '#ff0000' };
     for (const l of CAPTION_LAYOUTS) { setCaptionLayout(c, l, '#00ff00'); expect(captionLayout(c)).toBe(l); }

@@ -20,6 +20,34 @@ export function captionPages(words: CaptionWord[], maxWords: number, maxGap = 0.
   return pages;
 }
 
+// The editor's committed word arrays are immutable and can outlive a clip style change or an undo.
+const captionPageCache = new WeakMap<CaptionWord[], { maxWords: number; pages: CaptionWord[][]; ordered: boolean }>();
+
+function pageAt(words: CaptionWord[], maxWords: number, t: number): CaptionWord[] | undefined {
+  let index = captionPageCache.get(words);
+  if (!index || !Object.is(index.maxWords, maxWords)) {
+    const pages = captionPages(words, maxWords);
+    const ordered = pages.every((p, i) => i === 0 || p[0].t0 >= pages[i - 1][0].t0);
+    index = { maxWords, pages, ordered };
+    if (Object.isFrozen(words) && words.every(Object.isFrozen)) captionPageCache.set(words, index);
+  }
+  const { pages, ordered } = index;
+  const covers = (p: CaptionWord[], i: number) => {
+    const next = pages[i + 1];
+    return t >= p[0].t0 && t < Math.min(p[p.length - 1].t1 + 0.5, next ? next[0].t0 : Infinity);
+  };
+  // Legacy subtitle data may have unordered page starts. Preserve its first matching page.
+  if (!ordered) return pages.find(covers);
+  let lo = 0, hi = pages.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (pages[mid][0].t0 <= t) lo = mid + 1;
+    else hi = mid;
+  }
+  const page = pages[lo - 1];
+  return page && covers(page, lo - 1) ? page : undefined;
+}
+
 /**
  * Page shown at clip-local time `t`: its words, the index of the word being spoken (-1 between words), how many of its
  * words have started (`shown`, for word-by-word reveal) and the seconds since the page appeared (`since`). v1.5: the
@@ -27,21 +55,14 @@ export function captionPages(words: CaptionWord[], maxWords: number, maxGap = 0.
  * fills and words that come in.
  */
 export function captionAt(c: Pick<CaptionClip, 'words' | 'wordsPerPage'>, t: number): { words: string[]; active: number; shown: number; since: number; wordSince: number; wordDur: number } | null {
-  const pages = captionPages(c.words, Math.max(1, c.wordsPerPage));
-  for (let i = 0; i < pages.length; i++) {
-    const p = pages[i];
-    const next = pages[i + 1];
-    const end = Math.min(p[p.length - 1].t1 + 0.5, next ? next[0].t0 : Infinity);
-    if (t >= p[0].t0 && t < end) {
-      const shown = p.filter((w) => w.t0 <= t).length;
-      const last = p[Math.max(0, shown - 1)];
-      return {
-        words: p.map((w) => w.text), active: p.findIndex((w) => t >= w.t0 && t < w.t1),
-        shown, since: t - p[0].t0, wordSince: t - last.t0, wordDur: Math.max(0.05, last.t1 - last.t0),
-      };
-    }
-  }
-  return null;
+  const page = pageAt(c.words, Math.max(1, c.wordsPerPage), t);
+  if (!page) return null;
+  const shown = page.filter((w) => w.t0 <= t).length;
+  const last = page[Math.max(0, shown - 1)];
+  return {
+    words: page.map((w) => w.text), active: page.findIndex((w) => t >= w.t0 && t < w.t1),
+    shown, since: t - page[0].t0, wordSince: t - last.t0, wordDur: Math.max(0.05, last.t1 - last.t0),
+  };
 }
 
 /**
