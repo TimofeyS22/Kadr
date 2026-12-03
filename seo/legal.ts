@@ -19,18 +19,18 @@ export interface LegalPage { title: string; description: string; h1: string; int
 export const PRIVACY: Record<Lang, LegalPage> = {
   ru: {
     title: 'Конфиденциальность — «Чётко»',
-    description: 'Как «Чётко» обрабатывает данные на устройстве и что отправляется на сервер при создании русских субтитров по вашему выбору.',
+    description: 'Как «Чётко» обрабатывает данные на устройстве и что отправляется на сервер при распознавании русской речи по вашему выбору.',
     h1: 'Конфиденциальность',
-    intro: '«Чётко» обрабатывает медиа на вашем устройстве по умолчанию. При создании русских субтитров вы можете отдельно выбрать обработку звука на нашем сервере.',
+    intro: '«Чётко» обрабатывает медиа на вашем устройстве по умолчанию. При создании субтитров или рилса на русском вы можете отдельно выбрать обработку звука на нашем сервере.',
     sections: [
       { h: 'Что обрабатывается на устройстве', items: [
         'Видео, фото и звук остаются на устройстве при импорте, монтаже, наложении эффектов и экспорте.',
-        'Распознавание речи по умолчанию работает в браузере. «Рилс в 1 тап» и удаление пауз и слов-паразитов всегда обрабатывают звук на устройстве.',
+        'Распознавание речи по умолчанию работает в браузере. Удаление пауз и сам монтаж рилса выполняются на устройстве.',
         'Удаление фона, скрытие лиц, авторефрейм, шумоподавление — тоже на устройстве.',
       ] },
       { h: 'Распознавание русской речи на сервере', items: [
-        'Если выбрать «На сервере» и нажать «Отправить звук и создать субтитры», «Чётко» отправит на наш сервер подготовленную звуковую дорожку выбранных отрезков. Исходные файлы видео, фото и проекта остаются на устройстве.',
-        'Мы удаляем звук после обработки. Результат распознавания хранится на сервере до 15 минут. Готовые субтитры сохраняются в проекте на устройстве.',
+        'Если выбрать «На сервере» и нажать «Отправить звук и создать субтитры» или «Отправить звук и сделать рилс», «Чётко» отправит подготовленную дорожку в пределах выбранного диапазона. Для рилса и субтитров по своему тексту распознаётся весь проект, а ваш текст сопоставляется со словами на устройстве. Исходные файлы видео, фото и проекта остаются на устройстве.',
+        'Мы удаляем звук после обработки. Результат распознавания хранится на сервере до 15 минут. Готовый монтаж и субтитры сохраняются в проекте на устройстве.',
       ] },
       { h: 'Что скачивается и откуда', items: [
         'Сам Само «Чётко» — с этого сайта (GitHub Pages). После первого визита оно работает и без интернета.',
@@ -53,18 +53,18 @@ export const PRIVACY: Record<Lang, LegalPage> = {
   },
   en: {
     title: 'Privacy — Chetko',
-    description: 'How Chetko processes data on your device and what it sends to the server if you choose server recognition for Russian captions.',
+    description: 'How Chetko processes data on your device and what it sends to the server if you choose server recognition for Russian speech.',
     h1: 'Privacy',
-    intro: 'Chetko processes your media on your device by default. When creating Russian captions, you can separately choose to process audio on our server.',
+    intro: 'Chetko processes your media on your device by default. When making captions or a reel in Russian, you can choose to process audio on our server.',
     sections: [
       { h: 'What is processed on the device', items: [
         'Video, photos and audio stay on your device during import, editing, effects and export.',
-        'Speech recognition runs in your browser by default. Reel in 1 tap and removing pauses and filler words always process audio on your device.',
+        'Speech recognition runs in your browser by default. Removing pauses and editing the reel run on your device.',
         'Background removal, face hiding, auto reframe and noise reduction run on the device too.',
       ] },
       { h: 'Russian speech recognition on the server', items: [
-        'When you choose “On the server” and press “Upload audio and create captions”, Chetko sends a prepared audio track for the selected sections to our server. Original video, photo and project files stay on your device.',
-        'We delete audio after processing. The recognition result is kept on the server for up to 15 minutes. Your finished captions are saved in the project on your device.',
+        'When you choose “On the server” and press “Upload audio and create captions” or “Upload audio and make the reel”, Chetko sends prepared audio for the selected range. Reels and captions from your own text use audio from the whole project. Your text is matched to speech on your device. Original video, photo and project files stay on your device.',
+        'We delete audio after processing. The recognition result is kept on the server for up to 15 minutes. The edited reel and captions are saved in the project on your device.',
       ] },
       { h: 'What is downloaded, and from where', items: [
         'Chetko itself, from this site (GitHub Pages). After the first visit it works offline.',

@@ -673,9 +673,10 @@ async function transcribeWith(
  * Captions with the words of `script` and the timing of the speech (docs/09 S1), computed in the speech worker.
  * Null when the text does not belong to this speech: the caller keeps the recognized words.
  */
-export async function alignToScript(script: string, tr: Transcript): Promise<ScriptCaptions | null> {
+export async function alignToScript(script: string, tr: Transcript, signal: AbortSignal): Promise<ScriptCaptions | null> {
   if (!script.trim() || !tr.words.length) return null;
-  const r = await request(getWorker(), { type: 'align', id: 0, script, words: tr.words, speech: tr.speech });
+  signal.throwIfAborted();
+  const r = await request(getWorker(), { type: 'align', id: 0, script, words: tr.words, speech: tr.speech }, undefined, signal);
   if (r.type === 'error') throw new Error(r.message);
   return r.type === 'aligned' ? r.result : null;
 }

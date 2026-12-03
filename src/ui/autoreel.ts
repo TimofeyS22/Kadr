@@ -1,5 +1,6 @@
 // "Reel in one tap" (docs/08 A): runs the plan from core/autoreel on the open project. Every change is its own
 // history step, so "Undo all" (and plain undo) walks it back; a cancel mid-way restores the project as it was.
+import { produce } from 'immer';
 import { fillerCuts, fitWordsToPauses, hookClip, hookText, jumpZoom, pauseCuts, soundMainClips, withoutIndices } from '../core/autoreel';
 import { captionLayout, setCaptionLayout } from '../core/captions';
 import { createAudioClip, createCaptionClip } from '../core/defaults';
@@ -9,6 +10,8 @@ import { cutTimelineRanges, endWithContent, mainTrack, placeClip, projectDuratio
 import type { CaptionWord, Project } from '../core/types';
 import type { AsrChoice, CaptionProgress, DownloadConsent, ModelDownload } from '../engine/captions';
 import { MediaError, PEAKS_PER_SEC, waveform } from '../engine/media';
+import { SERVER_SPEECH_MAX_SECONDS, serverSpeechTooLong } from '../engine/serverSpeech';
+import { SERVER_SPEECH_LABELS } from './speechExecution';
 import { player } from '../engine/player';
 import { t } from '../lib/i18n';
 import { errorMessage, track } from '../lib/telemetry';
@@ -29,6 +32,7 @@ export interface ReelReport {
   hook: string | null; music: string | null; musicError: string | null; noSpeech: boolean; seconds: number;
   /** Speech language used (id from CAPTION_LANGUAGES) and whether Kadr detected it. */
   language: string | null; detected: boolean;
+  original: Project; result: Project; session: number;
 }
 
 /** Whether the reel will listen to speech (and so needs the speech stages on its bar). */
@@ -47,49 +51,61 @@ function speechLabel(p: CaptionProgress): [string, string, number | null] {
  * The speech model download this reel would start with, for the question before it (audit V-181); null when the
  * model is on this device, or the reel does not listen to speech at all.
  */
-export async function reelDownload(o: ReelOptions): Promise<ModelDownload | null> {
-  const p = editor().project;
-  if (!p || !reelUsesSpeech(o) || !soundMainClips(p).length) return null;
+export async function reelDownload(o: ReelOptions, p: Project): Promise<ModelDownload | null> {
+  if (!reelUsesSpeech(o) || !soundMainClips(p).length) return null;
   const { firstDownload } = await import('../engine/captions');
   return firstDownload(o.model, o.language || null);
 }
 
-/**
- * Runs the reel plan. Throws AbortError on cancel — and on "not now" to a model download (`consent`) — after undoing
- * whatever it had already changed.
- */
-export async function makeReel(o: ReelOptions, onProgress: (stage: string, label: string, f: number | null) => void, signal: AbortSignal, consent: DownloadConsent): Promise<ReelReport> {
-  const s = editor();
-  const p0 = s.project;
+/** Plans against the original timeline and publishes each history step together after the last cancellable await. */
+export async function makeReel(
+  o: ReelOptions, onProgress: (stage: string, label: string, f: number | null) => void, ac: AbortController,
+  speech: { device: DownloadConsent } | 'upload', previous?: ReelReport,
+): Promise<ReelReport> {
+  const { project: current, session } = editor();
+  const p0 = previous?.original ?? current;
   if (!p0 || !mainTrack(p0).clips.length) throw new MediaError('Add a video with speech first');
+  const signal = ac.signal;
+  if (previous && !canUndoReel(previous)) throw new DOMException('Cancelled', 'AbortError');
+  signal.throwIfAborted();
+  const before = projectDuration(p0);
+  if (speech === 'upload' && (!Number.isFinite(before) || before > SERVER_SPEECH_MAX_SECONDS)) throw serverSpeechTooLong();
   player.pause();
   const started = performance.now();
-  const r: ReelReport = { steps: 0, before: projectDuration(p0), after: 0, pauses: 0, fillers: 0, words: 0, zoomed: 0, hook: null, music: null, musicError: null, noSpeech: false, seconds: 0, language: null, detected: false };
-  /** One history step; counted only when it changed the project. */
+  const r: ReelReport = { steps: 0, before, after: 0, pauses: 0, fillers: 0, words: 0, zoomed: 0, hook: null, music: null, musicError: null, noSpeech: false, seconds: 0, language: null, detected: false, original: p0, result: p0, session };
+  const planned: Project[] = [];
   const step = (fn: (d: Project) => void) => {
-    const before = editor().project;
-    editor().commit(fn);
-    if (editor().project !== before) r.steps++;
+    const next = produce(r.result, fn);
+    if (next !== r.result) { planned.push(next); r.result = next; }
   };
-  const check = () => { if (signal.aborted) throw new DOMException('Cancelled', 'AbortError'); };
-  track('reel_started', { ...o, music: o.music ?? 'none', clips: mainTrack(p0).clips.length, seconds: Math.round(r.before) });
+  const unwatch = useEditor.subscribe((state) => {
+    if (state.project !== current || state.session !== session) ac.abort();
+  });
+  const check = () => signal.throwIfAborted();
+  track('reel_started', { ...o, execution: speech === 'upload' ? 'server' : 'device', music: o.music ?? 'none', clips: mainTrack(p0).clips.length, seconds: Math.round(r.before) });
   const awake = keepAwake(); // minutes of work: a dark screen would suspend it
   try {
     const clips = soundMainClips(p0);
     let words: CaptionWord[] = [];
     if (reelUsesSpeech(o) && clips.length) {
-      const { transcribeProject } = await import('../engine/captions');
-      const tr = await transcribeProject(p0, o.model, o.language || null, (pr) => onProgress(...speechLabel(pr)), signal, consent);
+      const { transcribeProject, transcribeProjectOnServer } = await import('../engine/captions');
+      const tr = speech === 'upload'
+        ? await transcribeProjectOnServer(p0, (phase) => onProgress(phase, t(SERVER_SPEECH_LABELS[phase]), null), signal, null)
+        : await transcribeProject(p0, o.model, o.language || null, (pr) => onProgress(...speechLabel(pr)), signal, speech.device);
       words = tr.words;
       r.language = tr.language;
       r.detected = tr.detected;
     }
     r.noSpeech = !words.length;
     check();
-    onProgress('pauses', t('Finding pauses…'), null);
     const peaks = new Map<string, Float32Array>();
-    for (const c of clips) peaks.set(c.id, await waveform(soundAssetId(c)));
-    check();
+    if (o.pauses || (o.fillers && words.length)) {
+      onProgress('pauses', t('Finding pauses…'), null);
+      for (const c of clips) {
+        peaks.set(c.id, await waveform(soundAssetId(c)));
+        check();
+      }
+    }
     const filler = o.fillers && words.length
       ? fillerCuts(words, clips, (c) => peaks.get(c.id), PEAKS_PER_SEC)
       : { ranges: [] as [number, number][], indices: [] as number[] };
@@ -126,11 +142,13 @@ export async function makeReel(o: ReelOptions, onProgress: (stage: string, label
       // Music is a bonus: if it can't be fetched (offline), the reel is still done.
       try {
         onProgress('music', t('Adding music…'), 0);
-        const dur = projectDuration(editor().project!);
+        const dur = projectDuration(r.result);
         const pool = (await loadManifest()).tracks.filter((x) => x.mood === o.music);
+        check();
         const tr = pool.find((x) => x.duration >= dur) ?? [...pool].sort((a, b) => b.duration - a.duration)[0];
         if (tr) {
           const asset = await downloadLibraryTrack(tr, (f) => onProgress('music', t('Adding music…'), f), signal);
+          check();
           step((d) => {
             d.assets[asset.id] = asset;
             const c = createAudioClip(asset, 0);
@@ -148,7 +166,14 @@ export async function makeReel(o: ReelOptions, onProgress: (stage: string, label
         r.musicError = errorMessage(e);
       }
     }
-    r.after = projectDuration(editor().project!);
+    check();
+    if (previous && !canUndoReel(previous)) throw new DOMException('Cancelled', 'AbortError');
+    unwatch();
+    if (previous) undoReel(previous);
+    // No yielding while publishing: cancellation and other editor commands can only run between asynchronous stages.
+    for (const next of planned) editor().commit(() => next);
+    r.steps = planned.length;
+    r.after = projectDuration(r.result);
     r.seconds = (performance.now() - started) / 1000;
     track('reel_done', {
       steps: r.steps, seconds: Math.round(r.seconds), before: Math.round(r.before), after: Math.round(r.after),
@@ -160,16 +185,24 @@ export async function makeReel(o: ReelOptions, onProgress: (stage: string, label
     useEditor.setState({ time: 0 });
     return r;
   } catch (e) {
-    undoSteps(r.steps);
     if ((e as Error).name === 'AbortError') track('reel_cancelled', { steps: r.steps });
     else track('reel_failed', { error: (e as Error).message }); // the sink keeps it only if it is Kadr's own sentence (G-3)
     throw e;
   } finally {
+    unwatch();
     awake();
   }
 }
 
-/** Walks back the reel's own history steps (it made nothing else in between). */
-export function undoSteps(n: number): void {
-  for (let i = 0; i < n; i++) editor().undo();
+/** An older summary cannot undo someone else's edits or a reopened project's history. */
+function canUndoReel(r: ReelReport): boolean {
+  const s = editor();
+  return s.session === r.session && s.project === r.result && !s.locked
+    && (r.steps === 0 || s.past.at(-r.steps) === r.original);
+}
+
+export function undoReel(r: ReelReport): boolean {
+  if (!canUndoReel(r)) return false;
+  for (let i = 0; i < r.steps; i++) editor().undo();
+  return true;
 }

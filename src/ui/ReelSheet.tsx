@@ -9,8 +9,11 @@ import { t } from '../lib/i18n';
 import { errorMessage, track } from '../lib/telemetry';
 import { editor, useEditor } from '../state/store';
 import { finishPace, reportPace, startPace, type Pace } from '../core/pace';
+import { soundMainClips } from '../core/autoreel';
+import { SERVER_SPEECH_MAX_SECONDS } from '../engine/serverSpeech';
+import { SpeechExecutionPicker, useSpeechExecution } from './speechExecution';
 import { projectDuration } from '../core/timeline';
-import { DEFAULT_REEL, makeReel, reelDownload, reelUsesSpeech, undoSteps, type ReelOptions, type ReelReport } from './autoreel';
+import { DEFAULT_REEL, makeReel, reelDownload, reelUsesSpeech, undoReel, type ReelOptions, type ReelReport } from './autoreel';
 import { PaceBar, learnPace, speechStages } from './pace';
 import { Chips, Toggle, useSheetGuard } from './controls';
 import { ModelAsk, useModelAsk } from './modelAsk';
@@ -26,7 +29,11 @@ function loadOptions(): ReelOptions {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<ReelOptions> | null;
     // The model has no control here: always the one that reads the speech's language best (docs/20 ADR-С2). Before, it
     // came from the interface language, and Russian speech in an English interface was read by Whisper base.
-    return { ...DEFAULT_REEL, ...saved, model: 'auto' };
+    const opts = { ...DEFAULT_REEL };
+    for (const key of Object.keys(DEFAULT_REEL) as (keyof ReelOptions)[]) {
+      if (key !== 'model' && saved?.[key] !== undefined) Object.assign(opts, { [key]: saved[key] });
+    }
+    return opts;
   } catch { return { ...DEFAULT_REEL, model: 'auto' }; }
 }
 const saveOptions = (o: ReelOptions) => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* storage blocked */ } };
@@ -35,6 +42,11 @@ type Phase = { kind: 'setup' } | { kind: 'running'; label: string } | { kind: 'd
 
 export function ReelBody() {
   const [o, setO] = useState(loadOptions);
+  const project = useEditor((state) => state.project);
+  const speechExecution = useSpeechExecution();
+  const canListen = reelUsesSpeech(o) && !!project && soundMainClips(project).length > 0;
+  const server = canListen && speechExecution.availability === true && speechExecution.execution === 'server';
+  const exceedsServerLimit = !!project && projectDuration(project) > SERVER_SPEECH_MAX_SECONDS;
   const [phase, setPhase] = useState<Phase>({ kind: 'setup' });
   // The question before a model download (audit V-181). While it is on screen nothing runs: the sheet closes freely.
   const { asked, ask, answer } = useModelAsk();
@@ -54,40 +66,41 @@ export function ReelBody() {
     void run();
   }, []);
 
-  /**
-   * `opts`: a one-off change (the language picked after a run); the saved options stay as they are. `undo`: the steps
-   * of the reel this run replaces, walked back once the run really starts.
-   */
-  async function run(opts: ReelOptions = o, undo = 0) {
-    if (checking.current) return;
+  async function run(opts: ReelOptions = o, execute: 'device' | 'upload' = 'device', previous?: ReelReport) {
+    const { project: p, session } = editor();
+    if (checking.current || !p || (execute === 'upload' && (!server || exceedsServerLimit))) return;
+    if (previous && editor().project !== previous.result) return;
     const ac = new AbortController();
     abort.current = ac;
     let waited = false;
     let label = '';
+    checking.current = true;
     try {
-      // Before anything starts: the model this reel loads first, when this device does not keep it yet. "Not now"
-      // leaves the sheet and the project as they were, without a word.
-      checking.current = true;
-      const first = await reelDownload(opts).finally(() => { checking.current = false; });
+      // Only a click on the upload button can skip the local model preflight and authorize one remote run.
+      const first = execute === 'upload' ? null : await reelDownload(opts, previous?.original ?? p);
+      ac.signal.throwIfAborted();
       if (first && !(await ask(first))) return;
-      undoSteps(undo);
-      setPhase({ kind: 'running', label: t('Getting ready…') });
-      const p = editor().project;
-      const seconds = p ? projectDuration(p) : 0;
+      ac.signal.throwIfAborted();
+      if (editor().project !== p || editor().session !== session) return;
+      const seconds = projectDuration(previous?.original ?? p);
       const starts = startingModel(opts.model, opts.language || null);
-      const stages = speechStages(starts, seconds, { pauses: true, music: !!opts.music });
-      pace.current = startPace(reelUsesSpeech(opts) ? stages : stages.filter((s) => s.id === 'pauses' || s.id === 'music'), performance.now());
-      // A model that takes over later is asked about when it is needed; the wait for that answer is not this device's pace.
+      const stages = speechStages(starts, seconds, { pauses: opts.pauses || opts.fillers, music: !!opts.music });
+      pace.current = execute === 'upload' ? null
+        : startPace(reelUsesSpeech(opts) ? stages : stages.filter((s) => s.id === 'pauses' || s.id === 'music'), performance.now());
+      setPhase({ kind: 'running', label: t('Getting ready…') });
       const consent: DownloadConsent = { agreed: first?.model, ask: (d) => { waited = true; return ask(d); } };
       const report = await makeReel(opts, (stage, l, f) => {
         if (pace.current) reportPace(pace.current, stage, f, performance.now());
         if (l !== label) { label = l; setPhase({ kind: 'running', label: l }); }
-      }, ac.signal, consent);
+      }, ac, execute === 'upload' ? 'upload' : { device: consent }, previous);
       if (pace.current && !waited) learnPace(starts, seconds, finishPace(pace.current, performance.now()));
       setPhase({ kind: 'done', report });
     } catch (e) {
-      setPhase({ kind: 'setup' });
-      if ((e as Error).name !== 'AbortError') editor().toast(t('Could not make the reel: {error}', { error: errorMessage(e) }), 'error');
+      setPhase(previous ? { kind: 'done', report: previous } : { kind: 'setup' });
+      if (!ac.signal.aborted && (e as Error).name !== 'AbortError') editor().toast(t('Could not make the reel: {error}', { error: errorMessage(e) }), 'error');
+    } finally {
+      checking.current = false;
+      pace.current = null;
     }
   }
 
@@ -95,8 +108,8 @@ export function ReelBody() {
   if (phase.kind === 'running') {
     return (
       <div className="export-progress ck-work">
-        <PaceBar pace={pace} />
-        <p className="ck-work-label">{phase.label}</p>
+        {pace.current && <PaceBar pace={pace} />}
+        <p className="ck-work-label" role="status">{phase.label}</p>
         <div className="ck-work-actions"><Button onClick={() => abort.current?.abort()}>{t('Cancel')}</Button></div>
       </div>
     );
@@ -117,12 +130,12 @@ export function ReelBody() {
           {r.music && <li>{t('Music: “{title}”, quieter under the voice', { title: r.music })}</li>}
           {r.musicError && <li>{t('Music was not added: {error}', { error: r.musicError })}</li>}
         </ul>
-        {r.language && (
+        {r.language && !server && (
           <label className="reel-lang ck-work-field">
             <span>{r.detected ? t('Speech language (found by Chetko)') : t('Speech language')}</span>
             <select className="ck-select" value={r.language} aria-label={t('Speech language')} onChange={(e) => {
               track('reel_language_changed', { from: r.language ?? '', to: e.target.value, detected: r.detected });
-              void run({ ...o, language: e.target.value }, r.steps);
+              void run({ ...o, language: e.target.value }, 'device', r);
             }}>
               {CAPTION_LANGUAGES.filter((l) => l.id).map((l) => <option key={l.code} value={l.id!}>{t(l.label)}</option>)}
             </select>
@@ -130,7 +143,9 @@ export function ReelBody() {
         )}
         <p className="ck-hint">{t('Everything is on the timeline: tap any part to change it.')}</p>
         <Button variant="primary" onClick={() => { editor().openSheet(null); player.seek(0); player.play(); }}>{t('Watch the reel')}</Button>
-        <Button onClick={() => { undoSteps(r.steps); track('reel_undo_all', { steps: r.steps }); setPhase({ kind: 'setup' }); }}>{t('Undo all')}</Button>
+        <Button disabled={project !== r.result} onClick={() => {
+          if (undoReel(r)) { track('reel_undo_all', { steps: r.steps }); setPhase({ kind: 'setup' }); }
+        }}>{t('Undo all')}</Button>
       </div>
     );
   }
@@ -149,7 +164,9 @@ export function ReelBody() {
       <h3>{t('Music')}</h3>
       <Chips options={['none', ...MOODS] as const} value={o.music ?? 'none'} scroll label={t('Music')}
         onChange={(m) => set({ music: m === 'none' ? null : (m as Mood) })} render={(m) => (m === 'none' ? t('No music') : t(MOOD_LABEL[m]))} />
-      {(o.captions || o.fillers || o.hook) && (
+      {canListen && <SpeechExecutionPicker choice={speechExecution} label={t('Process speech')} />}
+      {server && <p className="ck-hint">{t('Russian speech only · GigaAM v3')} · {t('Projects up to 10 minutes')}</p>}
+      {reelUsesSpeech(o) && !server && (
         <>
           <h3>{t('Language')}</h3>
           <select className="ck-select" value={o.language} onChange={(e) => set({ language: e.target.value })} aria-label={t('Language')}>
@@ -157,8 +174,12 @@ export function ReelBody() {
           </select>
         </>
       )}
-      <Button variant="primary" onClick={() => void run()}>{t('Make the reel')}</Button>
-      <p className="ck-hint">{t('Speech is recognized on this device; your video never leaves it.')}</p>
+      {server ? <p className="ck-hint">{exceedsServerLimit
+        ? t('Server recognition supports projects up to 10 minutes. Choose On this device for longer projects.')
+        : t('This sends the audio for speech recognition to our server. Your video stays on this device. We delete audio after processing. The result is kept for up to 15 minutes.')}</p>
+        : <p className="ck-hint">{t('Speech is recognized on this device; your video never leaves it.')}</p>}
+      <Button variant="primary" disabled={server && exceedsServerLimit}
+        onClick={() => void run(o, server ? 'upload' : 'device')}>{server ? t('Upload audio and make the reel') : t('Make the reel')}</Button>
     </>
   );
 }

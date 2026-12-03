@@ -13,7 +13,8 @@ import { METER_IDLE, meterStep } from '../core/meter';
 import { finishPace, reportPace, startPace, type Pace } from '../core/pace';
 import { projectScript } from '../core/script';
 import { ASR_CHOICES, ASR_MODELS, CAPTION_LANGUAGES, alignToScript, firstDownload, fittingModel, languageLabel, modelsToDownload, startingModel, transcribeProject, transcribeProjectOnServer, type AsrChoice, type AsrModel, type CaptionProgress, type DownloadConsent } from '../engine/captions';
-import { SERVER_SPEECH_MAX_SECONDS, serverSpeechAvailable, type ServerSpeechPhase } from '../engine/serverSpeech';
+import { SERVER_SPEECH_MAX_SECONDS } from '../engine/serverSpeech';
+import { SERVER_SPEECH_LABELS, SpeechExecutionPicker, useSpeechExecution } from './speechExecution';
 import { importStored, saveTake } from '../engine/importer';
 import { player } from '../engine/player';
 import { VoiceRecorder, voiceExt } from '../engine/recorder';
@@ -250,13 +251,6 @@ function progressLabel(p: CaptionProgress): string {
   return t('Recognizing speech…');
 }
 
-const SERVER_SPEECH_LABELS: Record<ServerSpeechPhase | 'prepare', string> = {
-  prepare: 'Preparing the sound…',
-  upload: 'Uploading audio…',
-  queued: 'Waiting for the server…',
-  running: 'Recognizing Russian speech on the server…',
-};
-
 const LAYOUT_LABELS: Record<CaptionLayout, string> = { phrase: 'Phrase', word: 'Word by word', highlight: 'Highlight the word', reveal: 'Words appear' };
 const EMPHASIS_LABELS: Record<CaptionEmphasis, string> = {
   color: 'Color', box: 'Box', underline: 'Underline', scale: 'Bigger', fill: 'Karaoke fill', past: 'Said so far', dim: 'Dim the rest',
@@ -370,15 +364,9 @@ export function CaptionsBody() {
   // the video, not from the teleprompter"). The teleprompter text waits in the box for when it is chosen.
   const [script, setScript] = useState(() => { const p = editor().project; return p ? projectScript(p) : ''; });
   const [source, setSource] = useState<'speech' | 'script'>('speech');
-  const [serverAvailable, setServerAvailable] = useState(false);
-  const [execution, setExecution] = useState<'device' | 'server'>('device');
-  const server = source === 'speech' && serverAvailable && execution === 'server';
+  const speechExecution = useSpeechExecution();
+  const server = speechExecution.availability === true && speechExecution.execution === 'server';
   const exceedsServerLimit = duration > SERVER_SPEECH_MAX_SECONDS;
-  useEffect(() => {
-    const ac = new AbortController();
-    void serverSpeechAvailable(ac.signal).then((available) => { if (!ac.signal.aborted) setServerAvailable(available); });
-    return () => ac.abort();
-  }, []);
   // What the job is doing, as words; the bar itself is drawn from the pace (docs/09 Q4).
   const [progress, setProgress] = useState<string | null>(null);
   // The question before a model download (audit V-181). While it is on screen nothing runs: the sheet closes freely.
@@ -398,7 +386,7 @@ export function CaptionsBody() {
 
   async function run(upload = false) {
     const p = editor().project;
-    if (!p || checking.current || progress || (upload && !server)) return;
+    if (!p || checking.current || progress || (upload && (!server || exceedsServerLimit))) return;
     if (!soundEntries(p).length) { editor().toast(t('There is no sound in this project to caption')); return; }
     const ranges = source === 'speech' ? wanted() : null;
     if (ranges && !ranges.length) { editor().toast(t('Choose the clips to caption')); return; }
@@ -406,6 +394,10 @@ export function CaptionsBody() {
     player.pause();
     const ac = new AbortController();
     abort.current = ac;
+    const session = editor().session;
+    const unwatch = useEditor.subscribe((state) => {
+      if (state.session !== session || state.project !== p) ac.abort();
+    });
     const runModel = upload ? 'ru' : model;
     const runLanguage = upload ? 'russian' : lang || null;
     const releaseWakeLock = upload ? keepAwake() : undefined;
@@ -436,10 +428,15 @@ export function CaptionsBody() {
         ? await transcribeProjectOnServer(p, (phase) => setProgress(t(SERVER_SPEECH_LABELS[phase])), ac.signal, ranges)
         : await transcribeProject(p, model, runLanguage, report, ac.signal, consent, ranges);
       ac.signal.throwIfAborted();
-      if (withScript && pace.current) { reportPace(pace.current, 'align', null, performance.now()); setProgress(t('Matching your text…')); }
+      if (withScript) {
+        if (pace.current) reportPace(pace.current, 'align', null, performance.now());
+        setProgress(t('Matching your text…'));
+      }
       const { language, detected } = tr;
       let words = tr.words;
-      const own = source === 'script' && script.trim() ? await alignToScript(script, tr) : null;
+      const own = withScript ? await alignToScript(script, tr, ac.signal) : null;
+      ac.signal.throwIfAborted();
+      unwatch();
       if (own) words = own.words;
       else if (source === 'script' && script.trim() && tr.words.length) editor().toast(t('The text did not match the speech: captions are from recognition.'), 'info', 6000);
       track('captions_generated', {
@@ -463,6 +460,7 @@ export function CaptionsBody() {
         editor().toast(t('Captions failed: {error}', { error }), 'error');
       }
     } finally {
+      unwatch();
       releaseWakeLock?.();
       checking.current = false;
       pace.current = null;
@@ -514,15 +512,9 @@ export function CaptionsBody() {
           {scope !== 'all' && hasCaptions && <p className="ck-hint">{t('Captions in the rest of the video stay as they are.')}</p>}
         </>
       )}
-      {source === 'speech' && serverAvailable && (
-        <>
-          <h3>{t('Process captions')}</h3>
-          <Chips even options={['device', 'server'] as const} value={execution} onChange={setExecution} label={t('Process captions')}
-            render={(where) => where === 'device' ? t('On this device') : t('On the server')} />
-        </>
-      )}
+      <SpeechExecutionPicker choice={speechExecution} label={t('Process captions')} />
       {server ? (
-        <p className="ck-hint">{t('Russian speech only · GigaAM v3')}</p>
+        <p className="ck-hint">{t('Russian speech only · GigaAM v3')} · {t('Projects up to 10 minutes')}</p>
       ) : (
         <>
           <h3>{t('Language')}</h3>
