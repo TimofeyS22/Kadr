@@ -1,7 +1,9 @@
 // The local telemetry buffer supplies only operation boundaries. The wire message never includes its props.
+import { own, STAGE } from './stage';
+
 const PATH = '/api/reliability/v1/count';
-const CONSENT = 'kadr.reliability.optin';
-const PENDING = 'kadr.reliability.pending.';
+const CONSENT = own('kadr.reliability.optin');
+const PENDING = own('kadr.reliability.pending.');
 const PER_LOAD = 200;
 
 const OPERATIONS = ['export', 'captions', 'reel', 'import'] as const;
@@ -14,7 +16,7 @@ type Finish = (outcome: 'succeeded' | 'failed' | 'cancelled') => void;
 let enrolled = 0;
 
 export function sinkConfig(): boolean {
-  return typeof document !== 'undefined' && !!document.querySelector('meta[name="kadr-reliability"][content="1"]');
+  return !STAGE && typeof document !== 'undefined' && !!document.querySelector('meta[name="kadr-reliability"][content="1"]');
 }
 
 export function statsOptedIn(): boolean {
@@ -38,7 +40,7 @@ export function setStatsOptIn(on: boolean): boolean {
 
 // Keep the pre-existing setting for the in-memory diagnostic buffer.
 export function optedOut(): boolean {
-  try { return localStorage.getItem('kadr.telemetry.optout') === '1'; } catch { return false; }
+  try { return localStorage.getItem(own('kadr.telemetry.optout')) === '1'; } catch { return false; }
 }
 
 function enabled(): boolean {

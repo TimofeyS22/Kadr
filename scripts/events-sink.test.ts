@@ -2,13 +2,20 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { buildSite } from '../seo/render';
-import { withEvents } from './events-sink';
+import { reliabilityEnabled, withEvents } from './events-sink';
 
 const html = readFileSync(join(import.meta.dirname, '..', 'index.html'), 'utf8');
 
 it('enables stats with one meta flag while leaving the CSP and its hosts unchanged', () => {
   expect(withEvents(html, false)).toBe(html);
   expect(withEvents(html, true).replace(/\s*<meta name="kadr-reliability" content="1" \/>/, '')).toBe(html);
+});
+
+it('allows only the explicitly enabled production apex build', () => {
+  expect(reliabilityEnabled('1', '', '/')).toBe(true);
+  expect(reliabilityEnabled(undefined, '', '/')).toBe(false);
+  expect(reliabilityEnabled('1', 'next', '/')).toBe(false);
+  expect(reliabilityEnabled('1', '', '/next/')).toBe(false);
 });
 
 it('the Privacy pages in a statistics build explain consent and retention in both languages', () => {

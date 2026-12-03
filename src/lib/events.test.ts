@@ -39,7 +39,10 @@ async function load() {
 const bodies = () => sent.map(({ init }) => JSON.parse(String(init.body)));
 
 beforeEach(() => page());
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 it('sends only coarse aggregate keys and a complete denominator for enrolled attempts', async () => {
   const events = await load();
@@ -70,6 +73,19 @@ it.each([{ sink: false }, { webdriver: true }])('suppresses disabled builds and 
   const events = await load();
   localStorage.setItem(consent, '1');
   events.startReliability('export')('succeeded');
+  expect(sent).toEqual([]);
+});
+
+it('a staging build cannot send or change production consent', async () => {
+  vi.stubEnv('VITE_STAGE', 'next');
+  const events = await load();
+  localStorage.setItem(consent, '1');
+  expect(events.sinkConfig()).toBe(false);
+  expect(events.statsOptedIn()).toBe(false);
+  events.setStatsOptIn(false);
+  expect(localStorage.getItem(consent)).toBe('1');
+  events.startReliability('export')('succeeded');
+  events.sendAbandoned();
   expect(sent).toEqual([]);
 });
 

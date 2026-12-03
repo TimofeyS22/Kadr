@@ -5,7 +5,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA, type ManifestOptions, type VitePWAOptions } from 'vite-plugin-pwa';
 import { APP_TITLE, DEFAULT_SITE, appMeta, buildSite } from './seo/render.ts';
-import { withEvents } from './scripts/events-sink.ts';
+import { reliabilityEnabled, withEvents } from './scripts/events-sink.ts';
 import { noReservePlugin } from './scripts/no-reserve.ts';
 import { oneCopyPlugin } from './scripts/one-copy.ts';
 
@@ -43,13 +43,11 @@ const dropUnusedOrt: Plugin = {
   },
 };
 
-// First-party reliability counters are enabled only in an explicitly configured VPS build.
-const reliability = process.env.KADR_RELIABILITY === '1';
-
 // The candidate at /Kadr/next/ (V-234, src/lib/stage.ts): its own cache names, its own worker, and no search engine.
 const STAGE = process.env.VITE_STAGE === 'next' ? 'next' : '';
 const own = (name: string) => (STAGE ? `${STAGE}:${name}` : name);
 const base = process.env.KADR_BASE ?? '/';
+const reliability = reliabilityEnabled(process.env.KADR_RELIABILITY, STAGE, base);
 /** The candidate's name on the Home Screen: the live one's, marked. */
 const stageManifest = (m: Partial<ManifestOptions>): Partial<ManifestOptions> => (STAGE ? { ...m, name: `${m.name ?? ''} · ${STAGE}`, short_name: `${m.short_name ?? ''} ${STAGE}` } : m);
 /** The worker's caches under the candidate's own names (the live ones keep theirs, written out for the tests). */
