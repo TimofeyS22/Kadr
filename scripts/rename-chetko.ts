@@ -68,7 +68,6 @@ export const PAIRS: [string, string, string][] = [
   ['seo/tasks-steps.test.ts', "const shown: Record<Lang, Set<string>> = { ru: new Set(Object.values(RU)), en: new Set(Object.keys(RU)) };", "// The product's own name is quoted in Russian text and shown on Home as its mark (Ч5).\nconst shown: Record<Lang, Set<string>> = { ru: new Set([...Object.values(RU), 'Чётко']), en: new Set([...Object.keys(RU), 'Chetko']) };"],
   ['seo/render.test.ts', '/в меню «Поделиться» Kadr не появится/', '/в меню «Поделиться» «Чётко» не появится/'],
   ['seo/render.test.ts', '/Kadr won’t appear in its Share menu/', '/Chetko won’t appear in its Share menu/'],
-  ['src/lib/events.test.ts', "RU['Not enough storage for Kadr on this device.", "RU['Not enough storage for Chetko on this device."],
   ['src/lib/update.test.ts', "'Part of Kadr did not load. Reload the page.'", "'Part of Chetko did not load. Reload the page.'"],
   ['src/lib/update.test.ts', "'Part of Kadr did not load. The page reloads when the current job ends.'", "'Part of Chetko did not load. The page reloads when the current job ends.'"],
   ['src/lib/update.test.ts', "'Kadr has been updated. The page reloads when the current job ends.'", "'Chetko has been updated. The page reloads when the current job ends.'"],
