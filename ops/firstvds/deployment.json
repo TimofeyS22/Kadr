@@ -10,14 +10,14 @@
     "diskGiB": 60
   },
   "version": "1.9.17",
-  "runtimeCommit": "5b7436d",
-  "buildCheckoutCommit": "77fff22",
+  "runtimeCommit": "1874aa9",
+  "buildCheckoutCommit": "1874aa9",
   "buildEnvironment": {
     "KADR_BASE": "/",
     "KADR_SITE": "https://chetko-montazh.ru/",
-    "VITE_BUILD_SHA": "5b7436d"
+    "VITE_BUILD_SHA": "1874aa9"
   },
-  "status": "live; DNS, HTTPS and public-origin browser smoke verified on 2026-12-03",
+  "status": "live; optional server Russian captions verified through public HTTPS on 2026-12-03",
   "dns": {
     "registrarNameservers": [
       "ns1.firstvds.ru",
@@ -30,7 +30,7 @@
     "registryDns": ".ru authoritative DNS delegates to ns1.firstvds.ru and ns2.firstvds.ru; also confirmed through Cloudflare from server"
   },
   "pendingNextSteps": [],
-  "release": "/var/www/www-root/data/chetko/releases/20261203-5b7436d",
+  "release": "/var/www/www-root/data/chetko/releases/20261203-1874aa9",
   "models": "/var/www/www-root/data/chetko/shared/models",
   "verifiedModelFiles": 46,
   "modelBytes": 481953931,
@@ -46,7 +46,7 @@
     "directNetworkWorkaround": "ssh -B en0 (the current VPN route times out)",
     "keyRestrictions": "restrict (no agent, X11 or port forwarding; no PTY)"
   },
-  "configurationBackupOnOwnerMac": "~/.local/share/chetko/backups/firstvds-20261203-https-config.tar.gz",
+  "configurationBackupOnOwnerMac": "~/.local/share/chetko/backups/firstvds-20261203-speech-config.tar.gz",
   "firewall": "UFW enabled; SSH rate limited; HTTP, HTTPS, DNS and ispmanager allowed; unused FTP/mail rules removed",
   "checks": {
     "productionBuild": "passed",
@@ -61,13 +61,15 @@
     "physicalPhone": "not tested on new origin",
     "networkLimitation": "Current owner Mac VPN path times out. curl --interface en0 reaches public HTTPS. Browser verification uses a temporary localhost CONNECT proxy restricted to apex/www:443, bound to en0, preserving end-to-end TLS and normal certificate validation.",
     "publicBrowserSmoke": "passed: iphone-webkit (29.3 s) and android-chromium (about 60 s), 2 tests in 1.7 min; version, sample, split, undo, export, duration, decoded first/last frames, legal pages, no page errors; through domain-restricted direct-network CONNECT proxy, with normal HTTPS verification",
-    "publicBrowserEvidence": "ops/firstvds/https-smoke-20261203.txt"
+    "publicBrowserEvidence": "speech-live-20261203.txt",
+    "serverSpeech": "passed: 13 Python tests on Ubuntu, complete native-model HTTPS API lifecycle, real 85s speech recognized from live editor in WebKit (18.338s) and Chromium (18.064s), no local ASR model download",
+    "frontend": "typecheck + 926 tests passed, 3 existing skips; lint/build passed"
   },
   "migration": {
     "oldSite": "https://timofeys22.github.io/Kadr/",
     "oldSitePreserved": true,
     "projects": "IndexedDB/OPFS remain on the old origin. Use project backup export there and import on the new origin. No automatic redirect or deletion.",
-    "mediaProcessing": "local; no cloud media uploads or processing introduced"
+    "mediaProcessing": "Editing/export remain local. Russian captions optionally send prepared audio to same-origin server after explicit per-run upload action. See speech-runbook.md for bounds and retention."
   },
   "futureReleases": "Stage a real document-root directory from a verified release; preserve shared model symlink and prior hashed lazy-loaded assets for open tabs. Atomically exchange directories with renameat2(RENAME_EXCHANGE), retaining the previous directory for rollback. Keep the live docroot a real directory for ispmanager ACME. Never rsync --delete into the live target.",
   "documentRoot": "/var/www/www-root/data/www/chetko-montazh.ru",
@@ -90,5 +92,20 @@
     "persistentProtocolSetting": "SSLSecureProtocols TLSv1.2 TLSv1.3 in /usr/local/mgr5/etc/ispmgr.conf; same policy applied to existing vhost",
     "http2": "enabled through native ispmanager websettings; negotiated by public client",
     "verification": "public CA and hostname verification passed; TLS 1.0/1.1 rejected, TLS 1.2/1.3 accepted"
+  },
+  "rollbackDocumentRoot": "/var/www/www-root/data/chetko/previous-docroot-20261203-pre-speech",
+  "speech": {
+    "backendCommit": "7b498df",
+    "service": "chetko-speech.service",
+    "endpoint": "https://chetko-montazh.ru/api/speech/capabilities",
+    "model": "GigaAM v3 int8 + Silero VAD",
+    "maxProjectSeconds": 600,
+    "concurrentInference": 1,
+    "maxOutstanding": 4,
+    "cpuQuotaPercent": 150,
+    "memoryMaxMiB": 1800,
+    "audioRemoved": "after completion/error/cancellation; abandoned jobs expire by poll lease",
+    "resultRetentionSeconds": 900,
+    "details": "speech-runbook.md"
   }
 }

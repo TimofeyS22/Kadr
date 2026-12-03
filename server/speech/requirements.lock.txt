@@ -1,0 +1,8 @@
+click==8.5.1
+flatbuffers==25.12.19
+h11==0.16.0
+numpy==2.4.6
+onnxruntime==1.26.0
+packaging==26.4
+protobuf==7.36.2
+uvicorn==0.49.0

@@ -1,0 +1,34 @@
+# Optional Russian server captions
+
+Owner requested server processing on 2026-12-03. This explicitly authorizes this feature despite the general feature freeze. Editing/export stay local. The Captions sheet discovers the same-origin API, defaults to device processing, and requires a fresh audio-upload click. Only selected sections' mixed speech are uploaded as mono PCM16/16kHz WAV; other timeline sections are silence. Maximum project duration: 600 seconds. No shared frontend secret or account required.
+
+## Operation
+
+- Runtime: `/opt/chetko-speech/venv`, Python 3.12, pinned wheels in `server/speech/requirements.lock.txt`.
+- Code: `/opt/chetko-speech/{app,infer,wav}.py`; unprivileged `chetko-speech.service` on `127.0.0.1:8765`.
+- Environment: `/etc/chetko-speech.env`, based on `speech.env.example`. No credentials in this file.
+- Model: original GigaAM v3 int8 parts assembled into `models/gigaam-v3.int8.onnx`, SHA256 `2e3fcb7a7b66030336fd10c2fcfb033bd1dc7e1bf238fe5cfd83b1d0cfc9d28e`. Existing vocabulary and Silero model reused. Native NumPy/ORT preprocessing follows the browser implementation.
+- nginx: `speech-http.conf` in `/etc/nginx/conf.d/chetko-speech-http.conf`; `speech-location.conf` in `/etc/nginx/vhosts-resources/chetko-montazh.ru/chetko-speech.conf`. API responses are never cached; proxy buffering and access logging are disabled. The API trusts only nginx's loopback peer and overwritten client IP header.
+- Check: `systemctl status chetko-speech`, `journalctl -u chetko-speech`, public `/api/speech/capabilities`. Logs contain operational errors, not audio/transcripts/tokens.
+
+## Bounds and cleanup
+
+One inference subprocess; at most four uploading/queued/running tasks. One outstanding task per IP (IPv6 /64 grouped), ten admissions per hour/IP. nginx also bounds connection and request rates. This controls resource use but is not account-based abuse protection; larger public scale requires authentication/quotas and capacity work.
+
+Input <=19,200,044 bytes, upload <=120s, queue <=120s, inference <=540s. A client must renew its job lease by authenticated polling (initial grace 120s, then 90s). Abandoned tasks are cancelled, including killing/reaping the child. Anonymous input files close on success/error/cancel; restart drops ephemeral state. Results require a random bearer capability, expire after 900s, and are deleted immediately by the client after receipt; total result storage <=32MiB. Independent cleanup runs every 5s. No user media is included in backups.
+
+Systemd limits: 150% CPU, 1800MiB RAM, zero swap, no outbound network, read-only system, private temporary directory. There is no GPU. Jobs can queue or be rejected; do not claim a mass-launch capacity guarantee from one fixture.
+
+## Deploy / rollback
+
+Install pinned requirements in the venv, copy code/unit/environment, run Python unittest suite, `systemctl daemon-reload`, restart service, then `nginx -t` and reload. Test actual API before changing frontend. Keep the website docroot a real directory (ispmanager ACME rejects a symlink); stage static files and atomically exchange directories, retaining old hashed assets for open tabs. Current deployment details are in `deployment.json`.
+
+To disable processing: stop the service; capability detection hides the choice in newly opened sheets and in-flight requests fail visibly. Restore the prior static directory if reverting the UI. Do not silently upload or switch a local run to server processing.
+
+## Evidence and limits
+
+Native VPS benchmark on 60s of repository `eval_ru_talk.mp4` audio (public CC BY 4.0 fixture; see fixtures/README-eval_ru_talk.md): 7.392s including 1.857s model load, peak RSS 495708KiB, 129 words. Public HTTPS API under the service limits: 12.430s including upload/polling, 129 words, eight concurrent website probes with maximum 0.223s. Unauthorized result read returned 404; DELETE returned 204 and subsequent read 404.
+
+13 backend tests passed on the actual Ubuntu server. Frontend typecheck, 926 tests (3 existing skips), lint and production build passed. Mocked server UI tests passed in WebKit and Chromium mobile emulation: fresh consent, cancellation, retry, no local ASR model download. Live public-origin browser checks passed on WebKit and Chromium: 85s natural Russian speech produced 65 editable caption rows in 18.338s and 18.064s respectively, including browser preparation/upload/polling. Each sent exactly one audio upload, no local ASR model request, no page error; result DELETE was confirmed. Evidence: speech-live-20261203.txt. Prior full export smoke remains recorded in https-smoke-20261203.txt; export implementation is unchanged. No physical-phone speedup or transcript accuracy/WER claim is made from these checks.
+
+Global bug registry unchanged: 368 records, 168 unresolved, 32 open/reproduced. This feature does not close existing issues or establish Z1–Z7/physical-device launch readiness.

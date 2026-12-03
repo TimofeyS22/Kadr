@@ -1,0 +1,9 @@
+
+Running 2 tests using 1 worker
+
+{"browserSeconds":18.338,"captionRows":65,"uploads":1,"deleted":1,"phoneModelDownloads":0}
+  ✓  1 [iphone-webkit] › ../../../../private/tmp/chetko-speech-live.integration.ts:2:5 › real server captions return without a phone model download (23.8s)
+{"browserSeconds":18.064,"captionRows":65,"uploads":1,"deleted":1,"phoneModelDownloads":0}
+  ✓  2 [android-chromium] › ../../../../private/tmp/chetko-speech-live.integration.ts:2:5 › real server captions return without a phone model download (21.8s)
+
+  2 passed (49.5s)
