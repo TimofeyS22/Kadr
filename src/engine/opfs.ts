@@ -23,11 +23,17 @@ export interface DiskFile {
 }
 
 const heldBackups = new Set<string>();
+const deferredBackupRemovals = new Map<string, () => Promise<void>>();
 const backupLock = (name: string) => own(`kadr-opfs-backup:${name}`);
 
 function holdBackup(name: string): Promise<() => void> {
   heldBackups.add(name);
-  const release = () => { heldBackups.delete(name); };
+  const release = () => {
+    heldBackups.delete(name);
+    const remove = deferredBackupRemovals.get(name);
+    deferredBackupRemovals.delete(name);
+    void remove?.();
+  };
   if (!navigator.locks) return Promise.resolve(release);
   return new Promise((resolve) => {
     void navigator.locks.request(backupLock(name), () => new Promise<void>((unlock) => {
@@ -36,11 +42,22 @@ function holdBackup(name: string): Promise<() => void> {
   });
 }
 
-async function removePreviousBackup(root: FileSystemDirectoryHandle, name: string): Promise<void> {
-  if (heldBackups.has(name)) return;
+async function removePreviousBackup(root: FileSystemDirectoryHandle, name: string, defer = false): Promise<void> {
   const remove = () => root.removeEntry(name).catch(() => undefined);
-  if (!navigator.locks) { await remove(); return; }
-  await navigator.locks.request(backupLock(name), { ifAvailable: true }, (lock) => lock && remove());
+  if (heldBackups.has(name)) {
+    if (defer) deferredBackupRemovals.set(name, remove);
+    return;
+  }
+  const locks = navigator.locks;
+  if (!locks) { await remove(); return; }
+  const available = await locks.request(backupLock(name), { ifAvailable: true }, async (lock) => {
+    if (!lock) return false;
+    await remove();
+    return true;
+  });
+  // An explicit cleanup should also remove offered backups, once they are released. Don't hold up the caller:
+  // a native share sheet may stay open in another tab for an arbitrary amount of time.
+  if (!available && defer) void locks.request(backupLock(name), remove).catch(() => undefined);
 }
 
 /**
@@ -79,13 +96,15 @@ export async function diskFile(prefix: 'backup' | 'export', ext: string): Promis
   }
 }
 
-/** Removes the files kept on disk; a file still being written keeps its lock and stays. */
+/** Removes the files kept on disk, deferring cleanup of backups still being written or offered. */
 export async function clearDiskFiles(prefix?: 'export' | 'backup'): Promise<void> {
   try {
     const root = await opfsRoot();
     const matches = prefix ? (name: string) => name.startsWith(`${prefix}-`) : (name: string) => /^(export|backup)-/.test(name);
     for await (const name of root.keys()) {
-      if (matches(name)) await root.removeEntry(name).catch(() => undefined);
+      if (!matches(name)) continue;
+      if (name.startsWith('backup-')) await removePreviousBackup(root, name, true);
+      else await root.removeEntry(name).catch(() => undefined);
     }
   } catch { /* no file system here: nothing was kept on it */ }
 }

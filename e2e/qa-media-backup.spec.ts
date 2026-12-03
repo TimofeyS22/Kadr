@@ -148,6 +148,64 @@ test('a later backup leaves the earlier archive readable until its download take
   });
 });
 
+test('deleting another project preserves an offered backup until the download releases it', async ({ playwright }, info) => {
+  await withKadr(playwright, info, async (page, context) => {
+    await emptyBackupProject(page);
+    const archived = await newest(page);
+    await newProject(page);
+    await back(page);
+    const removed = await newest(page);
+    expect(removed).not.toBe(archived);
+
+    await page.clock.install();
+    const pending = await page.evaluateHandle(() => {
+      const state = { url: '', start: () => {} };
+      const click = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        if (!this.download.endsWith('.kadr')) return click.call(this);
+        state.url = this.href;
+        state.start = () => click.call(this);
+      };
+      return state;
+    });
+    const files = () => page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const names: string[] = [];
+      for await (const name of root.keys()) if (name.startsWith('backup-')) names.push(name);
+      return names.sort();
+    });
+    await page.getByRole('button', { name: `Save a backup of ${archived}`, exact: true }).click();
+    await expect.poll(() => pending.evaluate((state) => !!state.url)).toBe(true);
+    const active = await files();
+    expect(active).toHaveLength(1);
+    // An idle file should still be removed by explicit cleanup.
+    await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      await root.getFileHandle('backup-idle.zip', { create: true });
+    });
+
+    const peer = await context.newPage();
+    try {
+      await peer.goto('./');
+      await peer.getByRole('button', { name: `Delete ${removed}`, exact: true }).click();
+      const confirm = peer.getByRole('dialog', { name: /^Delete “/ });
+      await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(confirm).toBeHidden();
+      await expect(opens(peer, removed)).toHaveCount(0);
+      expect(await files(), 'deletion removes idle ZIPs and preserves the offered ZIP').toEqual(active);
+
+      const download = page.waitForEvent('download');
+      await pending.evaluate((state) => state.start());
+      const path = info.outputPath('offered.kadr');
+      await (await download).saveAs(path);
+      execFileSync('unzip', ['-tq', path]);
+      expect(JSON.parse(execFileSync('unzip', ['-p', path, 'project.json'], { encoding: 'utf8' })).name).toBe(archived);
+      await page.clock.fastForward(31_000);
+      await expect.poll(files, { message: 'deferred cleanup runs when the download offer expires' }).toEqual([]);
+    } finally { await peer.close(); }
+  });
+});
+
 test('declining or refusing the all-projects share leaves no saved marker or success event', async ({ page, browserName }, info) => {
   test.skip(browserName !== 'webkit', 'the all-projects backup action is in the Safari advice');
   await emptyBackupProject(page);
