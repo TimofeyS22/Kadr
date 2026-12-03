@@ -59,6 +59,26 @@ describe('stale code (deploy skew, docs/12)', () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
+  it.each(['unavailable', 'rejected'])('keeps a new job alive when an in-flight update is %s', async (outcome) => {
+    const { holdUpdates, reloadIntoUpdate, setUpdateApplier } = await import('./update');
+    let finish!: () => void;
+    const apply = vi.fn<() => Promise<boolean>>().mockImplementationOnce(() =>
+      new Promise<boolean>((resolve, reject) => {
+        finish = () => outcome === 'rejected' ? reject(new Error('offline')) : resolve(false);
+      }),
+    ).mockResolvedValue(false);
+    setUpdateApplier(apply);
+    reloadIntoUpdate(true);
+    await vi.advanceTimersByTimeAsync(1200);
+    const release = holdUpdates();
+    finish();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(reload).not.toHaveBeenCalled();
+    release();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
   it('lets the waiting service worker in instead of a plain reload when the page has one (main.tsx)', async () => {
     const { reloadIntoUpdate, setUpdateApplier } = await import('./update');
     const apply = vi.fn(async () => true);

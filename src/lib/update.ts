@@ -102,7 +102,12 @@ function reloadWhenFree() {
       sessionStorage.setItem(NOTICE, updated ? 'updated' : 'reloaded');
     } catch { /* checked in reloadIntoUpdate */ }
     if (!applier) { location.reload(); return; }
-    void applier().catch(() => false).then((applying) => { if (!applying) location.reload(); });
+    void applier().catch(() => false).then((applying) => {
+      if (applying) return;
+      // Worker discovery can take seconds. A recording or export may have started meanwhile.
+      if (holds > 0) { wanted = true; return; }
+      location.reload();
+    });
   }, 1200);
 }
 

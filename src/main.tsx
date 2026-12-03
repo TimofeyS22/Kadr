@@ -106,10 +106,10 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
             const end = () => { clearInterval(poll); clearTimeout(limit); resolve(); };
           });
         }
-        if (!reg.waiting) return false;
+        if (!reg.waiting || updatesHeld()) return false;
         force = true;
         reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-        setTimeout(() => location.reload(), 5000); // it never took over: reload anyway
+        setTimeout(() => { reload = true; void sync(); }, 5000); // fallback must respect jobs started since SKIP_WAITING
         return true;
       });
     },
