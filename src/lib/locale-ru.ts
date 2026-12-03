@@ -670,6 +670,7 @@ export const RU: Record<string, string> = {
   'Camera': 'Камера',
   'Camera access was denied. Allow it in the browser settings and try again.': 'Доступ к камере запрещён. Разрешите его в настройках браузера и попробуйте снова.',
   'No camera was found on this device': 'На устройстве не найдена камера',
+  'The camera or microphone disconnected. Reopen the camera and try again.': 'Камера или микрофон отключились. Откройте камеру заново и попробуйте ещё раз.',
   'The camera is busy in another app': 'Камера занята другим приложением',
   'Camera is not available: {error}': 'Камера недоступна: {error}',
   'Teleprompter': 'Телесуфлёр',

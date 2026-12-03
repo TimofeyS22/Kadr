@@ -24,7 +24,7 @@ const SCRIPT_KEY = 'kadr.script';
 type State = 'starting' | 'ready' | 'countdown' | 'recording' | 'saving' | 'error';
 type WakeLock = { release(): Promise<void> };
 /** A take being recorded: `owner` is the project it is for, `t0` when it started. */
-type Take = { recorder: MediaRecorder; stopped: Promise<void>; take: TakeWriter; lock: WakeLock | null; mirror: { stop: () => void } | null; watch: number[]; owner: string; script: string; t0: number };
+type Take = { recorder: MediaRecorder; stopped: Promise<void>; take: TakeWriter; lock: WakeLock | null; mirror: { stop: () => void } | null; watch: number[]; detachInputs: () => void; owner: string; script: string; t0: number };
 /** The recorder gets this long to hand over its last chunk after stop (docs/12 G2). */
 const STOP_MS = 3000;
 /**
@@ -75,6 +75,7 @@ function mirrored(s: MediaStream, v: HTMLVideoElement): { stream: MediaStream; s
  */
 async function keepTake(r: Take, close: () => void): Promise<'added' | 'empty' | 'not-added'> {
   r.watch.forEach(clearTimeout);
+  r.detachInputs();
   // A recorder that never reports its stop (seen in WebKit) keeps what it has: the 1 s pieces are already stored.
   // Inactive can mean the last data and stop event are still queued.
   if (r.recorder.state !== 'inactive') r.recorder.stop();
@@ -232,8 +233,19 @@ export function CameraSheet() {
     return () => cancelAnimationFrame(raf);
   }, [scrolling, speed, size]);
 
+  function captureInput(): MediaStream | null {
+    const s = stream.current;
+    if (s?.getAudioTracks().some((track) => track.readyState === 'live')
+      && s.getVideoTracks().some((track) => track.readyState === 'live')) return s;
+    if (s) stopAll(s);
+    stream.current = null;
+    setError(t('The camera or microphone disconnected. Reopen the camera and try again.'));
+    setState('error');
+    return null;
+  }
+
   function start() {
-    if (!stream.current) return;
+    if (!captureInput()) return;
     setError('');
     setEditing(false);
     setPreviewing(false);
@@ -243,7 +255,7 @@ export function CameraSheet() {
   }
 
   function begin() {
-    const s = stream.current;
+    const s = captureInput();
     if (!s) return;
     try {
       const mime = pickMime();
@@ -262,7 +274,17 @@ export function CameraSheet() {
       }, { once: true }));
       recorder.start(1000); // 1 s pieces, each to storage: memory stays flat and a crash loses at most a second
       const watch = [window.setTimeout(() => { if (!got && rec.current?.recorder === recorder) gaveNothing(); }, SILENT_MS)];
-      rec.current = { recorder, stopped, take, lock: null, mirror, watch, owner: editor().project!.id, script: script.trim(), t0: performance.now() };
+      // MediaRecorder can continue when only one input ends. A mirrored camera also records a canvas track
+      // whose lifetime is independent of the original camera. End the take before it accumulates silent or frozen video.
+      const inputs = s.getTracks();
+      const onInputEnded = () => {
+        if (rec.current?.recorder === recorder) void stop(true);
+      };
+      for (const input of inputs) input.addEventListener('ended', onInputEnded);
+      const detachInputs = () => {
+        for (const input of inputs) input.removeEventListener('ended', onInputEnded);
+      };
+      rec.current = { recorder, stopped, take, lock: null, mirror, watch, detachInputs, owner: editor().project!.id, script: script.trim(), t0: performance.now() };
       const wl = (navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<WakeLock> } }).wakeLock;
       void wl?.request('screen').then((l) => { if (rec.current?.recorder === recorder) rec.current.lock = l; else void l.release(); }, () => undefined);
       setElapsed(0);
@@ -278,6 +300,7 @@ export function CameraSheet() {
   function dropEmpty(r: NonNullable<typeof rec.current>, said: string) {
     if (rec.current === r) rec.current = null;
     r.watch.forEach(clearTimeout);
+    r.detachInputs();
     r.recorder.ondataavailable = null;
     if (r.recorder.state !== 'inactive') r.recorder.stop();
     r.mirror?.stop();

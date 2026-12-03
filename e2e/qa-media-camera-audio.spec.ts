@@ -104,8 +104,38 @@ function checkTone(file: string, kind: 'recording' | 'export', tone: number) {
   return duration;
 }
 
-for (const facing of ['user', 'environment'] as const) {
-  test(`teleprompter keeps the ${facing} camera microphone in the recording and export`, async ({ page }, info) => {
+async function disconnectInput(page: Page, kind: 'audio' | 'video') {
+  await page.evaluate((type) => {
+    const track = window.cameraAudioOpenings.at(-1)!.tracks.find((candidate) => candidate.kind === type)!;
+    // External device loss changes readyState and dispatches ended. Programmatic stop() only changes readyState.
+    track.stop();
+    track.dispatchEvent(new Event('ended'));
+  }, kind);
+}
+
+test('a microphone lost during the teleprompter countdown prevents a silent take', async ({ page }) => {
+  await syntheticCamera(page);
+  await newProject(page);
+  await tool(page, 'Camera').click();
+  const record = tool(page, 'Start recording');
+  await record.click();
+  await tool(page, 'Cancel the countdown').waitFor();
+  await disconnectInput(page, 'audio');
+  await expect(page.getByRole('alert')).toHaveText('The camera or microphone disconnected. Reopen the camera and try again.');
+  await expect(tool(page, 'Stop recording')).toHaveCount(0);
+  await expect(page.locator('.tl-row.main .clip-video')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.cameraAudioOpenings[0].tracks.every((track) => track.readyState === 'ended'))).toBe(true);
+});
+
+const scenarios = [
+  { facing: 'user', end: 'button' },
+  { facing: 'environment', end: 'button' },
+  { facing: 'user', end: 'audio' },
+  { facing: 'environment', end: 'video' },
+] as const;
+
+for (const { facing, end } of scenarios) {
+  test(`teleprompter keeps the ${facing} microphone in the recording and export after ${end} stops`, async ({ page }, info) => {
     const privacy = await watch(page);
     await syntheticCamera(page);
     await newProject(page);
@@ -136,9 +166,18 @@ for (const facing of ['user', 'environment'] as const) {
     expect(microphone).toEqual({ facing, audioRequested: true, state: 'running' });
     await page.waitForTimeout(3000);
     expect(await prompter.evaluate((el) => el.scrollTop), 'the script scrolled while recording').toBeGreaterThan(20);
-    await stop.click();
+    if (end === 'button') {
+      await stop.click();
+    } else {
+      await disconnectInput(page, end);
+      await expect(stop, 'capture interruption finalizes the take without user interaction').toBeHidden({ timeout: 5000 });
+    }
     await expect(page.locator('.tl-row.main .clip-video')).toHaveCount(1, { timeout: 30_000 });
     await expect.poll(() => page.evaluate(() => window.cameraAudioOpenings.every(({ tracks }) => tracks.every((t) => t.readyState === 'ended')))).toBe(true);
+
+    if (end !== 'button') {
+      await expect(page.getByText('The camera stopped recording early. The recorded part was added to the project.')).toBeVisible();
+    }
 
     const { type, data } = await rawTake(page);
     const file = info.outputPath(`recording.${type.includes('mp4') ? 'mp4' : 'webm'}`);
