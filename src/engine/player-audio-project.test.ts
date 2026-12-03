@@ -238,12 +238,16 @@ it.each(['fade', 'ducking'] as const)('retains the right source and refreshes th
   expect(envelopes).toHaveBeenLastCalledWith(project, expect.any(Array), effect === 'fade');
 });
 
-it.each(['future cut', 'different source mapping'] as const)('restarts on a split with %s', (reason) => {
+it.each(['future cut', 'different source mapping', 'speed curve'] as const)('replaces only the edited branches on a split with %s', (reason) => {
   const project = produce(fixture(), (draft) => {
     const clip = draft.tracks[1].clips[0];
-    if (clip.kind === 'audio') clip.duck = 0;
+    if (clip.kind === 'audio') {
+      clip.duck = 0;
+      if (reason === 'speed curve') clip.curve = [1, 2, 1];
+    }
   });
   const { player, start } = playing(project);
+  const mapping = vi.spyOn(player.audio, 'updateAudibility');
   vi.spyOn(player.audio, 'now').mockReturnValue(reason === 'future cut' ? 2 : 3.125);
   const edited = produce(project, (draft) => {
     splitClip(draft, project.tracks[1].clips[0].id, 3);
@@ -251,25 +255,34 @@ it.each(['future cut', 'different source mapping'] as const)('restarts on a spli
     if (reason === 'different source mapping' && right.kind === 'audio') right.in += 0.001;
   });
   player.setProject(edited);
-  expect(start).toHaveBeenCalledExactlyOnceWith(edited, 3.125, player.pool);
+  expect(start).not.toHaveBeenCalled();
+  expect(mapping).toHaveBeenLastCalledWith(edited, expect.any(Array), [0, undefined, undefined]);
 });
 
-const audioChanges: [string, (draft: Project) => void][] = [
-  ['mute and change an unknown field', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') Object.assign(clip, { muted: true, newSoundField: true }); }],
-  ['non-finite clip volume', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.volume = Infinity; }],
-  ['volume and an unknown field', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') Object.assign(clip, { volume: 0.75, newSoundField: true }); }],
-  ['remove a clip and retime another', (p) => { p.tracks[1].clips.pop(); p.tracks[0].clips[0].duration = 9; }],
-  ['replace the referenced asset', (p) => { p.assets.music = { ...p.assets.music, size: 200 }; }],
-  ['switch the source asset', (p) => { const clip = p.tracks[0].clips[0]; if (clip.kind === 'video') clip.assetId = 'music'; }],
-  ['exclude the speaker as a guide', (p) => { const clip = p.tracks[0].clips[0]; if (clip.kind === 'video') clip.guide = true; }],
-  ['switch projects', (p) => { p.id = 'different-project'; }],
+const audioChanges: [string, (draft: Project) => void, (number | undefined)[]][] = [
+  ['mute and change an unknown field', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') Object.assign(clip, { muted: true, newSoundField: true }); }, [0]],
+  ['non-finite clip volume', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') clip.volume = Infinity; }, [0, undefined]],
+  ['volume and an unknown field', (p) => { const clip = p.tracks[1].clips[0]; if (clip.kind === 'audio') Object.assign(clip, { volume: 0.75, newSoundField: true }); }, [0, undefined]],
+  ['remove a clip and retime another', (p) => { p.tracks[1].clips.pop(); p.tracks[0].clips[0].duration = 9; }, [undefined]],
+  ['replace the referenced asset', (p) => { p.assets.music = { ...p.assets.music, size: 200 }; }, [0, undefined]],
+  ['switch the source asset', (p) => { const clip = p.tracks[0].clips[0]; if (clip.kind === 'video') clip.assetId = 'music'; }, [undefined, 1]],
+  ['exclude the speaker as a guide', (p) => { p.tracks[0].clips[0].guide = true; }, [undefined, 1]],
 ];
 
-it.each(audioChanges)('restarts from the heard time after %s', (_name, update) => {
+it.each(audioChanges)('only replaces changed sources after an edit to %s', (_name, update, expectedSlots) => {
   const project = fixture();
-  const { player, start, levels } = playing(project);
+  const { player, start } = playing(project);
+  const mapping = vi.spyOn(player.audio, 'updateAudibility');
   const edited = produce(project, update);
   player.setProject(edited);
+  expect(start).not.toHaveBeenCalled();
+  expect(mapping).toHaveBeenLastCalledWith(edited, expect.any(Array), expectedSlots);
+});
+
+it('restarts from the heard time when switching projects', () => {
+  const project = fixture();
+  const { player, start } = playing(project);
+  const edited = produce(project, (draft) => { draft.id = 'different-project'; });
+  player.setProject(edited);
   expect(start).toHaveBeenCalledExactlyOnceWith(edited, 3.125, player.pool);
-  expect(levels).not.toHaveBeenCalled();
 });

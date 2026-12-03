@@ -129,7 +129,7 @@ for (const kind of ['volume', 'visual', 'split', 'undo split', 'fade split'] as 
   expect.soft(normalized, kind === 'volume' ? 'all PCM across the transition agrees with a single gain change' : 'PCM stays continuous through the edit').toBeLessThan(0.06);
 });
 
-for (const edit of ['mute', 'zero volume', 'delete and undo'] as const) test(`an AAC ${edit} round trip keeps the other track in phase during Play (Q-22, Q-23)`, async ({ page }, info) => {
+for (const edit of ['mute', 'zero volume', 'delete and undo', 'speed and undo'] as const) test(`an AAC ${edit} round trip keeps the other track in phase during Play (Q-22, Q-23)`, async ({ page }, info) => {
   mkdirSync(info.outputDir, { recursive: true });
   const backing = info.outputPath('backing.m4a'), target = info.outputPath('target.m4a');
   loopSpeech('speech_en.mp4', backing);
@@ -144,6 +144,11 @@ for (const edit of ['mute', 'zero volume', 'delete and undo'] as const) test(`an
   await importFiles(page, 'Audio', [target]);
   await expect(clips).toHaveCount(2);
   await selectClip(page, clips.filter({ hasText: 'target' }));
+  if (edit === 'speed and undo') {
+    await tool(page, 'Speed').click();
+    await page.getByRole('switch', { name: 'Keep natural voice pitch' }).uncheck();
+    await page.getByRole('button', { name: 'Done' }).click();
+  }
 
   const pause = page.getByRole('button', { name: 'Pause', exact: true });
   const uiTime = async () => Number((await page.locator('.time b').textContent())?.split(':').at(-1));
@@ -152,8 +157,23 @@ for (const edit of ['mute', 'zero volume', 'delete and undo'] as const) test(`an
   let edits!: Promise<void>;
   const { played, rate } = await playPreviewSound(page, info, async () => {
     edits = (async () => {
-      await reached(2.6);
+      await reached(edit === 'speed and undo' ? 3.2 : 2.6);
       await expect(pause).toBeVisible();
+      if (edit === 'speed and undo') {
+        // At 4× the twelve-second clip ends at 3 s. The backing track keeps playing.
+        await tool(page, 'Speed').click();
+        const fast = page.getByRole('radio', { name: '4×' });
+        uiMute = await uiTime();
+        await fast.click();
+        await expect(fast).toBeChecked();
+        await page.getByRole('button', { name: 'Done' }).click();
+        await reached(6);
+        await expect(pause).toBeVisible();
+        uiRestore = await uiTime();
+        await page.keyboard.press('Control+z');
+        await expect(pause).toBeVisible();
+        return;
+      }
       if (edit === 'delete and undo') {
         uiMute = await uiTime();
         await tool(page, 'Delete').click();

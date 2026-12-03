@@ -277,7 +277,7 @@ export class AudioEngine {
    * Plays the mix from timeline time `t`. With `wait`, the clock holds at `t` (now() stays put, so does the picture)
    * until the sound at the playhead is decoded, up to PRIME_MAX_MS: otherwise a slow first decode (opening the file,
    * a busy phone) made playback start silent, the clip's first moments skipped as already late (QA, docs/11 §3.2).
-   * Without it (a restart after an edit while playing) the clock runs on at once.
+   * Without it the clock runs on at once.
    */
   start(p: Project, t: number, pool: MediaPool, wait = false): void {
     this.stop();
@@ -349,7 +349,7 @@ export class AudioEngine {
     }
   }
 
-  /** Changes audibility on the shared playback clock. Indices refer to the former audible entries. */
+  /** Applies source changes on the shared playback clock. Indices refer to the former audible entries. */
   updateAudibility(p: Project, entries: SoundEntry[], previous: (number | undefined)[]): void {
     const open = this.openSlot;
     if (!open) return;

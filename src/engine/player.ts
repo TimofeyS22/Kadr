@@ -103,17 +103,13 @@ function audibilityMapping(before: Project, after: Project): SoundSlotMapping | 
   return changed ? { previous: indices, remapDucks, changedEnvelopes: false } : null;
 }
 
-/** Preserves matching occurrences when sound is only added or removed. */
-function membershipMapping(before: Project, after: Project): SoundSlotMapping | null {
+/** Keeps unchanged source occurrences and replaces only the branches affected by edits. */
+function sourceMapping(before: Project, after: Project, entries: SoundEntry[]): SoundSlotMapping | null {
   if (before.id !== after.id) return null;
-  // Include silent clips so a mixed edit cannot look like pure removal just because it muted a changed clip.
-  const old = soundEntries(before, true), next = soundEntries(after, true);
-  if (old.length === next.length) return null;
-  const occurrences = new Map<SoundClip, { entry: SoundEntry; slot?: number }[]>();
-  let oldSlot = 0;
-  for (const entry of old) {
+  const old = soundEntries(before);
+  const occurrences = new Map<SoundClip, { entry: SoundEntry; slot: number }[]>();
+  for (const [slot, entry] of old.entries()) {
     const { clip } = entry;
-    const slot = entry.silent ? undefined : oldSlot++;
     const asset = soundAssetId(clip);
     if (before.assets[asset] !== after.assets[asset]) continue;
     const queue = occurrences.get(clip);
@@ -122,27 +118,17 @@ function membershipMapping(before: Project, after: Project): SoundSlotMapping | 
     else occurrences.set(clip, [occurrence]);
   }
 
-  const speaker = ({ clip, duck, silent }: SoundEntry) => !silent && duck <= 0 && !clip.guide;
-  const previous: (number | undefined)[] = [];
-  let matched = 0, remapDucks = false, changedEnvelopes = false;
-  for (const entry of next) {
+  const speaker = ({ clip, duck }: SoundEntry) => duck <= 0 && !clip.guide;
+  let remapDucks = false, changedEnvelopes = false;
+  const previous = entries.map((entry) => {
     const match = occurrences.get(entry.clip)?.shift();
     if (match) {
-      if (match.entry.silent !== entry.silent) return null;
-      matched++;
-      if (!entry.silent && !sameEnvelope(entry, match.entry)) changedEnvelopes = true;
+      if (!sameEnvelope(entry, match.entry)) changedEnvelopes = true;
     } else if (speaker(entry)) remapDucks = true;
-    if (!entry.silent) previous.push(match?.slot);
-  }
-  if (matched !== Math.min(old.length, next.length)) return null;
-
+    return match?.slot;
+  });
   const retained = new Set(previous);
-  oldSlot = 0;
-  for (const entry of old) {
-    if (entry.silent) continue;
-    if (!retained.has(oldSlot) && speaker(entry)) remapDucks = true;
-    oldSlot++;
-  }
+  remapDucks ||= old.some((entry, slot) => !retained.has(slot) && speaker(entry));
   return { previous, remapDucks, changedEnvelopes };
 }
 
@@ -283,7 +269,7 @@ export class Player {
         if (recheckDucks !== null) this.audio.updateEnvelopes(p, entries, recheckDucks);
         else {
           const previousSlots = previous
-            ? audibilityMapping(previous, p) ?? membershipMapping(previous, p) ?? splitMapping(previous, p, entries, this.audio.now())
+            ? audibilityMapping(previous, p) ?? splitMapping(previous, p, entries, this.audio.now()) ?? sourceMapping(previous, p, entries)
             : null;
           if (previousSlots) {
             this.audio.updateAudibility(p, entries, previousSlots.previous);
