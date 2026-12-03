@@ -66,6 +66,26 @@ test('the live site\'s worker leaves the candidate alone: a page under /next/ is
   expect(inLive, 'files of the candidate in the live site\'s caches').toEqual([]);
 });
 
+test('activating the live worker preserves the candidate precache (V-234)', async ({ page }) => {
+  const candidatePrecache = () => page.evaluate(async () => {
+    const names = (await caches.keys()).filter((name) => name.includes('-precache-') && name.endsWith('/Kadr/next/'));
+    return (await Promise.all(names.map(async (name) => {
+      const cache = await caches.open(name);
+      return (await cache.keys()).map((request) => request.url);
+    }))).flat().sort();
+  });
+
+  await page.goto(next());
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  const before = await candidatePrecache();
+  expect(before.some((url) => new URL(url).pathname === '/Kadr/next/index.html')).toBe(true);
+
+  await liveUnderItsWorker(page);
+  const after = await candidatePrecache();
+  expect(after.length, 'activating live must keep the candidate shell and assets').toBe(before.length);
+  expect(after).toEqual(before);
+});
+
 test('a project made on the candidate is not on the live site, nor the other way; nor a setting (V-234)', async ({ page }) => {
   test.setTimeout(180_000);
   await projectAt(page, live(), 1);

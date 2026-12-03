@@ -161,6 +161,9 @@ export default defineConfig({
       }),
       workbox: {
         importScripts: ['share-target.js'],
+        // Workbox's legacy cache cleanup matches scopes by substring, so activating /Kadr/ deletes the
+        // /Kadr/next/ precache (V-234). Each worker still prunes obsolete entries from its own precache.
+        cleanupOutdatedCaches: false,
         // Every font from the first visit: the interface's, and every face a text or caption style can pick, so a style
         // never used before is drawn with its own face offline, in the preview and the file (D-16, owner's choice
         // 2026-11-11: 2.5 MB more on the first visit, in the background, once; hashed names are not fetched again).
