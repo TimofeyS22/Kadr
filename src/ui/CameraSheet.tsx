@@ -10,7 +10,7 @@ import { addStored } from './actions';
 import { TakeWriter, deleteBlob } from '../storage/db';
 import { saveTake } from '../engine/importer';
 import { uid } from '../core/defaults';
-import { Slider, Values } from './controls';
+import { DESKTOP_POINTER, Slider, Values } from './controls';
 import { Button, IconButton } from './ck/controls';
 import { Field } from './ck/Field';
 import { giveBack, opener } from './ck/focus';
@@ -316,13 +316,16 @@ export function CameraSheet() {
 
   const close = () => editor().openSheet(null);
   const recording = state === 'recording';
+  const canClose = state !== 'saving' && state !== 'countdown' && !recording;
 
   return (
     // Chetko (Ч4 release 9): black round the picture, white buttons on solid rounds, the record button white — red is for
     // deleting only (DESIGN.md §2.3). The old class names stay as hooks for the tests and the L5 scripts.
-    // The editor handles Escape and unmounts the camera through the path that saves an active take.
     <dialog ref={dialog} className="camera ck-cam" aria-modal="true" aria-label={t('Camera')} tabIndex={-1}
-      onCancel={(e) => e.preventDefault()}>
+      onCancel={(e) => {
+        e.preventDefault();
+        if (canClose && matchMedia(DESKTOP_POINTER).matches) close();
+      }}>
       <video ref={video} className="camera-video ck-cam-video" data-mirror={facing === 'user' ? true : undefined} muted playsInline autoPlay aria-hidden="true" />
       <p className="ck-sr" role="status">{recording ? t('Recording') : ''}</p>
       {script && (
@@ -356,7 +359,7 @@ export function CameraSheet() {
       <div className="camera-bar ck-cam-bar">
         <div className="ck-cam-side">
           {/* Not while a take runs or is counted in: one tap must not throw a take away (DESIGN.md §2.6). */}
-          <IconButton hook="icon-btn" label={t('Close camera')} onClick={close} disabled={state === 'saving' || state === 'countdown' || recording}><X aria-hidden /></IconButton>
+          <IconButton hook="icon-btn" label={t('Close camera')} onClick={close} disabled={!canClose}><X aria-hidden /></IconButton>
           <IconButton label={t('Edit script')} onClick={() => { setEditing((e) => !e); setPreviewing(false); }} disabled={recording || state === 'countdown'} aria-pressed={editing}><Pencil aria-hidden /></IconButton>
         </div>
         {recording ? (

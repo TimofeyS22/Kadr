@@ -30,8 +30,8 @@ import './ck/ck.css';
 import './editor.css';
 import './desktop-panels.css';
 import { Button, IconButton, Progress } from './ck/controls';
-import { DESKTOP_EDITOR, PHONE_UPRIGHT, useMedia } from './controls';
 import { useSuggestedTextSelection } from './suggestedTextSelection';
+import { DESKTOP_EDITOR, DESKTOP_POINTER, PHONE_UPRIGHT, useMedia } from './controls';
 import { FrameFitNote, useFrameFit } from './FrameFit';
 import { Empty } from './ck/home';
 import { Sheet as ChoiceSheet } from './ck/Sheet';
@@ -288,6 +288,7 @@ export function Editor({ id }: { id: string }) {
       if (el.closest('[aria-modal="true"]')) return;
       const s = useEditor.getState();
       if (e.key === 'Escape') { // from a field or a slider in a sheet too
+        if (s.sheet === 'camera' && matchMedia(DESKTOP_POINTER).matches) return; // the native dialog guards its own cancel
         if (s.closeSheet() && (!s.sheet || !matchMedia(DESKTOP_EDITOR).matches)) s.select(null);
         return;
       }
