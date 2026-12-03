@@ -1,6 +1,7 @@
 // Music library (docs/05 M1): manifest types and pure helpers.
-import { clipEnd, mainTrack, r6 } from './timeline';
-import type { AudioClip, Project, TextClip } from './types';
+import { SOUND_MIX } from './soundMix';
+import { clipEnd, isSound, mainTrack, r6 } from './timeline';
+import type { AudioClip, Clip, Project, TextClip } from './types';
 
 export const MOODS = ['lofi', 'energetic', 'phonk', 'cinematic', 'calm', 'happy', 'game', 'electronic'] as const;
 export type Mood = (typeof MOODS)[number];
@@ -48,6 +49,7 @@ export function licenseText(t: Pick<LibraryTrack, 'title' | 'artist' | 'license'
 
 /** The project without guide tracks: what gets exported (guides only play while editing). */
 export function withoutGuides(p: Project): Project {
-  if (!p.tracks.some((t) => t.clips.some((c) => (c.kind === 'audio' || c.kind === 'video') && c.guide))) return p;
-  return { ...p, tracks: p.tracks.map((t) => ({ ...t, clips: t.clips.filter((c) => !((c.kind === 'audio' || c.kind === 'video') && c.guide)) })) };
+  const isGuide = (c: Clip) => isSound(c) && SOUND_MIX.guide(c);
+  if (!p.tracks.some((t) => t.clips.some(isGuide))) return p;
+  return { ...p, tracks: p.tracks.map((t) => ({ ...t, clips: t.clips.filter((c) => !isGuide(c)) })) };
 }

@@ -1,6 +1,7 @@
 import { bigScale, motionAt, motionGrow, wordRoles, type WordRole } from '../core/captions';
 import { readableOn } from '../core/color';
 import { saneStyle } from '../core/style';
+import { textPaint } from '../core/textPaint';
 import { letGo } from '../lib/canvas';
 import type { LayerSource } from '../core/frame';
 import type { CaptionEmphasis, CaptionMotion, CustomFontId, FontId, LineLook, TextClip, TextStyle } from '../core/types';
@@ -356,7 +357,7 @@ export class TextRasterizer {
    */
   private render(paragraphs: string[][], style: TextStyle, W: number, H: number, look: Look | null, shown = Infinity, mask = false, whole?: string[][]): Drawable | null {
     if (!paragraphs.some((p) => p.length)) return null;
-    const s = saneStyle(style); // a style from a backup decides no canvas of 10⁵ px and no 10⁷ stamps
+    const s = textPaint(saneStyle(style)); // a style from a backup decides no canvas of 10⁵ px and no 10⁷ stamps
     // The face of each paragraph (docs/18). A text with no looks has one, and is drawn exactly as before (e2e raster archive).
     const looks = s.lines?.length ? s.lines : [null];
     const facesAt = (h: number): Face[] => looks.map((l) => {

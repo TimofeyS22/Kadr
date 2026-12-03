@@ -3,6 +3,7 @@
 import { mergeRanges } from '../core/duck';
 import { withoutGuides } from '../core/music';
 import { speechRanges } from '../core/silence';
+import { SOUND_MIX } from '../core/soundMix';
 import { curveSourceIntervals } from '../core/speed';
 import { clipEnd, fitFades, soundAssetId, sourceSpan, sourceTime, timelineTimeOf } from '../core/timeline';
 import type { Project, SoundClip } from '../core/types';
@@ -20,17 +21,17 @@ export function soundEntries(p: Project, includeSilent = false): SoundEntry[] {
     if (track.muted && !includeSilent) continue;
     track.clips.forEach((c, i) => {
       if (c.kind !== 'video' && c.kind !== 'audio') return;
-      const silent = !!track.muted || c.muted || c.volume <= 0;
+      const silent = !!track.muted || SOUND_MIX.muted(c) || SOUND_MIX.volume(c) <= 0;
       if (silent && !includeSilent) return;
       if (!p.assets[soundAssetId(c)]?.hasAudio) return;
-      let fadeIn = c.fadeIn, fadeOut = c.fadeOut;
+      let fadeIn = SOUND_MIX.fadeIn(c), fadeOut = SOUND_MIX.fadeOut(c);
       if (track.kind === 'main') {
         const next = track.clips[i + 1];
         if (c.kind === 'video' && c.transitionIn) fadeIn = Math.max(fadeIn, c.transitionIn.duration);
         if (next && next.kind !== 'audio' && next.transitionIn) fadeOut = Math.max(fadeOut, next.transitionIn.duration);
       }
       [fadeIn, fadeOut] = fitFades(c.duration, fadeIn, fadeOut);
-      out.push({ clip: c, fadeIn, fadeOut, duck: c.duck ?? 0, ...(silent && { silent: true }) });
+      out.push({ clip: c, fadeIn, fadeOut, duck: SOUND_MIX.duck(c), ...(silent && { silent: true }) });
     });
   }
   return out;
@@ -294,7 +295,7 @@ export class AudioEngine {
     ac.signal.addEventListener('abort', () => go()); // waiting tasks see the abort and release what they opened
     const openSlot = (project: Project, entry: SoundEntry, from: number, soon: boolean, native: boolean): ClipSlot => {
       const c = entry.clip;
-      const slot: ClipSlot = { controller: new AbortController(), nodes: new Set(), level: { value: c.volume } };
+      const slot: ClipSlot = { controller: new AbortController(), nodes: new Set(), level: { value: SOUND_MIX.volume(c) } };
       const signal = slot.controller.signal;
       const pace = async (tl: number, ahead = LOOKAHEAD) => {
         while (!signal.aborted && tl - this.now() > ahead) await sleep(100);
@@ -343,8 +344,9 @@ export class AudioEngine {
     const time = this.ctx?.currentTime ?? 0;
     for (const [i, { clip }] of entries.entries()) {
       const level = this.slots[i]?.level;
-      if (!level || level.value === clip.volume || !Number.isFinite(clip.volume) || clip.volume <= 0) continue;
-      level.value = clip.volume;
+      const volume = SOUND_MIX.volume(clip);
+      if (!level || level.value === volume || !Number.isFinite(volume) || volume <= 0) continue;
+      level.value = volume;
       level.node?.gain.setValueAtTime(level.value, time);
     }
   }
@@ -515,7 +517,7 @@ async function mixWindow(
     if (!knots) {
       const ducks = entry.duck > 0 ? await duckRanges(p) : [];
       signal?.throwIfAborted();
-      knots = envelopeKnots(entry, ducks, entry.clip.volume);
+      knots = envelopeKnots(entry, ducks, SOUND_MIX.volume(entry.clip));
       envelopes?.set(i, knots);
     }
     try {
