@@ -16,6 +16,11 @@ execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', process.env.KADR_SWB2_VIDEO ?
 const budget = { minFps: 30, maxRasterMs: 16 };
 const phone = await connect({ url, out });
 try {
+  if (process.env.L5_CANDIDATE) {
+    await phone.home();
+    const stage = await phone.js("return document.querySelector('[data-stage=next]')?.textContent");
+    if (!stage?.includes(process.env.L5_CANDIDATE)) throw new Error(`Unexpected candidate: ${stage}`);
+  }
   await phone.fresh([]);
   await phone.tap('Captions');
   await phone.push('test_ru.srt');
@@ -37,11 +42,12 @@ try {
       const assets = performance.getEntriesByType('resource').map(e => e.name);
       const load = async name => {
         const url = assets.find(url => new URL(url).pathname.split('/').pop()?.startsWith(name + '-') && url.endsWith('.js'));
-        if (!url) throw new Error('Production module missing: ' + name);
+        if (!url) return [];
         return Object.values(await import(url));
       };
       const player = (await load('player')).find(x => x?.text?.getCaption && typeof x.seek === 'function');
-      const useEditor = (await load('focus')).find(x => typeof x?.getState === 'function' && typeof x.getState()?.commit === 'function');
+      const hasEditorStore = x => typeof x?.getState === 'function' && typeof x.getState()?.commit === 'function';
+      const useEditor = (await load('suggestedTextInput')).find(hasEditorStore) ?? (await load('focus')).find(hasEditorStore);
       if (!player || !useEditor) throw new Error('Could not find the loaded player and editor store');
       const text = Object.getPrototypeOf(player.text);
       const getCaption = text.getCaption;
@@ -102,7 +108,7 @@ try {
       probe.renders = 0;
       requestAnimationFrame(frame);
     `);
-    await phone.tap('Play');
+    await phone.pressSpace('.ck-play');
     await sleep(4500);
     const run = await phone.js(`
       const probe = window.swb2, { player, run, samples } = probe, perf = window.__kadrPerf;
