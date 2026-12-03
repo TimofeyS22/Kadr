@@ -5,7 +5,7 @@ import {
   StreamTarget, WebMOutputFormat, canEncodeVideo, getFirstEncodableAudioCodec, getFirstEncodableVideoCodec,
   type Quality, type StreamTargetChunk,
 } from 'mediabunny';
-import { MemoryTarget } from './memTarget';
+import { ExportBlobTarget, MemoryTarget } from './memTarget';
 import { soundQuality } from './soundBitrate';
 import { diskFile } from './opfs';
 import { abandon } from './abandon';
@@ -358,7 +358,7 @@ async function openStream(ext: string, type: string, progress: DiskProgress): Pr
 
 /**
  * Streams the file into the origin-private file system when possible, so long exports don't have to fit
- * in memory; falls back to an in-memory buffer (older Safari has no createWritable). A file system that does not
+ * in memory; falls back to chunked Blob storage (older Safari has no createWritable). A file system that does not
  * answer must not hold the export at 0%: after OPFS_MS the export goes to memory, and a stream that opens later is
  * let go so it holds no lock.
  */
@@ -369,8 +369,8 @@ async function openTarget(ext: string, type: string, progress: DiskProgress): Pr
   const got = await Promise.race([stream, late]).finally(() => clearTimeout(timer));
   if (got) return got;
   void stream.then((s) => s?.drop?.());
-  const target = new MemoryTarget();
-  return { target, result: async () => ({ blob: target.blob(type) }) };
+  const target = new ExportBlobTarget();
+  return { target, result: async () => ({ blob: target.blob(type) }), drop: () => target.drop() };
 }
 
 /** A GPU reset during the export gets this many fresh starts; a device that keeps losing it is told so. */
@@ -462,11 +462,10 @@ async function exportOnce(
   const type = mp4 ? 'video/mp4' : 'video/webm';
   const diskProgress: DiskProgress = { pendingSince: null, finishedAt: 0 };
   const { target, result, drop } = await openTarget(mp4 ? 'mp4' : 'webm', type, diskProgress);
-  const streaming = !(target instanceof MemoryTarget); // to the file system: the index goes at the end
   const output = new Output({
     // The index goes first in every file: at the end, a file cannot start playing until it has all arrived, and upload
-    // sites ask for it at the start (audit V-237). On disk its room is kept ahead, from the number of packets to come.
-    format: mp4 ? new Mp4OutputFormat({ fastStart: streaming ? 'reserve' : 'in-memory' }) : new WebMOutputFormat(),
+    // sites ask for it at the start (audit V-237). Reserve its space so either target can receive media as it encodes.
+    format: mp4 ? new Mp4OutputFormat({ fastStart: 'reserve' }) : new WebMOutputFormat(),
     target,
   });
   const frames = new FrameRenderer(p, width, height);
@@ -526,10 +525,11 @@ async function exportOnce(
   } catch (e) {
     mix.dispose();
     if (output.state === 'finalized') {
-      // The muxer and the encoders have already closed. Only the file read can still be pending.
+      // The muxer and the encoders have already closed. Only getting the finished file can still fail.
       drop?.();
       throw e;
     }
+    if (target instanceof ExportBlobTarget) target.drop();
     // A stuck encoder holds a graceful end forever: after a stall, or a Cancel that cannot end within ABANDON_MS,
     // the encoders are closed outright.
     const ended = !guard.stalled && await Promise.race([
