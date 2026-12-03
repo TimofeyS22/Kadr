@@ -1,0 +1,35 @@
+import { expect, test } from '@playwright/test';
+
+test('Chromium disk-backed snapshot after a second pack sweeps its file', async ({ page }, info) => {
+  await page.goto('./');
+  for (const removed of [false, true]) {
+    const offer = await page.evaluateHandle(async (removed) => {
+      const root = await navigator.storage.getDirectory();
+      const name = `backup-control-${removed}.zip`;
+      const handle = await root.getFileHandle(name, { create: true });
+      const writable = await handle.createWritable();
+      await writable.write(new Uint8Array(1024 * 1024));
+      await writable.close();
+      const file = await handle.getFile();
+      const url = URL.createObjectURL(file);
+      if (removed) await root.removeEntry(name);
+      return url;
+    }, removed);
+    const dl = page.waitForEvent('download');
+    await offer.evaluate((url) => {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'probe.zip';
+      link.click();
+    });
+    const download = await dl;
+    const save = download.saveAs(info.outputPath(`probe-${removed}.zip`));
+    if (removed) {
+      await expect(save).rejects.toThrow('download.saveAs: canceled');
+      expect(await download.failure()).toBe('canceled');
+    } else {
+      await save;
+      expect(await download.failure()).toBeNull();
+    }
+  }
+});
