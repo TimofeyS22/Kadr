@@ -17,7 +17,7 @@ const rate = 48000;
 const track = {
   getCodec: async () => 'aac',
   getDecoderConfig: async () => ({ codec: 'mp4a.40.2', sampleRate: rate, numberOfChannels: 1, description: Uint8Array.of(0x11, 0x88) }),
-} as InputAudioTrack;
+} as unknown as InputAudioTrack;
 const input = {
   getFormat: async () => MP4,
   getAudioTracks: async () => [track],
