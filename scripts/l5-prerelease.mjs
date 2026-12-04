@@ -1,6 +1,6 @@
 // The release's main path on the real iPhone before it is published (V-234, V-249; docs/16 §4): import, preview with
 // sound, split, text, a 1080p export and ffprobe on the release candidate — under 10 minutes, PASS or FAIL per row.
-// The candidate is the `next` build (owner's choice, 2026-11-23): https://timofeys22.github.io/Kadr/next/, its own storage,
+// The candidate is the `next` build: https://chetko-montazh.ru/next/, its own storage,
 // its footer says «next · <sha>»; the first row holds that sha to the candidate's. No certificate on the phone.
 //   L5_CANDIDATE=<sha> node scripts/l5-prerelease.mjs                     the `next` build (the release gate)
 //   L5_CANDIDATE=<sha> node scripts/l5-prerelease.mjs https://<origin>/   any other HTTPS origin of the candidate
@@ -15,7 +15,7 @@ import { probe, volume } from './l5-session.mjs';
 import { sweep } from './l5-sweep.mjs';
 import { atLeast, atMost, candidateLabel, equals, holds, wholeFile } from './l5-verdict.mjs';
 
-const NEXT = 'https://timofeys22.github.io/Kadr/next/';
+const NEXT = JSON.parse(readFileSync(new URL('../ops/firstvds/deployment.json', import.meta.url), 'utf8')).candidate;
 const PORT = Number(process.env.L5_TLS_PORT ?? 8443);
 const lanIp = () => Object.values(networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal && /^(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))/.test(a.address))?.address;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -44,6 +44,13 @@ function serve(dir) {
 }
 
 const arg = process.argv[2];
+if (!(arg === '--serve' && process.env.L5_SERVE_ONLY)) {
+  for (const key of ['L5_ONLY', 'L5_PRICE']) {
+    if (process.env[key]) throw new Error(key + ' cannot filter a release check');
+  }
+  if (!/^[0-9a-f]{7,40}$/i.test(process.env.L5_CANDIDATE ?? '')) throw new Error('Set L5_CANDIDATE to the expected revision');
+  if (arg !== '--serve' && new URL(arg ?? NEXT).protocol !== 'https:') throw new Error('The candidate requires HTTPS');
+}
 let served = null;
 if (arg === '--serve') {
   served = await serve(process.argv[3] ?? 'dist');
@@ -54,11 +61,11 @@ if (arg === '--serve') {
 
 await sweep({
   lane: 'pre',
-  title: 'основной путь до выпуска',
+  title: process.env.L5_MAC || process.env.L5_PW ? 'репетиция на Mac без проверки iPhone' : 'основной путь до выпуска',
   url: served?.url ?? (arg && !arg.startsWith('--') ? arg : NEXT),
   items: [
     {
-      id: 'Кандидат и среда: «next · <sha>», HTTPS, WebCodecs, OPFS', price: 1, page: false,
+      id: 'Кандидат и среда: «next · <sha>», HTTPS, WebCodecs, OPFS', price: 1, page: false, required: true, keep: true,
       // First: the build on the phone is the candidate (a wrong one, or the live site's service worker answering for
       // /next/, makes the rest about another build); then what the app needs of the page.
       run: async (c) => {
@@ -72,11 +79,11 @@ await sweep({
       },
     },
     {
-      id: 'Основной путь: импорт → превью со звуком → разрез → текст → экспорт 1080p', price: 1,
+      id: 'Основной путь: импорт → превью со звуком → разрез → текст → экспорт 1080p', price: 1, keep: true,
       run: async (c) => {
         const t = {};
         let t0 = Date.now();
-        await c.fresh(['speech_ru.mp4']);
+        await c.fresh(['speech_ru.mp4'], { keepPage: true });
         t.importS = (Date.now() - t0) / 1000;
         // The sound: the audio context the preview plays through, caught as the app connects its nodes.
         await c.js(`const play = document.querySelector('.ck-play');

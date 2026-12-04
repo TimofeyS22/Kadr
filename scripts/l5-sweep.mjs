@@ -60,7 +60,8 @@ export async function sweep({ lane, title, items, manual = [], url: given }) {
   const results = [];
   let ctx = null, version = null;
   const release = async () => { if (ctx) { await ctx.close(); ctx = null; await sleep(5000); } };
-  process.once('SIGINT', async () => { await ctx?.close(); process.exit(130); });
+  const interrupt = async () => { await ctx?.close(); process.exit(130); };
+  process.once('SIGINT', interrupt);
   const report = (r) => { results.push(r); console.log(line(r)); };
   const chosen = items.filter((it) => picked(it.ids ?? it.id, it.price));
   console.log(`L5 ${title}: ${url}, ${chosen.length} из ${items.length} позиций, доказательства в ${out}`);
@@ -79,6 +80,7 @@ export async function sweep({ lane, title, items, manual = [], url: given }) {
       if (!ctx) {
         try { ctx = await connect({ url, out }); } catch (e) {
           report(judge(it.id, [], { error: String(e.message ?? e).slice(0, 300) }));
+          if (it.required) break;
           continue;
         }
         console.log(`  устройство: ${ctx.session.capabilities['safari:deviceName'] ?? ctx.session.capabilities.browserName}, iOS ${ctx.session.capabilities['safari:platformVersion'] ?? '—'}`);
@@ -102,6 +104,7 @@ export async function sweep({ lane, title, items, manual = [], url: given }) {
         await ctx.shot(`fail-${it.id.replace(/[^\w-]+/g, '_')}`).catch(() => undefined);
       }
       report({ ...judged, measured, s: Math.round((Date.now() - t) / 1000) });
+      if (it.required && judged.status !== 'PASS') break;
       if (!it.keep) await ctx.cleanup().catch(() => undefined);
       // The site's version, from the home screen's footer once a row has left the phone there.
       if (!version) {
@@ -110,6 +113,7 @@ export async function sweep({ lane, title, items, manual = [], url: given }) {
       }
     }
   } finally {
+    process.removeListener('SIGINT', interrupt);
     await ctx?.close();
     const rows = results;
     const sum = totals(rows);
