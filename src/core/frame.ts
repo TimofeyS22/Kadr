@@ -61,7 +61,7 @@ export interface FrameDesc { t: number; background: string; layers: Layer[] }
  * picture twice and the next clip's first one never (Q-7). The decoder picks its frame with the same 0.1 ms (MediaPool).
  */
 const EDGE_S = 1e-4;
-const active = (c: Clip, t: number) => t >= c.start - EDGE_S && t < clipEnd(c) - EDGE_S;
+export const clipActiveOnFrame = (c: Clip, t: number) => t >= c.start - EDGE_S && t < clipEnd(c) - EDGE_S;
 const smooth = (p: number) => p * p * (3 - 2 * p);
 const backOut = (p: number) => 1 + 2.70158 * (p - 1) ** 3 + 1.70158 * (p - 1) ** 2;
 const WORD_POP_S = 0.16;
@@ -294,7 +294,7 @@ export function buildFrame(p: Project, t: number): FrameDesc {
   const layers: Layer[] = [];
   const background = OUTPUT_SETTINGS.background(p.settings);
   const main = mainTrack(p);
-  const onMain = main.hidden ? [] : main.clips.filter((c): c is VisualClip => c.kind !== 'audio' && active(c, t));
+  const onMain = main.hidden ? [] : main.clips.filter((c): c is VisualClip => c.kind !== 'audio' && clipActiveOnFrame(c, t));
 
   const mainLayers = onMain.map((c) => visualLayer(p, c, t));
   let extra: Layer | null = null;
@@ -315,7 +315,7 @@ export function buildFrame(p: Project, t: number): FrameDesc {
 
   for (const track of p.tracks) {
     if (track.kind !== 'overlay' || track.hidden) continue;
-    for (const c of track.clips) if (c.kind !== 'audio' && active(c, t)) layers.push(visualLayer(p, c, t));
+    for (const c of track.clips) if (c.kind !== 'audio' && clipActiveOnFrame(c, t)) layers.push(visualLayer(p, c, t));
   }
   return { t, background: background.color, layers };
 }

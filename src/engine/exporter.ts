@@ -14,11 +14,11 @@ import { encoderDelay } from './encoderDelay';
 import { letGo } from '../lib/canvas';
 import { Limiter, limitedGain } from '../core/dsp';
 import { WholeFrames, encoderPieces } from './wholeFrames';
-import { buildFrame } from '../core/frame';
+import { buildFrame, clipActiveOnFrame } from '../core/frame';
 import { withoutGuides } from '../core/music';
 import { avcBaseline } from '../core/avc';
 import { AudioWindowMix, soundEntries } from './audio';
-import { clipEnd, projectDuration } from '../core/timeline';
+import { clipEnd, mainTrack, projectDuration } from '../core/timeline';
 import type { Project } from '../core/types';
 import { Compositor, GPU_LOST, slotOf } from './compositor';
 import { MediaError, MediaPool } from './media';
@@ -444,6 +444,24 @@ export function exportProject(whole: Project, opts: ExportOptions, onProgress: (
   );
 }
 
+/** A new prediction group keeps the encoder from carrying the reversed copy's colour across the cut into its original. */
+function reverseExitKeyFrames(p: Project, fps: number): Set<number> {
+  const keyFrames = new Set<number>();
+  const main = mainTrack(p);
+  if (main.hidden) return keyFrames;
+  for (let i = 1; i < main.clips.length; i++) {
+    const reversed = main.clips[i - 1], forward = main.clips[i];
+    if (reversed.kind !== 'video' || forward.kind !== 'video' || forward.reversedFrom
+      || reversed.reversedFrom?.assetId !== forward.assetId) continue;
+    // At transitions the reversed clip is still drawn for the overlap. Use the same edge tolerance as the compositor.
+    const lower = Math.floor(Math.max(clipEnd(reversed), forward.start) * fps);
+    const leavesReverse = (at: number) => !clipActiveOnFrame(reversed, at) && clipActiveOnFrame(forward, at);
+    const first = leavesReverse(lower / fps) ? lower : lower + 1;
+    if (clipActiveOnFrame(reversed, (first - 1) / fps) && leavesReverse(first / fps)) keyFrames.add(first);
+  }
+  return keyFrames;
+}
+
 /** `baseline`: the H.264 codec string to encode with instead of Mediabunny's choice (see withBaselineRetry). */
 async function exportOnce(
   p: Project, opts: ExportOptions, onProgress: (f: number) => void, signal: AbortSignal, baseline?: string, film?: Film,
@@ -497,6 +515,7 @@ async function exportOnce(
     if (pre) await guard.race(mix.normalize((f) => { guard.tick(); onProgress(f * pre); }));
     const count = Math.max(1, Math.round(duration * opts.fps));
     const shown = film ? filmFrames(count, film.frames) : null;
+    const keyFrames = reverseExitKeyFrames(p, opts.fps);
     const pumpAudio = async (untilS: number) => {
       while (audio && mix.due(untilS)) for (const b of await mix.read()) await audio.add(b);
     };
@@ -507,7 +526,7 @@ async function exportOnce(
       await guard.race(frames.draw(t));
       for (const k of shown?.get(i) ?? []) film!.take(frames.canvas, k);
       try {
-        await encoding(video.add(t, 1 / opts.fps));
+        await encoding(video.add(t, 1 / opts.fps, keyFrames.has(i) ? { keyFrame: true } : undefined));
       } catch (e) {
         if (!(await frames.lostWith(e))) throw e;
         console.warn('the encoder could not take the frame: the GPU context was lost', e);

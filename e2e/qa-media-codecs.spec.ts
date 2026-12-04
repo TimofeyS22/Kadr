@@ -1,12 +1,13 @@
 // QA matrix Q-6, phone codecs: iPhone HDR (HEVC 10-bit HLG), iPhone 16+ (a 4-channel track before the stereo one),
 // MediaRecorder files. docs/11 §3.5 (edges) and §3.6 (hostile inputs). What editor.spec.ts already proves: each of them
 // imports and exports, and the HDR picture matches in WebKit. Here: the 16+ video after a split and a speed change, the
-// recorder's own files, and phone files cut short or missing their readable track. The HDR video after a split, 2× and
-// a reverse is SW-A-5: on Chromium its frame in the file is 1/255 less red than the preview (branch sw-a-red).
+// recorder's own files, phone files cut short or missing their readable track, and HDR WYSIWYG after
+// a split, reversing the first piece, and speeding up the second piece (SW-A-5).
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { closeTools, counterAt, errorToasts, exportAs, fx, importFiles, probe, scrubTo, selectClip, tool, watch, test } from './qa-media-kit';
+import { closeTools, counterAt, errorToasts, exportAs, fx, importFiles, meanAbsDiff, previewShot, probe, rgbAt, scrubTo, selectClip, tool, watch, test } from './qa-media-kit';
+import { colourCast } from './qa-video-kit';
 
 let privateCheck: () => void;
 test.beforeEach(async ({ page }) => { privateCheck = await watch(page); });
@@ -29,6 +30,10 @@ async function speed2x(page: Page, n: number) {
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.locator('.busy')).toHaveCount(0, { timeout: 60_000 });
 }
+const stats = (file: string, at: number) => {
+  const s = execFileSync('ffmpeg', ['-v', 'error', '-ss', String(at), '-i', file, '-frames:v', '1', '-vf', 'signalstats,metadata=print:file=-', '-f', 'null', '-']).toString();
+  return { y: Number(/YAVG=([\d.]+)/.exec(s)?.[1]), sat: Number(/SATMAX=([\d.]+)/.exec(s)?.[1]) };
+};
 /** Mean volume of the sound from `from` for `length` seconds, dB (ffmpeg's volumedetect writes to stderr). */
 const meanDb = (file: string, from = 0, length = 99) => Number(/mean_volume: (-?[\d.]+) dB/.exec(spawnSync('ffmpeg', ['-v', 'info', '-ss', String(from), '-t', String(length), '-i', file, '-af', 'volumedetect', '-vn', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)?.[1] ?? -99);
 
@@ -73,6 +78,52 @@ async function recordInPage(page: Page, info: TestInfo, seconds: number, name: s
   fs.writeFileSync(file, Buffer.from(data, 'base64'));
   return file;
 }
+
+test('an HDR video after a split, 2× speed and a reverse: as long as the timeline, not dim, and the preview, the photo and the video agree (QA matrix Q-6; iPhone HEVC 10-bit HLG in WebKit, VP9 10-bit HLG in Chromium)', async ({ page, browserName }, info) => {
+  test.setTimeout(420_000);
+  // WebKit: the iPhone original (4 s, 1080p, sound). Chromium here has no HEVC decoder: the same HLG in VP9 (3 s).
+  const [file, length] = browserName === 'webkit' ? ['iphone_hdr.mov', 4] : ['hdr_hlg_vp9.mp4', 3];
+  await newProject(page);
+  await importFiles(page, 'Media', [file]);
+  await expect(main(page)).toHaveCount(1, { timeout: 60_000 });
+  await closeTools(page);
+  // Split at 1 s; the first second reversed, the rest at 2×.
+  await scrubTo(page, 1, '0:01.0');
+  await selectClip(main(page).first());
+  await tool(page, 'Split').click();
+  await expect(main(page)).toHaveCount(2);
+  await selectClip(main(page).first());
+  await tool(page, 'Reverse').click();
+  await expect(page.locator('.busy')).toHaveCount(0, { timeout: 120_000 });
+  await speed2x(page, 1);
+  await closeTools(page);
+  const want = 1 + (length - 1) / 2;
+  const video = await exportAs(page, info, 'Video', 'Export video');
+  const duration = Number(probe(video).format.duration);
+  const rows = [`duration ${duration.toFixed(3)} s (timeline ${want} s)`];
+  expect(Math.abs(duration - want), 'the file is as long as the timeline').toBeLessThan(0.1);
+  for (const at of [0.5, 1 + (want - 1) / 2]) {
+    const s = stats(video, at);
+    rows.push(`at ${at} s: Y ${s.y}, saturation ${s.sat}`);
+    expect.soft(s.y, `brightness at ${at} s`).toBeGreaterThan(30);
+    expect.soft(s.sat, `colour at ${at} s`).toBeGreaterThan(60);
+  }
+  // WYSIWYG in the reversed second and in the fast part, on a frame's own time.
+  for (const at of [0.5, 1 + (want - 1) / 2]) {
+    const t = Math.round(at * 30) / 30;
+    await page.locator('.tl-scroll').evaluate((el, x) => { el.scrollLeft = x; }, t * 60);
+    const preview = rgbAt(await previewShot(page, info, `preview-${at}`));
+    const photo = rgbAt(await exportAs(page, info, 'Photo', 'Save photo'));
+    const frame = rgbAt(video, Math.round(t * 30));
+    const [dp, df, cp, cf] = [meanAbsDiff(preview, photo), meanAbsDiff(preview, frame), colourCast(preview, photo), colourCast(preview, frame)];
+    rows.push(`WYSIWYG at ${t.toFixed(3)} s: photo ${dp.toFixed(2)} / cast ${cp.toFixed(2)}, video ${df.toFixed(2)} / cast ${cf.toFixed(2)}`);
+    expect.soft(dp, `photo at ${t} s`).toBeLessThan(4);
+    expect.soft(df, `video frame at ${t} s`).toBeLessThan(6);
+    expect.soft(cp, `photo colour cast at ${t} s`).toBeLessThan(0.8);
+    expect.soft(cf, `video frame colour cast at ${t} s`).toBeLessThan(0.8);
+  }
+  console.log(`HDR edges (${info.project.name}, ${file}):\n${rows.join('\n')}`);
+});
 
 test('an iPhone 16+ video split, cut and at 2× keeps the sound of its stereo track in the file (QA matrix Q-6)', async ({ page }, info) => {
   test.setTimeout(300_000);
