@@ -1,0 +1,66 @@
+import { createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { expect, test } from '@playwright/test';
+import { importFiles, watch } from './qa-media-kit';
+
+test.use({ serviceWorkers: 'block' });
+
+for (const navigation of ['home', 'reload'] as const) test(`native HTTP stall while the document navigates to ${navigation}`, async ({ page, baseURL }) => {
+  const backend = new URL(baseURL!);
+  const telemetry: string[] = [];
+  const errors: string[] = [];
+  let workerRequested = false;
+  let letWorkerLoad = false;
+  const server = createServer((incoming, outgoing) => {
+    if (!letWorkerLoad && /\/assets\/thumbs\.worker-[^/]+\.js$/.test(incoming.url ?? '')) {
+      workerRequested = true;
+      telemetry.push('HTTP worker response headers and partial body sent');
+      outgoing.writeHead(200, { 'Content-Type': 'text/javascript' });
+      outgoing.write('/* worker response still arriving');
+      outgoing.on('close', () => telemetry.push('HTTP worker response closed by client'));
+      return;
+    }
+    const upstream = request(new URL(incoming.url!, backend), { method: incoming.method, headers: { ...incoming.headers, host: backend.host } }, (response) => {
+      outgoing.writeHead(response.statusCode!, response.headers);
+      response.pipe(outgoing);
+    });
+    upstream.on('error', () => outgoing.destroy());
+    outgoing.on('close', () => upstream.destroy());
+    incoming.pipe(upstream);
+  });
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  page.on('pageerror', (error) => { errors.push(error.message); telemetry.push(`pageerror: ${error.message}`); });
+  page.on('requestfailed', (req) => telemetry.push(`requestfailed: ${req.url()} ${req.failure()?.errorText}`));
+  page.on('console', (m) => { if (m.text().startsWith('probe:')) telemetry.push(m.text()); });
+  const audit = await watch(page);
+  await page.addInitScript(() => {
+    addEventListener('beforeunload', () => console.log(`probe: beforeunload ${location.href}`));
+    addEventListener('pagehide', (event) => console.log(`probe: pagehide ${event.persisted} ${location.href}`));
+    addEventListener('hashchange', () => console.log(`probe: hashchange ${location.href}`));
+  });
+  try {
+    await page.goto(url);
+    await page.getByRole('button', { name: 'New project' }).click();
+    const format = page.getByRole('dialog', { name: 'Frame format', exact: true });
+    if (await format.isVisible()) await format.locator('.aspect-card', { hasText: '9:16' }).click();
+    await expect(page.locator('.preview-canvas')).toBeVisible();
+    await importFiles(page, 'Media', ['landscape.mp4']);
+    await expect.poll(() => workerRequested).toBe(true);
+    letWorkerLoad = true;
+    if (navigation === 'home') {
+      await page.goto(url);
+      await page.reload();
+      await expect(page.getByRole('button', { name: /^Open / }).first()).toBeVisible();
+    } else {
+      await page.reload();
+      await expect(page.locator('.preview-canvas')).toBeVisible();
+    }
+    expect(errors).toEqual([]);
+    audit();
+  } finally {
+    console.log(JSON.stringify({ navigation, telemetry }));
+    server.closeAllConnections();
+    server.close();
+  }
+});
