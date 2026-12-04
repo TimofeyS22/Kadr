@@ -57,6 +57,7 @@ test('server captions require a fresh upload click, cancel remotely, and can be 
   await server.click();
   await expect(page.getByText('Russian speech only · GigaAM v3')).toBeVisible();
   await expect(page.getByText(/delete audio after processing/)).toBeVisible();
+  await expect(page.getByText(/server receives the voice as it sounds before voice effects/)).toBeVisible();
   expect(starts).toBe(0);
 
   const upload = page.getByRole('button', { name: 'Upload audio and create captions' });

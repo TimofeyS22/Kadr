@@ -66,6 +66,7 @@ test('reel home auto-start is local, remote cancel deletes the job, retry makes 
   await expect(device).toHaveAttribute('aria-checked', 'true');
   await remote.click();
   await expect(page.getByText(/Russian speech only.*Projects up to 10 minutes/)).toBeVisible();
+  await expect(page.getByText(/server receives the voice as it sounds before voice effects/)).toBeVisible();
   expect(calls.uploads).toBe(0);
   const upload = page.getByRole('button', { name: 'Upload audio and make the reel', exact: true });
   await upload.click();

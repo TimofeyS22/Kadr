@@ -30,6 +30,7 @@ export const PRIVACY: Record<Lang, LegalPage> = {
       ] },
       { h: 'Распознавание русской речи на сервере', items: [
         'Если выбрать «На сервере» и нажать «Отправить звук и создать субтитры» или «Отправить звук и сделать рилс», «Чётко» отправит подготовленную дорожку в пределах выбранного диапазона. Для рилса и субтитров по своему тексту распознаётся весь проект, а ваш текст сопоставляется со словами на устройстве. Исходные файлы видео, фото и проекта остаются на устройстве.',
+        'На сервер передаётся голос до применения голосовых эффектов. «Чётко» исключает из этой дорожки звуки, которые может распознать как добавленные встроенным инструментом «Звуковые эффекты».',
         'Мы удаляем звук после обработки. Результат распознавания хранится на сервере до 15 минут. Готовый монтаж и субтитры сохраняются в проекте на устройстве.',
       ] },
       { h: 'Что скачивается и откуда', items: [
@@ -64,6 +65,7 @@ export const PRIVACY: Record<Lang, LegalPage> = {
       ] },
       { h: 'Russian speech recognition on the server', items: [
         'When you choose “On the server” and press “Upload audio and create captions” or “Upload audio and make the reel”, Chetko sends prepared audio for the selected range. Reels and captions from your own text use audio from the whole project. Your text is matched to speech on your device. Original video, photo and project files stay on your device.',
+        'The server receives the voice as it sounds before voice effects. Chetko excludes sounds it can identify as coming from the built-in Sound effects tool.',
         'We delete audio after processing. The recognition result is kept on the server for up to 15 minutes. The edited reel and captions are saved in the project on your device.',
       ] },
       { h: 'What is downloaded, and from where', items: [
