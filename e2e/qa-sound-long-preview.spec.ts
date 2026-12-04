@@ -8,7 +8,7 @@ import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from 'mediabunny'
 import { readAacOriginal } from '../src/engine/aacOriginal';
 import type { Project, SoundClip } from '../src/core/types';
 import { CHUNK } from '../src/storage/chunks';
-import { audits, exportAs, fx, importFiles, newProject, selectClip, sheet, storedProject, toasts, tool } from './qa-platform-kit';
+import { audits, exportAs, fx, importFiles, newProject, probe, putProject, selectClip, sheet, storedProject, toasts, tool } from './qa-platform-kit';
 import { compareSound } from './soundMatch';
 import { exportedSound, playPreviewSound, tapPreviewSound } from './soundPreview';
 
@@ -497,6 +497,7 @@ test('AAC preserves the authored stereo clock across storage chunks (Q-22, Q-23)
   expect(decoded.length).toBe(index * unit * channels);
   expect(reference.byteLength).toBeGreaterThan(CHUNK);
 
+  await tapPreviewSound(page);
   await newProject(page);
   await importFiles(page, 'Audio', [file]);
   await expect(page.locator('.tl-row.audio .clip')).toHaveCount(1);
@@ -507,6 +508,48 @@ test('AAC preserves the authored stereo clock across storage chunks (Q-22, Q-23)
   await expect.poll(async () => (await savedAsset())?.mime, { message: 'the long irregular source was normalized' }).toBe('audio/wav');
   const asset = await savedAsset();
   expect(asset?.duration).toBe(seconds);
+
+  const seek = 42;
+  const seam = CHUNK / Float32Array.BYTES_PER_ELEMENT; // the actual split is within the header size of this index
+  const seamAt = seam / (channels * rate) - seek;
+  const excerpt = Float32Array.from({ length: (seconds - seek) * rate }, (_, frame) => {
+    const i = (seek * rate + frame) * channels;
+    return (reference[i] + reference[i + 1]) / 2;
+  });
+  const windows = [['before the seam', 0.3, 1.2], ['across the seam', seamAt - 0.2, seamAt + 0.2], ['after the seam', 2.3, 3.8]] as const;
+  const measure = (name: string, signal: Float32Array) => {
+    const match = compareSound(signal, excerpt, rate, windows);
+    console.log(`Long stereo AAC ${name} (${info.project.name}): ${match.header} | ${match.rows.join(' | ')}`);
+    expect.soft(signal.length - match.best, `${name} reaches the authored end`).toBeGreaterThan(excerpt.length - rate / 4);
+    expect.soft(match.drops, `${name} dropouts`).toEqual([]);
+    for (const { name: point, gain, rest, shiftMs } of match.stats) {
+      expect.soft(Math.abs(gain - 1), `${name} level, ${point}`).toBeLessThan(0.03);
+      expect.soft(rest, `${name} PCM, ${point}`).toBeLessThan(0.06);
+      expect.soft(Math.abs(shiftMs) * rate / 1000, `${name} phase, ${point}`).toBeLessThanOrEqual(1);
+    }
+    return match.best;
+  };
+  const audio = await playPreviewSound(page, info, async () => {
+    await expect(page.locator('.time b')).toHaveText('0:42.0');
+  }, seek);
+  expect(audio.rate).toBe(rate);
+  const beginning = measure('preview after seeking', audio.played);
+  const interrupted = audio.played.slice();
+  interrupted.fill(0, beginning + Math.round((seamAt - 0.05) * rate), beginning + Math.round((seamAt + 0.05) * rate));
+  const dropouts = compareSound(interrupted, excerpt, rate, windows).drops;
+  expect(dropouts.some((time) => Math.abs(time - seamAt) < 0.05), 'a 100 ms interruption at the seam fails the dropout check').toBe(true);
+
+  // Put the four seconds at the start of the project so the audio-only export reads the same range.
+  await putProject<Project>(page, (project) => {
+    const clip = project.tracks.flatMap((track) => track.clips).find((entry) => entry.kind === 'audio');
+    if (!clip) throw new Error('The imported audio clip is absent');
+    Object.assign(clip, { start: 0, in: seek, duration: seconds - seek });
+  });
+  const exported = await exportAs(page, info, 'Audio', { loudness: false });
+  const format = probe(exported);
+  expect(format.audio).toMatchObject({ codec: 'aac', sampleRate: rate, channels });
+  expect(Math.abs(format.duration - (seconds - seek))).toBeLessThan(0.06);
+  measure('trimmed export', await exportedSound(exported, rate));
 
   const name = await page.getByRole('textbox', { name: 'Project name' }).inputValue();
   await page.getByRole('button', { name: 'Back to projects' }).click();
@@ -533,7 +576,6 @@ test('AAC preserves the authored stereo clock across storage chunks (Q-22, Q-23)
   // The continuous WebKit and FFmpeg decoders can differ inside an access unit.
   // Keep strict peak checks where a misplaced sample would expose a trim or storage boundary error.
   const half = 2048;
-  const seam = CHUNK / Float32Array.BYTES_PER_ELEMENT; // the actual split is within the header size of this index
   const peak = (from: number, to: number, offset = 0) => {
     let error = 0;
     for (let i = from; i < to; i++) error = Math.max(error, Math.abs(measured[i] - reference[i + offset]));
