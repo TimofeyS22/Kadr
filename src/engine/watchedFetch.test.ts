@@ -42,7 +42,10 @@ afterEach(() => {
 async function settle<T>(p: Promise<T>, maxMs: number): Promise<{ value?: T; error?: Error }> {
   const out: { value?: T; error?: Error; done?: boolean } = {};
   p.then((value) => { out.value = value; out.done = true; }, (error: Error) => { out.error = error; out.done = true; });
-  for (let t = 0; t < maxMs && !out.done; t += 100) await vi.advanceTimersByTimeAsync(100);
+  // Fake timers still deliver each callback at its scheduled time within the step.
+  for (let t = 0; t < maxMs && !out.done; t += 1000) {
+    await vi.advanceTimersByTimeAsync(Math.min(1000, maxMs - t));
+  }
   await vi.advanceTimersByTimeAsync(0);
   return out;
 }
