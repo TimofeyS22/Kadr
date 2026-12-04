@@ -9,6 +9,8 @@ import { correctPixels, decodedAs709, hdrForFrame, hdrTransfer, sdMatrix, type H
 import type { AssetKind } from '../core/types';
 import { mark } from '../lib/perf';
 import { letGo } from '../lib/canvas';
+import thumbBootstrap from './thumbs.bootstrap.js?raw';
+import thumbScript from './thumbs.worker.ts?worker&url';
 import type { ThumbIn, ThumbJob, ThumbPost, ThumbReply } from './thumbs.worker';
 import { getBlob, getPeaks, openReader, putPeaks } from '../storage/db';
 import type { ChunkedMedia, StoredMedia } from '../storage/chunks';
@@ -700,8 +702,11 @@ export function forgetThumbs(): void {
 }
 
 let thumbWorker: Worker | null | undefined;
+// The bootstrap URL belongs to the pending startup. Jobs stay queued until it reports the decoder is ready.
+let thumbBootstrapURL: string | undefined;
 let nextJob = 0;
-const waiting = new Map<number, { out: Thumb[]; media: ChunkedMedia; failed?: unknown; resolve: (t: Thumb[]) => void; reject: (e: unknown) => void }>();
+const waiting = new Map<number, { post: ThumbPost; out: Thumb[]; media: ChunkedMedia; failed?: unknown; resolve: (t: Thumb[]) => void; reject: (e: unknown) => void }>();
+type ThumbStarted = { started: true } | { started: false; error: string };
 
 // WebKit can cancel the worker script before pagehide. If the person cancels leaving, the film strip can still recover.
 let leavingDuringThumbStartup: Promise<void> | null = null;
@@ -716,11 +721,17 @@ function closeThumbs(list: Thumb[]): void {
   for (const thumb of list) thumb.bmp.close();
 }
 
+function releaseThumbBootstrap(): void {
+  if (thumbBootstrapURL !== undefined) URL.revokeObjectURL(thumbBootstrapURL);
+  thumbBootstrapURL = undefined;
+}
+
 function stopThumbWorker(wk: Worker, error: Error): void {
   window.removeEventListener('beforeunload', onLeaveDuringThumbStartup);
   wk.onmessage = null;
   wk.onerror = null;
   wk.terminate();
+  releaseThumbBootstrap();
   thumbWorker = undefined;
   for (const job of waiting.values()) {
     closeThumbs(job.out);
@@ -734,16 +745,30 @@ function worker(): Worker | null {
   if (thumbWorker !== undefined) return thumbWorker;
   try {
     if (typeof OffscreenCanvas === 'undefined' || typeof VideoDecoder === 'undefined') throw new Error('no worker decoding');
-    const wk = (thumbWorker = new Worker(new URL('./thumbs.worker.ts', import.meta.url), { type: 'module' }));
+    // A native worker entry request can report a WebKit page error even with a worker error handler.
+    // Load the decoder inside the worker so the denied request reaches the existing fallback as a rejection.
+    thumbBootstrapURL = URL.createObjectURL(new Blob([thumbBootstrap], { type: 'text/javascript' }));
+    const wk = (thumbWorker = new Worker(thumbBootstrapURL, { type: 'module', name: 'thumbs.worker' }));
     window.addEventListener('beforeunload', onLeaveDuringThumbStartup);
-    wk.addEventListener('message', () => {
-      if (thumbWorker === wk) window.removeEventListener('beforeunload', onLeaveDuringThumbStartup);
-    }, { once: true });
     const answer = (m: ThumbIn, transfer: Transferable[] = []) => {
       if (thumbWorker === wk) wk.postMessage(m, transfer);
     };
-    wk.onmessage = (e: MessageEvent<ThumbReply>) => {
-      const r = e.data, w = waiting.get(r.id);
+    const fail = (error: string) => {
+      if (thumbWorker !== wk) return;
+      stopThumbWorker(wk, new ThumbWorkerFailure(error));
+      thumbWorker = null;
+    };
+    wk.onmessage = (e: MessageEvent<ThumbReply | ThumbStarted>) => {
+      const r = e.data;
+      if ('started' in r) {
+        if (thumbWorker !== wk) return;
+        window.removeEventListener('beforeunload', onLeaveDuringThumbStartup);
+        releaseThumbBootstrap();
+        if (!r.started) { fail(r.error); return; }
+        for (const { post } of waiting.values()) answer({ job: post });
+        return;
+      }
+      const w = waiting.get(r.id);
       if ('read' in r) {
         // The worker reads the job's file through this thread's door: bytes cross, a Blob never does (docs/19 H8).
         if (!w) { answer({ read: r.read, error: 'The thumbnail job is gone' }); return; }
@@ -762,12 +787,11 @@ function worker(): Worker | null {
         w.reject(w.failed ?? new Error(r.error));
       } else w.resolve(w.out);
     };
-    wk.onerror = () => {
-      if (thumbWorker !== wk) return;
-      stopThumbWorker(wk, new ThumbWorkerFailure('thumbnail worker failed'));
-      thumbWorker = null;
-    };
+    wk.onerror = () => fail('thumbnail worker failed');
+    wk.postMessage(new URL(thumbScript, document.baseURI).href);
   } catch {
+    if (thumbWorker) stopThumbWorker(thumbWorker, new ThumbWorkerFailure('thumbnail worker startup failed'));
+    else releaseThumbBootstrap();
     thumbWorker = null;
   }
   return thumbWorker;
@@ -825,7 +849,10 @@ export function thumbnails(assetId: string, duration: number, height = 96): Prom
       const w = worker();
       const post: ThumbPost = { id: job.id, size: media.size, type: media.type, duration, height, count: job.count };
       const out = w
-        ? await within(new Promise<Thumb[]>((resolve, reject) => { waiting.set(job.id, { out: [], media, resolve, reject }); w.postMessage({ job: post } satisfies ThumbIn); }), THUMBS_MS, () => {
+        ? await within(new Promise<Thumb[]>((resolve, reject) => {
+          waiting.set(job.id, { post, out: [], media, resolve, reject });
+          if (thumbBootstrapURL === undefined) w.postMessage({ job: post } satisfies ThumbIn);
+        }), THUMBS_MS, () => {
           // A decoder in the worker hung: the worker goes (with what it holds), the strip retries on its next showing.
           const error = new Error('thumbnails took too long');
           if (thumbWorker === w) stopThumbWorker(w, error);

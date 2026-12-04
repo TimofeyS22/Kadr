@@ -543,6 +543,8 @@ test('every project goes from Safari to the Home Screen app in one file: saved f
 
 test('leaving the editor stops queued thumbnail reads before a page reload', async ({ playwright }, info) => {
   await withKadr(playwright, info, async (page) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
     await newProject(page);
     await importFiles(page, 'Media', ['long_1.mp4']);
     await expect.poll(() => page.evaluate(() => window.__lateThumbRead?.held === true)).toBe(true);
@@ -554,12 +556,13 @@ test('leaving the editor stops queued thumbnail reads before a page reload', asy
       const perf = (window as unknown as { __kadrPerf: { marks: Record<string, number> } }).__kadrPerf;
       return Object.keys(perf.marks).some((mark) => mark.startsWith('thumbs:'));
     }), { message: 'the reopened project renders its film strip' }).toBe(true);
+    expect(errors).toEqual([]);
   }, () => {
     const NativeWorker = Worker;
     window.Worker = class extends NativeWorker {
       constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options);
-        if (!/thumbs\.worker/.test(String(url))) return;
+        if (options?.name !== 'thumbs.worker') return;
         this.addEventListener('message', (event) => {
           if (!event.isTrusted || !('read' in event.data) || window.__lateThumbRead) return;
           // Deliver a real worker request after the project closes, when WebKit was still opening its stored Blob.

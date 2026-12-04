@@ -16,10 +16,19 @@ test('a hard reload ends the pending thumbnail worker and the reopened editor st
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => {
     const NativeWorker = Worker;
+    const revoke = URL.revokeObjectURL;
+    let thumbURL: string | undefined;
+    URL.revokeObjectURL = (url) => {
+      if (url === thumbURL) sessionStorage.setItem('test.thumbnail-revoked', 'yes');
+      revoke.call(URL, url);
+    };
     window.Worker = class extends NativeWorker {
-      constructor(private readonly entry: string | URL, options?: WorkerOptions) { super(entry, options); }
+      constructor(private readonly entry: string | URL, options?: WorkerOptions) {
+        super(entry, options);
+        if (options?.name === 'thumbs.worker') thumbURL = String(entry);
+      }
       terminate() {
-        if (/thumbs\.worker/.test(String(this.entry))) sessionStorage.setItem('test.thumbnail-terminated', 'yes');
+        if (String(this.entry) === thumbURL) sessionStorage.setItem('test.thumbnail-terminated', 'yes');
         super.terminate();
       }
     };
@@ -44,6 +53,8 @@ test('a hard reload ends the pending thumbnail worker and the reopened editor st
     await page.reload();
     expect(await page.evaluate(() => sessionStorage.getItem('test.thumbnail-terminated')),
       'the departing document explicitly terminates the worker before discarding it').toBe('yes');
+    expect(await page.evaluate(() => sessionStorage.getItem('test.thumbnail-revoked')),
+      'the pending worker bootstrap URL is released').toBe('yes');
     await expect(clip(page)).toHaveCount(1);
     await expect.poll(() => pixels(page), { message: 'the new editor paints the film strip after reload' }).toBe(true);
     expect(errors).toEqual([]);
@@ -52,7 +63,7 @@ test('a hard reload ends the pending thumbnail worker and the reopened editor st
   } finally { release(); }
 });
 
-test('canceling a hard reload keeps the editor able to recover from a thumbnail worker startup failure', async ({ page, browserName }) => {
+test('canceling a hard reload keeps the editor able to recover from a thumbnail worker startup failure', async ({ page }) => {
   const audit = await watch(page);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -82,13 +93,12 @@ test('canceling a hard reload keeps the editor able to recover from a thumbnail 
   await deny!();
   await expect.poll(() => pixels(page), { message: 'the editor that stayed paints its original film strip' }).toBe(true);
   await expect(page.locator('html')).toHaveAttribute('data-kept-editor', 'yes');
-  const url = workerURL!;
-  expect(errors).toEqual(browserName === 'webkit' ? [`/${url.host}${url.pathname} due to access control checks.`] : []);
+  expect(errors).toEqual([]);
   expect(await errorToasts(page)).toEqual([]);
   audit();
 });
 
-test('a thumbnail worker denied at startup draws the first film strip without another editor visit', async ({ page, browserName }) => {
+test('a thumbnail worker denied at startup draws the first film strip without another editor visit', async ({ page }) => {
   const audit = await watch(page);
   const errors: string[] = [];
   let aborted = false;
@@ -109,9 +119,44 @@ test('a thumbnail worker denied at startup draws the first film strip without an
   await page.getByRole('button', { name: 'Open Project 1', exact: true }).click();
   await expect(clip(page)).toHaveCount(1);
   await expect.poll(() => pixels(page), { message: 'the reopened project can still draw its film strip' }).toBe(true);
-  // The native WebKit diagnostic is expected only for the exact worker request denied by this test.
-  const url = denied!;
-  expect(errors).toEqual(browserName === 'webkit' ? [`/${url.host}${url.pathname} due to access control checks.`] : []);
+  expect(errors).toEqual([]);
+  expect(await errorToasts(page)).toEqual([]);
+  audit();
+});
+
+test('a thumbnail worker runtime exception remains visible and the film strip recovers', async ({ page, browserName }) => {
+  const audit = await watch(page);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    const NativeWorker = Worker;
+    window.Worker = class extends NativeWorker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (options?.name !== 'thumbs.worker') return;
+        this.addEventListener('error', (event) => {
+          document.documentElement.dataset.thumbnailRuntimeError = event.message;
+        });
+      }
+    };
+  });
+  await page.context().route(script, async (route) => {
+    const response = await route.fetch();
+    const source = await response.text();
+    await route.fulfill({ response, body: `${source}
+      addEventListener('message', ({ data }) => {
+        if (data.job) throw new Error('Controlled thumbnail worker runtime exception');
+      }, { once: true });
+    ` });
+  }, { times: 1 });
+  await newProject(page);
+  await importFiles(page, 'Media', ['landscape.mp4']);
+  await expect.poll(() => pixels(page)).toBe(true);
+  const runtimeError = 'Controlled thumbnail worker runtime exception';
+  await expect(page.locator('html')).toHaveAttribute('data-thumbnail-runtime-error', new RegExp(runtimeError));
+  if (browserName === 'webkit') expect(errors.some((error) => error.includes(runtimeError))).toBe(true);
+  await page.evaluate(() => { setTimeout(() => { throw new Error('Controlled page runtime exception'); }, 0); });
+  await expect.poll(() => errors).toContain('Controlled page runtime exception');
   expect(await errorToasts(page)).toEqual([]);
   audit();
 });
@@ -122,7 +167,7 @@ async function stageBitmap(page: Page, failJob: boolean) {
     window.Worker = class extends NativeWorker {
       constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options);
-        if (!/thumbs\.worker/.test(String(url))) return;
+        if (options?.name !== 'thumbs.worker') return;
         this.addEventListener('message', async (event) => {
           if (!event.isTrusted || !('read' in event.data) || window.thumbBitmapProbe) return;
           event.stopImmediatePropagation();
