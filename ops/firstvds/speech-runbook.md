@@ -5,8 +5,9 @@ Owner requested server processing on 2026-12-03. This explicitly authorizes this
 ## Operation
 
 - Runtime: `/opt/chetko-speech/venv`, Python 3.12, pinned wheels in `server/speech/requirements.lock.txt`.
-- Code: `/opt/chetko-speech/{app,infer,wav}.py`; unprivileged `chetko-speech.service` on `127.0.0.1:8765`.
+- Code: `/opt/chetko-speech/{app,infer,prewarm,wav}.py`. The unprivileged `chetko-speech.service` listens on `127.0.0.1:8765`.
 - Environment: `/etc/chetko-speech.env`, based on `speech.env.example`. No credentials in this file.
+- Set `SPEECH_PREWARM=1` to load models in one idle process. It receives one anonymous WAV descriptor through a private Unix socket, then exits. Measure idle memory before enabling on a host. Setting it to `0` and restarting restores cold inference. A failed prewarm or warmed inference switches that service instance to cold inference for future jobs.
 - Model: original GigaAM v3 int8 parts assembled into `models/gigaam-v3.int8.onnx`, SHA256 `2e3fcb7a7b66030336fd10c2fcfb033bd1dc7e1bf238fe5cfd83b1d0cfc9d28e`. Existing vocabulary and Silero model reused. Native NumPy/ORT preprocessing follows the browser implementation.
 - nginx: `speech-http.conf` in `/etc/nginx/conf.d/chetko-speech-http.conf`; `speech-location.conf` in `/etc/nginx/vhosts-resources/chetko-montazh.ru/chetko-speech.conf`. API responses are never cached; proxy buffering and access logging are disabled. The API trusts only nginx's loopback peer and overwritten client IP header.
 - Check: `systemctl status chetko-speech`, `journalctl -u chetko-speech`, public `/api/speech/capabilities`. Logs contain operational errors, not audio/transcripts/tokens.

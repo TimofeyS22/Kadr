@@ -16,6 +16,7 @@ import tempfile
 import time
 from typing import BinaryIO
 
+from prewarm import SingleUsePrewarm, kill_process, reap_process
 from wav import MAX_BYTES, MAX_SECONDS, validate_wav
 
 PREFIX = "/api/speech"
@@ -107,8 +108,15 @@ async def read_result(stream):
     return bytes(data).strip()
 
 
+async def completed_result(process):
+    result = await read_result(process.stdout)
+    if await process.wait() != 0:
+        raise RuntimeError("Inference child failed")
+    return result
+
+
 class SpeechService:
-    def __init__(self, directory=None, origin=None):
+    def __init__(self, directory=None, origin=None, prewarm=None):
         self.directory = directory or os.environ.get("RUNTIME_DIRECTORY")
         self.origin = (origin or os.environ.get("SPEECH_ORIGIN", "https://chetko-montazh.ru")).encode()
         self.jobs = {}
@@ -117,6 +125,8 @@ class SpeechService:
         self.wake = asyncio.Event()
         self.running = None
         self.closing = False
+        enabled = os.environ.get("SPEECH_PREWARM") == "1" if prewarm is None else prewarm
+        self.prewarm = SingleUsePrewarm(enabled, log)
 
     def available(self):
         return bool(self.directory and all(
@@ -255,37 +265,47 @@ class SpeechService:
         self.jobs.pop(job.id, None)
 
     async def infer(self, job):
-        process = await asyncio.create_subprocess_exec(
-            sys.executable, "-B", str(SCRIPT), stdin=job.upload, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-        reader = asyncio.create_task(read_result(process.stdout))
+        process = reader = None
+        warmed = False
+        deadline = asyncio.get_running_loop().time() + INFERENCE_TIMEOUT
         cancelled = asyncio.create_task(job.cancel.wait())
         try:
-            async with asyncio.timeout(INFERENCE_TIMEOUT):
+            process = await self.prewarm.take(job.upload, cancelled, deadline)
+            warmed = process is not None
+            if job.cancel.is_set():
+                job.status = "cancelled"
+                return
+            if process is None:
+                process = await asyncio.create_subprocess_exec(
+                    sys.executable, "-B", str(SCRIPT), stdin=job.upload, stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.DEVNULL,
+                )
+            reader = asyncio.create_task(completed_result(process))
+            async with asyncio.timeout_at(deadline):
                 await asyncio.wait((reader, cancelled), return_when=asyncio.FIRST_COMPLETED)
                 if job.cancel.is_set():
                     job.status = "cancelled"
                     return
-                result = await reader
-                if await process.wait() != 0:
-                    raise RuntimeError("Inference child failed")
-                job.result = result
+                job.result = await reader
                 job.status = "done"
+        except Exception:
+            if warmed:
+                # The child may have read this request. A failed warmed job is never sent to another process.
+                self.prewarm.disable()
+            raise
         finally:
             # Kill before waiting so a stalled native kernel cannot leave the queue occupied.
-            if process.returncode is None:
-                try:
-                    process.kill()
-                except ProcessLookupError:
-                    pass
+            if process is not None:
+                kill_process(process)
             cancelled.cancel()
-            reader.cancel()
+            tasks = [cancelled]
+            if reader is not None:
+                reader.cancel()
+                tasks.append(reader)
             # Drain the bounded pipe on cleanup so subprocess.wait can always reap the child.
-            await asyncio.gather(reader, cancelled, return_exceptions=True)
-            while await process.stdout.read(65536):
-                pass
-            await process.wait()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            if process is not None:
+                await reap_process(process)
 
     async def reap_expired(self):
         while True:
@@ -296,6 +316,8 @@ class SpeechService:
         while not self.closing:
             self.expire(time.monotonic())
             if not self.pending:
+                if self.prewarm.enabled and self.available():
+                    self.prewarm.start(SCRIPT)
                 self.wake.clear()
                 await self.wake.wait()
                 continue
@@ -327,7 +349,10 @@ class SpeechService:
             self.running.cancel.set()
         reaper.cancel()
         await asyncio.gather(reaper, return_exceptions=True)
-        await consumer
+        try:
+            await consumer
+        finally:
+            await self.prewarm.close()
         for job in self.pending:
             self.finish(job)
         await send({"type": "lifespan.shutdown.complete"})

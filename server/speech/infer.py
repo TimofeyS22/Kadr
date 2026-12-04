@@ -3,10 +3,12 @@ from functools import lru_cache
 import json
 import os
 from pathlib import Path
+import socket
 import sys
 
 import numpy as np
 
+from prewarm import receive_upload
 from wav import SAMPLE_RATE, validate_wav
 
 FFT = 320
@@ -275,12 +277,23 @@ def transcribe(source, session, vocab, vad):
     return {"words": words, "language": "russian", "speech": speech}
 
 
-def main():
+def load_models():
     vocab = parse_vocab(Path(os.environ["SPEECH_VOCAB"]).read_text(encoding="utf-8"))
     session = create_session(os.environ["SPEECH_MODEL"])
     vad = create_session(os.environ["SPEECH_VAD"], threads=1)
-    result = transcribe(sys.stdin.buffer, session, vocab, vad)
-    print(json.dumps(result, ensure_ascii=False))
+    return session, vocab, vad
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--prewarm":
+        with socket.socket(fileno=int(sys.argv[2])) as control:
+            models = load_models()
+            source = receive_upload(control)
+        if source is not None:
+            with source:
+                print(json.dumps(transcribe(source, *models), ensure_ascii=False))
+    else:
+        print(json.dumps(transcribe(sys.stdin.buffer, *load_models()), ensure_ascii=False))
 
 
 if __name__ == "__main__":
