@@ -1,5 +1,6 @@
 // Caption logic: grouping words into on-screen pages, the active word, SRT import/export.
-import type { CaptionClip, CaptionEmphasis, CaptionMotion, CaptionWord, Clip, Project, TextStyle } from './types';
+import { SOUND_SYNC, expectedAudioKey, isSound, soundProcessing } from './timeline';
+import type { CaptionClip, CaptionEmphasis, CaptionMotion, CaptionWord, Clip, Project, SoundClip, TextStyle } from './types';
 
 const SENTENCE_END = /[.!?…]$/;
 
@@ -400,17 +401,37 @@ export function alignToSpeech(words: CaptionWord[], segments: [number, number][]
   return out;
 }
 
-/**
- * What captions listen to (v1.4.1): the timeline without background sound — music-library clips, clips that duck
- * under speech, and guide tracks (someone else's sound, never exported). Music in the mix tripled GigaAM's errors on
- * live speech (WER 7.3% → 24.8%, docs/10 §2). A project with nothing else to hear keeps the whole mix.
- */
+function beforeVoiceEffect(p: Project, c: SoundClip): SoundClip {
+  if (!c.voice) return c;
+  const clean = { ...c, voice: undefined, audioAssetId: undefined, audioKey: undefined };
+  const cached = p.assets[c.assetId]?.derived;
+  if (cached?.sync !== SOUND_SYNC) return clean;
+
+  const { cleanup, pitchKey, key } = soundProcessing(clean);
+  const pitched = pitchKey && cached.pitch?.[pitchKey];
+  if (pitched && p.assets[pitched]?.hasAudio) return { ...clean, audioAssetId: pitched, audioKey: key };
+  const cleaned = cleanup === 'e' ? cached.enhance : cleanup === 'd' ? cached.denoise : undefined;
+  if (!cleaned || !p.assets[cleaned]?.hasAudio) return clean;
+  const unpitched = { ...clean, keepPitch: false };
+  return { ...unpitched, audioAssetId: cleaned, audioKey: expectedAudioKey(unpitched) };
+}
+
+/** Source mix for speech recognition. Library and ducked music remain eligible when there is no other audible source. */
 export function captionSource(p: Project): Project {
-  const background = (c: Clip) => c.kind === 'audio' && (!!p.assets[c.assetId]?.library || (c.duck ?? 0) > 0 || !!c.guide);
-  if (!p.tracks.some((t) => t.clips.some(background))) return p;
-  const tracks = p.tracks.map((t) => ({ ...t, clips: t.clips.filter((c) => !background(c)) }));
-  const voice = tracks.some((t) => !t.muted && t.clips.some((c) => (c.kind === 'video' || c.kind === 'audio') && !c.muted && !!p.assets[c.assetId]?.hasAudio));
-  return voice ? { ...p, tracks } : p;
+  const excluded = (c: Clip) => isSound(c) && (c.guide || p.assets[c.assetId]?.soundEffect);
+  const music = (c: Clip) => c.kind === 'audio' && (!!p.assets[c.assetId]?.library || (c.duck ?? 0) > 0);
+  const voice = p.tracks.some((t) => !t.muted && t.clips.some((c) =>
+    isSound(c) && !c.muted && c.volume > 0 && !excluded(c) && !music(c) && !!p.assets[c.assetId]?.hasAudio));
+  let changed = false;
+  const tracks = p.tracks.map((t) => {
+    const clips = t.clips
+      .filter((c) => !excluded(c) && !(voice && music(c)))
+      .map((c) => isSound(c) ? beforeVoiceEffect(p, c) : c);
+    if (clips.length === t.clips.length && clips.every((c, i) => c === t.clips[i])) return t;
+    changed = true;
+    return { ...t, clips };
+  });
+  return changed ? { ...p, tracks } : p;
 }
 
 // ---------- Captions for parts of the video (the owner, 2026-11-13; docs/20 ADR-С6) ----------

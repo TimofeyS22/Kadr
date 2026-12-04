@@ -539,7 +539,7 @@ export function CaptionsBody() {
       {server ? (
         <p className="ck-hint">{exceedsServerLimit
           ? t('Server recognition supports projects up to 10 minutes. Choose On this device for longer projects.')
-          : t('This sends the audio for captions to our server. Your video stays on this device. We delete audio after processing. The result is kept for up to 15 minutes.')}</p>
+          : t('We send audio to our server for speech recognition. The server receives the voice as it sounds before voice effects. Your video stays on this device. We delete audio after processing. The result is kept for up to 15 minutes.')}</p>
       ) : (
         <p className="ck-hint">{t('Speech is recognized on this device and your audio is never uploaded. The model downloads once and is kept in this browser.')}</p>
       )}

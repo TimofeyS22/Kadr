@@ -37,30 +37,28 @@ it('checks availability without sending audio or authorizing a job', async () =>
   expect(init.method ?? 'GET').toBe('GET');
 });
 
-function project(duration: number): Project {
+function project(duration: number, musicDuration = duration): Project {
   return {
     assets: { voice: { hasAudio: true }, music: { library: true, hasAudio: true } },
     tracks: [
-      { clips: [{ kind: 'video', assetId: 'voice', start: 0, duration }] },
-      { clips: [{ kind: 'audio', assetId: 'music', start: 0, duration }] },
+      { clips: [{ kind: 'video', assetId: 'voice', start: 0, volume: 1, duration }] },
+      { clips: [{ kind: 'audio', assetId: 'music', start: 0, duration: musicDuration }] },
     ],
   } as unknown as Project;
 }
 
-it('mixes only the requested voice range and sends PCM WAV with timeline timing', async () => {
-  const tone = new Float32Array(48000).fill(0.5);
-  render.mockResolvedValue({ getChannelData: () => tone });
+it.each([1, -1])('preserves voice and timeline timing in the server WAV with right channel polarity %i', async (polarity) => {
+  const left = new Float32Array(96000);
+  const right = new Float32Array(96000);
+  for (let i = 0; i < 48000; i++) {
+    left[i] = i % 96 < 48 ? 0.5 : -0.5;
+    right[i] = polarity * left[i];
+  }
+  render.mockResolvedValue({ getChannelData: (channel: number) => channel ? right : left });
   const fetcher = vi.fn(async (path: string, init: RequestInit) => {
     if (init.method === 'POST') {
       expect(path).toBe('/api/speech/jobs');
       expect(init.headers).toEqual({ 'Content-Type': 'audio/wav' });
-      const pcm = new DataView(init.body as ArrayBuffer);
-      expect(pcm.byteLength).toBe(64_044);
-      expect(pcm.getUint16(22, true)).toBe(1);
-      expect(pcm.getUint32(24, true)).toBe(16000);
-      expect(pcm.getUint16(34, true)).toBe(16);
-      expect(pcm.getInt16(44 + 15999 * 2, true)).toBe(0);
-      expect(pcm.getInt16(44 + 16000 * 2, true)).toBe(16384);
       return queued();
     }
     expect(path).toBe('/api/speech/jobs/job01');
@@ -70,11 +68,20 @@ it('mixes only the requested voice range and sends PCM WAV with timeline timing'
   });
   vi.stubGlobal('fetch', fetcher);
   const onPhase = vi.fn();
-  const tr = await transcribeProjectOnServer(project(2), onPhase, new AbortController().signal, [[1, 2]]);
-  expect(tr).toMatchObject({ ...result, ranges: [[1, 2]], engine: 'ru', detected: false });
+  const tr = await transcribeProjectOnServer(project(2, 3), onPhase, new AbortController().signal, [[1, 3]]);
+  const pcm = new DataView(fetcher.mock.calls[0][1].body as ArrayBuffer);
+  expect(pcm.byteLength).toBe(96_044);
+  expect(pcm.getUint16(22, true)).toBe(1);
+  expect(pcm.getUint32(24, true)).toBe(16000);
+  expect(pcm.getUint16(34, true)).toBe(16);
+  expect(pcm.getInt16(44 + 15999 * 2, true)).toBe(0);
+  expect(pcm.getInt16(44 + 16000 * 2, true)).toBe(16384);
+  expect(pcm.getInt16(44 + 16016 * 2, true)).toBe(-16384);
+  expect(pcm.getInt16(44 + 47999 * 2, true)).toBe(0);
+  expect(tr).toMatchObject({ ...result, ranges: [[1, 3]], engine: 'ru', detected: false });
   expect(render).toHaveBeenCalledTimes(1);
   expect(render.mock.calls[0][0].tracks.flatMap((track: Project['tracks'][number]) => track.clips)).toMatchObject([{ assetId: 'voice' }]);
-  expect(render.mock.calls[0].slice(2, 5)).toEqual([1, 2, 48000]);
+  expect(render.mock.calls[0].slice(2, 5)).toEqual([1, 3, 48000]);
   expect(dispose).toHaveBeenCalledTimes(1);
   expect(onPhase.mock.calls.flat()).toEqual(['prepare', 'upload', 'queued']);
   expect(fetcher.mock.calls.map(([, init]) => init.method ?? 'GET')).toEqual(['POST', 'GET', 'DELETE']);

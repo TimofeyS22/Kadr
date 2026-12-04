@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { captionSource } from './captions';
 import { createAudioClip, createProject, createVideoClip } from './defaults';
+import { SOUND_SYNC, expectedAudioKey, soundAssetId } from './timeline';
 import type { Asset, AudioClip, Project } from './types';
 
 const asset = (id: string, extra: Partial<Asset> = {}): Asset => ({
@@ -30,6 +31,34 @@ describe('what captions listen to (v1.4.1)', () => {
     ]);
     expect(heard(p)).toEqual(['talk', 'voiceover']);
     expect(p.tracks[1].clips).toHaveLength(4); // the project itself is untouched
+  });
+
+  it('keeps narration before voice effects and excludes generated SFX, regardless of the imported file name', () => {
+    const voice = asset('voiceover', { derived: { denoise: 'clean', sync: SOUND_SYNC } });
+    const chime = asset('effect', { name: 'Chime.wav', soundEffect: true });
+    const sameName = asset('picked', { name: 'Chime.wav' });
+    const p = project([voice, chime, sameName, asset('clean'), asset('robot')], (q) => {
+      const fx: AudioClip = { ...createAudioClip(q.assets.voiceover), denoise: true, speed: 1.5, voice: 'robot', audioAssetId: 'robot' };
+      fx.audioKey = expectedAudioKey(fx);
+      return [fx, createAudioClip(q.assets.effect), createAudioClip(q.assets.picked)];
+    });
+    const before = JSON.stringify(p);
+    const clips = captionSource(p).tracks[1].clips as AudioClip[];
+    expect(clips.map(soundAssetId)).toEqual(['clean', 'picked']);
+    expect(clips[0]).toMatchObject({ speed: 1.5, start: 0, duration: 10, volume: 1 });
+    expect(soundAssetId(p.tracks[1].clips[0] as AudioClip)).toBe('robot');
+    expect(JSON.stringify(p)).toBe(before);
+  });
+
+  it('excludes a generated effect and guide even when the remaining music is the only audible source', () => {
+    const p = project([asset('music'), asset('effect', { soundEffect: true }), asset('guide')], (q) => [
+      { ...createAudioClip(q.assets.music), duck: 0.5 },
+      createAudioClip(q.assets.effect),
+      { ...createAudioClip(q.assets.guide), guide: true },
+    ]);
+    p.tracks[0].muted = true;
+    expect(heard(p)).toEqual(['talk', 'music']);
+    expect(captionSource(p).tracks[0].muted).toBe(true);
   });
 
   it('returns the same project when there is no background sound', () => {

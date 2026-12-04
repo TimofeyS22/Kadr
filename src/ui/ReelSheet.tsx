@@ -176,7 +176,7 @@ export function ReelBody() {
       )}
       {server ? <p className="ck-hint">{exceedsServerLimit
         ? t('Server recognition supports projects up to 10 minutes. Choose On this device for longer projects.')
-        : t('This sends the audio for speech recognition to our server. Your video stays on this device. We delete audio after processing. The result is kept for up to 15 minutes.')}</p>
+        : t('We send audio to our server for speech recognition. The server receives the voice as it sounds before voice effects. Your video stays on this device. We delete audio after processing. The result is kept for up to 15 minutes.')}</p>
         : <p className="ck-hint">{t('Speech is recognized on this device; your video never leaves it.')}</p>}
       <Button variant="primary" disabled={server && exceedsServerLimit}
         onClick={() => void run(o, server ? 'upload' : 'device')}>{server ? t('Upload audio and make the reel') : t('Make the reel')}</Button>

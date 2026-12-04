@@ -791,6 +791,7 @@ export async function addSfx(id: string): Promise<void> {
   const sfx = SFX.find((x) => x.id === id);
   if (!sfx) return;
   const asset = await importFile(toWav(await renderSfx(sfx)), `${sfx.name}.wav`);
+  asset.soundEffect = true;
   let clipId = '';
   editor().commit((d) => {
     d.assets[asset.id] = asset;

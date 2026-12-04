@@ -196,8 +196,7 @@ export type CaptionProgress =
  * Timeline mix as 16 kHz mono, rendered in windows to bound memory. A sound no decoder in this browser can read is
  * left out (its asset id goes to `skipped`) instead of failing the captions for everything else.
  */
-async function timelineAudio(p: Project, signal: AbortSignal, skipped: Set<string>, parts: [number, number][]): Promise<Float32Array> {
-  const duration = projectDuration(p);
+async function timelineAudio(p: Project, duration: number, signal: AbortSignal, skipped: Set<string>, parts: [number, number][]): Promise<Float32Array> {
   const total = Math.round(duration * SR);
   const out = new Float32Array(total); // silence outside the parts asked for: nothing there is decoded
   const pool = new MediaPool(16);
@@ -211,9 +210,23 @@ async function timelineAudio(p: Project, signal: AbortSignal, skipped: Set<strin
         const j = Math.min(end, i + SR * 20);
         const buf = await renderAudioWindow(p, pool, i / SR, j / SR, SR * 3, skipped);
         const l = buf.getChannelData(0), r = buf.getChannelData(1);
+        let midEnergy = 0, sideEnergy = 0;
         for (let k = 0; k < j - i; k++) {
           const q = k * 3;
-          out[i + k] = (l[q] + r[q] + (l[q + 1] ?? 0) + (r[q + 1] ?? 0) + (l[q + 2] ?? 0) + (r[q + 2] ?? 0)) / 6;
+          const left = l[q] + (l[q + 1] ?? 0) + (l[q + 2] ?? 0);
+          const right = r[q] + (r[q + 1] ?? 0) + (r[q + 2] ?? 0);
+          const mid = left + right, side = left - right;
+          out[i + k] = mid / 6;
+          midEnergy += mid * mid;
+          sideEnergy += side * side;
+        }
+        // Stereo can carry almost all narration in opposite polarity. Use the difference only when the
+        // ordinary mono mix loses over 12 dB against it, with a fixed polarity throughout the window.
+        if (sideEnergy > 16 * midEnergy) {
+          for (let k = 0; k < j - i; k++) {
+            const q = k * 3;
+            out[i + k] = (l[q] - r[q] + (l[q + 1] ?? 0) - (r[q + 1] ?? 0) + (l[q + 2] ?? 0) - (r[q + 2] ?? 0)) / 6;
+          }
         }
       }
     }
@@ -228,11 +241,11 @@ async function prepareCaptionAudio(
 ): Promise<{ audio: Float32Array; unreadable: string[]; parts: [number, number][] }> {
   signal.throwIfAborted();
   const skipped = new Set<string>();
-  const heard = captionSource(p); // the voice, without background music (v1.4.1)
-  const duration = projectDuration(heard);
+  const heard = captionSource(p);
+  const duration = projectDuration(p);
   // The parts to listen to: the ones asked for, or the whole video. Nothing outside them is decoded or read.
   const parts: [number, number][] = ranges ? normalizeRanges(ranges, duration) : [[0, duration]];
-  const audio = await timelineAudio(heard, signal, skipped, parts);
+  const audio = await timelineAudio(heard, duration, signal, skipped, parts);
   signal.throwIfAborted();
   // A quiet recording is lifted before speech is looked for in it (core/speechLevel); a normal one is untouched.
   const lift = liftGain(audio, SR);

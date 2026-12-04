@@ -13,8 +13,9 @@ vi.mock('./media', () => ({ MediaError: class extends Error {} }));
 vi.mock('./opfs', () => ({ diskFile: async () => null }));
 
 import { Zip, ZipPassThrough, strToU8, zipSync } from 'fflate';
-import { createProject, createVideoClip } from '../core/defaults';
-import { insertMain } from '../core/timeline';
+import { captionSource } from '../core/captions';
+import { createAudioClip, createProject, createVideoClip } from '../core/defaults';
+import { insertMain, placeClip } from '../core/timeline';
 import { SCHEMA_VERSION, type Asset } from '../core/types';
 import { putBlob, putCopy } from '../storage/db';
 import { exportAllBackup, exportBackup, importBackup, importBackups } from './backup';
@@ -125,4 +126,24 @@ describe('a backup of every project', () => {
   it('says so when there is nothing to save', async () => {
     await expect(exportAllBackup([])).rejects.toThrow();
   });
+});
+
+it('retains the identity of generated sound effects through a backup without dropping their clips', async () => {
+  const p = createProject('Narration with a chime', '9:16');
+  const narration: Asset = { ...video('narration'), hasAudio: true };
+  const effect: Asset = { ...video('effect'), kind: 'audio', name: 'Chime.wav', mime: 'audio/wav', width: 0, height: 0, hasAudio: true, soundEffect: true };
+  const picked: Asset = { ...effect, id: 'picked', soundEffect: undefined };
+  for (const asset of [narration, effect, picked]) p.assets[asset.id] = asset;
+  insertMain(p, createVideoClip(narration, 0), 0);
+  placeClip(p, createAudioClip(effect, 0));
+  placeClip(p, createAudioClip(picked, 0));
+
+  const { blob, missing } = await exportBackup(p);
+  expect(missing).toBe(0);
+  const { project: restored, dropped } = await importBackup(blob);
+  expect(dropped).toBe(0);
+  expect(restored.tracks.flatMap((t) => t.clips)).toHaveLength(3);
+  const generated = Object.values(restored.assets).find((a) => a.soundEffect);
+  expect(generated?.name).toBe('Chime.wav');
+  expect(captionSource(restored).tracks.flatMap((t) => t.clips)).toHaveLength(2);
 });
