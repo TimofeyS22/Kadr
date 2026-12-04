@@ -116,6 +116,22 @@ async function playwright(out) {
   return { call, session: { sessionId: 'pw', capabilities: { 'safari:deviceName': 'Playwright WebKit (iPhone 15, Mac)', 'safari:platformVersion': 'dry run' } } };
 }
 
+/** SafariDriver lists the names and identifiers of devices it considered on a failed session request. */
+function safeSessionMessage(message, udid) {
+  const safe = udid ? String(message).replaceAll(udid, '[identifier]') : String(message);
+  return safe
+    .replace(/\b(?:[0-9a-f]{8}-[0-9a-f]{16}|[0-9a-f]{40}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\b/gi, '[identifier]')
+    .replace(/^([ \t]*[-•][ \t]+)[^\r\n]*\([ \t]*\[identifier\][ \t]*\)[ \t]*:/gm, '$1[device]:')
+    .replace(/^([ \t]*(?:-[ \t]+)?(?:safari:)?device[ \t]*(?:name|udid|identifier)[ \t]*[:=][ \t]*)[^\r\n]*/gim, '$1[redacted]');
+}
+
+function sessionRetryDetail(message) {
+  const reasons = [...message.matchAll(/^[ \t]*[-•][ \t]+\[device\]:[ \t]*([^\r\n]+)/gm)].map((match) => match[1]);
+  return (reasons.length ? reasons.join('; ') : message).slice(0, 160);
+}
+
+const remoteAutomationDisabled = /\byou must enable\s+(?:the\s+)?["'‘“]?allow remote automation\b/i;
+
 /** Opens the session on the phone (or Safari on this Mac with L5_MAC=1) and returns the helpers bound to it. */
 export async function connect({ url, out, port = Number(process.env.L5_PORT ?? 4454) }) {
   mkdirSync(out, { recursive: true });
@@ -124,9 +140,11 @@ export async function connect({ url, out, port = Number(process.env.L5_PORT ?? 4
   const pw = process.env.L5_PW ? await playwright(out) : null;
   const driver = pw ? { kill: () => undefined } : spawn('safaridriver', ['-p', String(port)], { stdio: 'ignore' });
   if (!pw) await sleep(2000);
+  const udid = process.env.L5_UDID;
   async function call(method, path, body, ms = 330_000) {
     if (pw) return pw.call(method, path, body);
     const what = `${method} ${path.split('/').slice(3).join('/') || path}`, t = Date.now();
+    const diagnostic = (message) => path === '/session' ? safeSessionMessage(message, udid) : message;
     let res;
     const send = () => fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(ms) });
     try {
@@ -138,22 +156,26 @@ export async function connect({ url, out, port = Number(process.env.L5_PORT ?? 4
       });
     } catch (e) {
       // undici's «fetch failed» hides its cause (a reset socket, a timeout): it goes into the words of the row.
-      trace(`${what} ${Date.now() - t} ms FAILED ${e.cause?.code ?? e.cause?.message ?? e.message}`);
+      trace(`${what} ${Date.now() - t} ms FAILED ${diagnostic(e.cause?.code ?? e.cause?.message ?? e.message)}`);
       throw new Error(`${e.message}${e.cause ? ` (${e.cause.code ?? e.cause.message})` : ''} on ${what} after ${Math.round((Date.now() - t) / 1000)} s`);
     }
     const json = await res.json();
-    trace(`${what} ${Date.now() - t} ms${json.value?.error ? ` ${json.value.error}` : ''}`);
+    trace(`${what} ${Date.now() - t} ms${json.value?.error ? ` ${diagnostic(json.value.error)}` : ''}`);
     if (json.value?.error) throw new Error(`${json.value.error}: ${json.value.message}`);
     return json.value;
   }
-  const caps = process.env.L5_MAC ? { browserName: 'safari' } : { browserName: 'safari', platformName: 'ios', 'safari:useSimulator': false, ...(process.env.L5_UDID ? { 'safari:deviceUDID': process.env.L5_UDID } : { 'safari:deviceType': 'iPhone' }) };
+  const caps = process.env.L5_MAC ? { browserName: 'safari' } : { browserName: 'safari', platformName: 'ios', 'safari:useSimulator': false, ...(udid ? { 'safari:deviceUDID': udid } : { 'safari:deviceType': 'iPhone' }) };
   let session = pw ? pw.session : null;
   // After a session ends the phone refuses a new one for 20–60 s (reports/L5 — журнал.md): tries 20 s apart for 4 min.
   const until = Date.now() + 240_000;
   while (!session) {
     try { session = await call('POST', '/session', { capabilities: { alwaysMatch: caps } }, 90_000); } catch (e) {
-      if (Date.now() > until) { driver.kill(); throw new Error(`no session: ${e.message}`); }
-      console.log(`  (телефон не дал сессию: ${e.message.slice(0, 80)} — ещё раз через 20 с)`);
+      const message = safeSessionMessage(e?.message ?? e, udid);
+      if (remoteAutomationDisabled.test(message) || Date.now() > until) {
+        driver.kill();
+        throw new Error(`no session: ${message}`);
+      }
+      console.log(`  (SafariDriver не дал сессию: ${sessionRetryDetail(message)} — ещё раз через 20 с)`);
       await sleep(20_000);
     }
   }
