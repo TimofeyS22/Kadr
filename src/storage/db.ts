@@ -1,6 +1,6 @@
 // Local persistence. Projects are small JSON documents; media are Blobs stored as-is
 // (IndexedDB keeps them on disk and Mediabunny reads them in slices).
-import { del, get, keys, promisifyRequest, set, type UseStore } from 'idb-keyval';
+import { del, delMany, get, keys, promisifyRequest, set, type UseStore } from 'idb-keyval';
 import { clearDiskFiles } from '../engine/opfs';
 import { projectDuration } from '../core/timeline';
 import type { AspectId, Project } from '../core/types';
@@ -253,6 +253,11 @@ export async function deleteProject(id: string): Promise<void> {
 // the fallback stores the file as 16 MB ArrayBuffer chunks, which every engine accepts. Those are read a chunk at a
 // time (`openMedia`), never kept together: in a private tab the stored copy is already in memory once (audit V-253).
 const held = new ChunkCache(HELD_CHUNKS, perf.chunks);
+const pendingMediaPrefix = 'pending-media:';
+const pendingMediaKey = (assetId: string) => pendingMediaPrefix + assetId;
+const isMediaWriteId = (id: string) => /^[a-z0-9-]{1,64}$/.test(id);
+const mediaWriteLock = (assetId: string) => own(`kadr-media-write:${assetId}`);
+const chunkKeys = (assetId: string) => IDBKeyRange.bound(`c:${assetId}:`, `c:${assetId}:\uffff`);
 
 /** The storage is full: as the one error the app explains (some engines say "quota" under another name). */
 function quotaError(e: unknown): DOMException | null {
@@ -295,7 +300,7 @@ async function chunkedMeta(assetId: string): Promise<Chunked | undefined> {
   const meta = await get<Chunked>(`c:${assetId}`, store);
   if (!meta) return undefined;
   const prefix = `c:${assetId}:`;
-  const have = new Set(await store('readonly', (s) => promisifyRequest(s.getAllKeys(IDBKeyRange.bound(prefix, `${prefix}\uffff`)))));
+  const have = new Set(await store('readonly', (s) => promisifyRequest(s.getAllKeys(chunkKeys(assetId)))));
   for (let i = 0; i < meta.chunks; i++) if (!have.has(`${prefix}${i}`)) return undefined;
   return meta;
 }
@@ -357,12 +362,87 @@ export async function deleteBlob(assetId: string): Promise<void> {
   held.drop(`${assetId}:`);
   await Promise.all(keys.map((k) => del(k, store)));
 }
+
+function projectUsesMedia(project: Pick<Project, 'assets' | 'fonts'>, assetId: string): boolean {
+  return Object.hasOwn(project.assets ?? {}, assetId) || Object.values(project.fonts ?? {}).some((font) => font.blobId === assetId);
+}
+
+/** If a journal cannot be checked, leave the pieces for a later sweep. */
+function hasNoJournalReferences(assetId: string): boolean {
+  try {
+    const physical = own(JOURNAL);
+    const journals = Object.keys(localStorage).filter((key) => key === physical || key.startsWith(`${physical}:`));
+    return journals.every((key) => {
+      // Enumeration returns physical names, while the candidate's getItem takes logical names.
+      const value = localStorage.getItem(JOURNAL + key.slice(physical.length));
+      if (value === null) return true;
+      const journal = JSON.parse(value) as Journal | null;
+      return !!journal?.project && typeof journal.project.id === 'string' && !projectUsesMedia(journal.project, assetId);
+    });
+  } catch { return false; }
+}
+
+/** Only a writer that found an empty namespace can leave this marker behind. */
+async function markPendingMedia(assetId: string): Promise<void> {
+  await store('readwrite', async (s) => {
+    const occupied = await Promise.all([
+      promisifyRequest(s.getKey(`b:${assetId}`)), promisifyRequest(s.getKey(`c:${assetId}`)),
+      promisifyRequest(s.getKey(`w:${assetId}`)), promisifyRequest(s.getKey(chunkKeys(assetId))), promisifyRequest(s.getKey(pendingMediaKey(assetId))),
+    ]);
+    if (occupied.some((key) => key !== undefined)) throw new Error('Media already exists');
+    s.add(true, pendingMediaKey(assetId));
+    await promisifyRequest(s.transaction);
+  });
+}
+
+/** The exclusive writer lock is free only once the writer completed, failed, or the browser closed its tab. */
+async function recoverPartialMedia(assetId: string): Promise<boolean> {
+  if (!isMediaWriteId(assetId)) return false;
+  try {
+    const locks = lockManager();
+    if (!locks) return false;
+    return await locks.request(mediaWriteLock(assetId), { ifAvailable: true }, async (lock) => {
+      if (!lock) return false;
+      return store('readwrite', async (s) => {
+        const [pending, blob, complete] = await Promise.all([
+          promisifyRequest(s.get(pendingMediaKey(assetId))),
+          promisifyRequest(s.getKey(`b:${assetId}`)), promisifyRequest(s.getKey(`c:${assetId}`)),
+        ]);
+        if (pending !== true || blob !== undefined || complete !== undefined) return false;
+        const [parts, projects] = await Promise.all([
+          promisifyRequest(s.getAllKeys(chunkKeys(assetId))),
+          promisifyRequest<Stored[]>(s.getAll(IDBKeyRange.bound('p:', 'p:\uffff'))),
+        ]);
+        if (projects.some((project) => projectUsesMedia(project, assetId)) || !hasNoJournalReferences(assetId)) return false;
+        const prefix = `c:${assetId}:`;
+        if (parts.some((key) => typeof key !== 'string' || !/^\d+$/.test(key.slice(prefix.length)))) return false;
+        // Recheck persisted references and media state in the same transaction that deletes the pieces.
+        try {
+          for (const key of parts) s.delete(key);
+          s.delete(pendingMediaKey(assetId));
+        } catch (error) {
+          s.transaction.abort();
+          throw error;
+        }
+        await promisifyRequest(s.transaction);
+        return parts.length > 0;
+      });
+    });
+  } catch (error) {
+    console.warn('Could not check for an abandoned media write', error);
+    return false;
+  }
+}
+
 /**
  * Deletes stored media no project refers to: an import cut short, a crash before the save, a result nobody took (audit
  * V-176). Call only while no tab has an editor or a job open: their media may not be in any saved project yet.
  */
 export async function collectOrphans(): Promise<number> {
   const all = await keys(store);
+  const pending = new Set(all.flatMap((key) => typeof key === 'string' && key.startsWith(pendingMediaPrefix) ? [key.slice(pendingMediaPrefix.length)] : []));
+  let recovered = 0;
+  for (const id of pending) if (await recoverPartialMedia(id)) recovered++;
   const used = new Set<string>();
   const hold = (p: Pick<Project, 'assets' | 'fonts'>) => {
     for (const id of Object.keys(p.assets ?? {})) used.add(id);
@@ -387,11 +467,12 @@ export async function collectOrphans(): Promise<number> {
     if (j?.project.id !== id) continue;
     const projectKey = `p:${id}`;
     if (storedKeys.has(projectKey) || await get<Stored>(projectKey, store)) hold(j.project);
-    else clearJournal(id, j.seq);
+    else if (![...pending].some((assetId) => projectUsesMedia(j.project, assetId))) clearJournal(id, j.seq);
   }
-  const orphans = new Set(all.flatMap((k) => (typeof k === 'string' && /^[bwc]:/.test(k) ? [k.split(':')[1]] : [])).filter((id) => !used.has(id)));
+  const orphans = new Set(all.flatMap((k) => typeof k === 'string' && /^[bwc]:[^:]+$/.test(k) ? [k.slice(2)] : [])
+    .filter((id) => !used.has(id) && !pending.has(id)));
   await Promise.all([...orphans].map(deleteBlob));
-  return orphans.size;
+  return orphans.size + recovered;
 }
 
 /** Lets go of the chunks held in memory for the project just left (the chunked fallback keeps the last two it read). */
@@ -425,7 +506,7 @@ async function pieceBytes(v: unknown): Promise<ArrayBuffer | undefined> {
  * written, when there are no bytes). `type` is asked for once the bytes are in. Memory holds one chunk and one piece.
  * A file written halfway is removed.
  */
-async function writeChunks(assetId: string, type: () => string, pieces: AsyncIterable<ArrayBuffer>): Promise<number> {
+async function writeChunks(assetId: string, type: () => string, pieces: AsyncIterable<ArrayBuffer>, pending = false): Promise<number> {
   const chunk = new Uint8Array(CHUNK);
   let filled = 0, n = 0, size = 0;
   try {
@@ -440,16 +521,44 @@ async function writeChunks(assetId: string, type: () => string, pieces: AsyncIte
       }
     }
     if (filled) { await set(`c:${assetId}:${n}`, chunk.slice(0, filled).buffer, store); n++; }
-    if (size) await set(`c:${assetId}`, { type: type(), size, chunks: n } satisfies Chunked, store);
+    const meta = size ? { type: type(), size, chunks: n } satisfies Chunked : undefined;
+    if (pending) {
+      await store('readwrite', (s) => {
+        try {
+          if (meta) s.put(meta, `c:${assetId}`);
+          s.delete(pendingMediaKey(assetId));
+        } catch (error) {
+          s.transaction.abort();
+          throw error;
+        }
+        return promisifyRequest(s.transaction);
+      });
+    } else if (meta) await set(`c:${assetId}`, meta, store);
     return size;
   } catch (e) {
-    await Promise.all(Array.from({ length: n + 1 }, (_, i) => del(`c:${assetId}:${i}`, store).catch(() => undefined)));
+    const pieces = Array.from({ length: n + 1 }, (_, i) => `c:${assetId}:${i}`);
+    if (pending) await delMany([...pieces, pendingMediaKey(assetId)], store).catch(() => undefined);
+    else await Promise.all(pieces.map((key) => del(key, store).catch(() => undefined)));
     throw quotaError(e) ?? e;
   }
 }
 
 /** Writes pieces of a new, complete media file and drops partial bytes on failure. */
-export function putMediaPieces(assetId: string, type: string, pieces: AsyncIterable<ArrayBuffer>): Promise<number> {
+export async function putMediaPieces(assetId: string, type: string, pieces: AsyncIterable<ArrayBuffer>): Promise<number> {
+  const locks = lockManager();
+  if (locks && isMediaWriteId(assetId)) {
+    let entered = false;
+    try {
+      return await locks.request(mediaWriteLock(assetId), async () => {
+        entered = true;
+        await markPendingMedia(assetId);
+        return writeChunks(assetId, () => type, pieces, true);
+      });
+    } catch (error) {
+      if (entered) throw error;
+      // The browser refused the lock before any write. This file can still be imported without a recovery marker.
+    }
+  }
   return writeChunks(assetId, () => type, pieces);
 }
 
