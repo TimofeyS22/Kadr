@@ -96,10 +96,12 @@ export function jumpZoom(p: Project): number {
   return zoomed;
 }
 
-/** The first phrase (to a sentence end, at most 7 words), as a hook title; null when there is too little speech. */
+/** Use the first multi-word phrase near the opening, skipping a standalone greeting. */
 export function hookText(words: CaptionWord[]): string | null {
   const out: string[] = [];
-  for (const w of words) {
+  for (const [index, w] of words.entries()) {
+    if (!out.length && index >= HOOK_MAX_WORDS) break;
+    if (!out.length && /[.!?…]$/.test(w.text)) continue;
     out.push(w.text);
     if (out.length >= HOOK_MAX_WORDS || /[.!?…]$/.test(w.text)) break;
   }

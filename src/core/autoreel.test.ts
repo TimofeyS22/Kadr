@@ -57,6 +57,12 @@ describe('reel in one tap: planning', () => {
     expect(hookText(words('one two three four five six seven eight nine'))).toBe('One two three four five six seven');
     expect(hookText(words('hi'))).toBeNull();
   });
+
+  it('uses the next phrase when recognition punctuates a one-word greeting', () => {
+    expect(hookText(words('Привет. Это видеоредактор кадр. Всё работает.'))).toBe('Это видеоредактор кадр.');
+    expect(hookText(words('Hey! Ready? one two three four five six seven eight'))).toBe('One two three four five six seven');
+    expect(hookText(words('Привет! Пока.'))).toBeNull();
+  });
 });
 
 /** A talk with dead air at the start, two long pauses, an "um" and a repeat: words in timeline seconds. */
