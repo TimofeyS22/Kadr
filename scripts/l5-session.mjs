@@ -239,11 +239,12 @@ export async function connect({ url, out, port = Number(process.env.L5_PORT ?? 4
   }
 
   /** The site with the first-run tips and cards answered, the locale set; the page watched. */
-  async function home({ ru = false } = {}) {
+  async function home({ ru = false, validateFooter } = {}) {
     await call('POST', `${S}/url`, { url });
     const home = await waitFor('home footer', () => js(`const foot = document.querySelector('.home-foot');
-      return foot && { next: foot.querySelector('[data-stage="next"]') !== null };`), 60_000);
+      return foot && { footer: foot.textContent, next: foot.querySelector('[data-stage="next"]') !== null };`), 60_000);
     if (nextPath && !home.next) throw new Error('The /next/ page did not load a candidate build');
+    validateFooter?.(home.footer);
     storagePrefix = home.next ? 'next:' : '';
     // Write the physical keys. SafariDriver may evaluate this outside the realm where the app wraps Storage methods.
     await js(`const prefix = arguments[1];

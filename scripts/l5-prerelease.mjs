@@ -69,7 +69,11 @@ await sweep({
       // First: the build on the phone is the candidate (a wrong one, or the live site's service worker answering for
       // /next/, makes the rest about another build); then what the app needs of the page.
       run: async (c) => {
-        await c.home();
+        await c.home({ validateFooter(footer) {
+          if (!candidateLabel(footer, process.env.L5_CANDIDATE).ok) {
+            throw new Error('Wrong candidate before preparing the test');
+          }
+        } });
         return c.js("return { footer: document.querySelector('.home-foot')?.textContent.replace(/\\s+/g, ' ').trim() ?? null, secure: isSecureContext, encoder: typeof VideoEncoder === 'function', decoder: typeof VideoDecoder === 'function', opfs: !!navigator.storage?.getDirectory }");
       },
       judge: (m) => {

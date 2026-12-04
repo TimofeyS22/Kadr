@@ -36,6 +36,9 @@ it('never edits or cleans up the wrong build and checks the current candidate or
   connect.mockResolvedValue(session);
   await run();
   expect(process.exitCode).toBe(1);
+  const { validateFooter } = session.home.mock.calls[0]![0];
+  expect(() => validateFooter('next · 1234567')).toThrow('Wrong candidate');
+  expect(() => validateFooter('next · abcdef0')).not.toThrow();
   expect(session.fresh).not.toHaveBeenCalled();
   expect(session.cleanup).not.toHaveBeenCalled();
   expect(connect).toHaveBeenCalledWith({ url: 'https://chetko-montazh.ru/next/', out });
