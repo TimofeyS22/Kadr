@@ -24,7 +24,7 @@ const SCRIPT_KEY = 'kadr.script';
 type State = 'starting' | 'ready' | 'countdown' | 'recording' | 'saving' | 'error';
 type WakeLock = { release(): Promise<void> };
 /** A take being recorded: `owner` is the project it is for, `t0` when it started. */
-type Take = { recorder: MediaRecorder; stopped: Promise<void>; take: TakeWriter; lock: WakeLock | null; mirror: { stop: () => void } | null; watch: number[]; detachInputs: () => void; owner: string; script: string; t0: number };
+type Take = { recorder: MediaRecorder; stopped: Promise<void>; take: TakeWriter; lock: WakeLock | null; mirror: { stop: () => void } | null; watch: number[]; detachInputs: () => void; owner: string; script: string; t0: number; micMuted: boolean };
 /** The recorder gets this long to hand over its last chunk after stop (docs/12 G2). */
 const STOP_MS = 3000;
 /**
@@ -38,6 +38,7 @@ const SILENT_MS = 5000;
 const load = (k: string): string | null => { try { return localStorage.getItem(k); } catch { return null; } };
 const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 const stopAll = (s: MediaStream) => s.getTracks().forEach((tr) => tr.stop());
+const micAvailable = (tr: MediaStreamTrack) => tr.readyState === 'live' && tr.enabled && !tr.muted;
 
 function cameraError(e: unknown): string {
   const name = (e as Error)?.name;
@@ -109,6 +110,9 @@ async function keepTake(r: Take, close: () => void): Promise<'added' | 'empty' |
   // Not put in: the pieces stay, its lock goes, and it comes back when the project opens (SW-A-17).
   if (await addStored(assetId, name, 'main', { script: r.script || undefined })) {
     void r.take.discard();
+    if (r.micMuted && editor().project?.id === r.owner) {
+      editor().toast(t('The microphone was muted during recording. Check the sound in the saved clip.'), 'info', 8000);
+    }
     return 'added';
   }
   void r.take.release();
@@ -257,6 +261,12 @@ export function CameraSheet() {
   function begin() {
     const s = captureInput();
     if (!s) return;
+    const audio = s.getAudioTracks();
+    if (!audio.some(micAvailable)) {
+      setError(t('The microphone is muted or disabled. Unmute it and try recording again.'));
+      setState('ready');
+      return;
+    }
     try {
       const mime = pickMime();
       const mirror = facing === 'user' && video.current ? mirrored(s, video.current) : null;
@@ -280,11 +290,19 @@ export function CameraSheet() {
       const onInputEnded = () => {
         if (rec.current?.recorder === recorder) void stop(true);
       };
+      const onMicMute = () => {
+        const active = rec.current;
+        if (active?.recorder !== recorder || audio.some(micAvailable)) return;
+        active.micMuted = true;
+        setError(t('The microphone was muted. Check the sound after saving.'));
+      };
       for (const input of inputs) input.addEventListener('ended', onInputEnded);
+      for (const mic of audio) mic.addEventListener('mute', onMicMute);
       const detachInputs = () => {
         for (const input of inputs) input.removeEventListener('ended', onInputEnded);
+        for (const mic of audio) mic.removeEventListener('mute', onMicMute);
       };
-      rec.current = { recorder, stopped, take, lock: null, mirror, watch, detachInputs, owner: editor().project!.id, script: script.trim(), t0: performance.now() };
+      rec.current = { recorder, stopped, take, lock: null, mirror, watch, detachInputs, owner: editor().project!.id, script: script.trim(), t0: performance.now(), micMuted: false };
       const wl = (navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<WakeLock> } }).wakeLock;
       void wl?.request('screen').then((l) => { if (rec.current?.recorder === recorder) rec.current.lock = l; else void l.release(); }, () => undefined);
       setElapsed(0);
@@ -326,6 +344,7 @@ export function CameraSheet() {
     const r = rec.current;
     if (!r) return;
     rec.current = null; // the take is Stop's now: a close while it is saved does not take it a second time
+    setError('');
     setState('saving');
     const got = await keepTake(r, () => {
       const s = editor();

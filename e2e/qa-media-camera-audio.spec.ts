@@ -127,6 +127,64 @@ test('a microphone lost during the teleprompter countdown prevents a silent take
   await expect.poll(() => page.evaluate(() => window.cameraAudioOpenings[0].tracks.every((track) => track.readyState === 'ended'))).toBe(true);
 });
 
+test('a disabled microphone during countdown preserves the script and allows retry', async ({ page }) => {
+  await syntheticCamera(page);
+  await newProject(page);
+  await tool(page, 'Camera').click();
+  await tool(page, 'Edit script').click();
+  const script = 'This script will be ready for the next take.';
+  await page.getByRole('textbox', { name: 'Script to read' }).fill(script);
+  const record = tool(page, 'Start recording');
+  const stop = tool(page, 'Stop recording');
+  await record.click();
+  await tool(page, 'Cancel the countdown').waitFor();
+  const setEnabled = (enabled: boolean) => page.evaluate((on) => {
+    const mic = window.cameraAudioOpenings[0].tracks.find((track) => track.kind === 'audio')!;
+    mic.enabled = on;
+    return { live: mic.readyState, enabled: mic.enabled };
+  }, enabled);
+  expect(await setEnabled(false)).toEqual({ live: 'live', enabled: false });
+  await expect(page.getByRole('dialog', { name: 'Camera' }).getByRole('alert')).toHaveText(
+    'The microphone is muted or disabled. Unmute it and try recording again.', { timeout: 10_000 });
+  await expect(record).toBeEnabled();
+  await expect(stop).toHaveCount(0);
+  await expect(page.getByLabel('Teleprompter')).toHaveText(script);
+  await expect(page.locator('.tl-row.main .clip-video')).toHaveCount(0);
+
+  expect(await setEnabled(true)).toEqual({ live: 'live', enabled: true });
+  await record.click();
+  await expect(stop).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('dialog', { name: 'Camera' }).getByRole('alert')).toHaveCount(0);
+  await expect(page.getByLabel('Teleprompter')).toHaveText(script);
+  await page.waitForTimeout(3000);
+  await stop.click();
+  await expect(page.locator('.tl-row.main .clip-video')).toHaveCount(1, { timeout: 30_000 });
+});
+
+test('a microphone muted during recording warns and preserves the saved take', async ({ page }) => {
+  await syntheticCamera(page);
+  await newProject(page);
+  await tool(page, 'Camera').click();
+  await tool(page, 'Start recording').click();
+  const stop = tool(page, 'Stop recording');
+  await expect(stop).toBeVisible({ timeout: 10_000 });
+  const setMuted = (muted: boolean) => page.evaluate((isMuted) => {
+    const mic = window.cameraAudioOpenings[0].tracks.find((track) => track.kind === 'audio')!;
+    // The browser's mute event comes from the capture device. Simulate the corresponding readonly state too.
+    Object.defineProperty(mic, 'muted', { configurable: true, value: isMuted });
+    mic.dispatchEvent(new Event(isMuted ? 'mute' : 'unmute'));
+  }, muted);
+  await setMuted(true);
+  await expect(page.getByRole('dialog', { name: 'Camera' }).getByRole('alert')).toHaveText(
+    'The microphone was muted. Check the sound after saving.');
+  await setMuted(false);
+  await expect(stop).toBeVisible();
+  await page.waitForTimeout(3000);
+  await stop.click();
+  await expect(page.locator('.tl-row.main .clip-video')).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.getByText('The microphone was muted during recording. Check the sound in the saved clip.')).toBeVisible();
+});
+
 const scenarios = [
   { facing: 'user', end: 'button' },
   { facing: 'environment', end: 'button' },
