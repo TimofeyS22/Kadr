@@ -1,4 +1,4 @@
-import { SOUND_SYNC } from '../core/timeline';
+import { SOUND_SYNC, soundAssetId, soundStageVersion } from '../core/timeline';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Rnnoise } from '@shiguredo/rnnoise-wasm';
 import { getFirstEncodableAudioCodec } from 'mediabunny';
@@ -30,7 +30,10 @@ vi.mock('./soundBitrate', () => ({ soundQuality: () => 64000 }));
 vi.mock('./encoderDelay', () => ({ encoderDelay: vi.fn() }));
 vi.mock('./media', () => ({
   MediaError: Error,
-  MediaPool: class { dispose() { io.releasePool(); } },
+  MediaPool: class {
+    hasAuthoredAudioClock() { return Promise.resolve(true); }
+    dispose() { io.releasePool(); }
+  },
 }));
 vi.mock('./audio', () => ({ renderAudioWindow: vi.fn() }));
 vi.mock('./importer', () => ({ importFile: vi.fn() }));
@@ -142,4 +145,27 @@ it('keeps the previously stored clean track and deletes only the new enhancement
   expect(importFile).toHaveBeenCalledTimes(1);
   expect(p.assets).toEqual(before);
   expect(deleteBlob).toHaveBeenCalledExactlyOnceWith(made.id);
+});
+
+it('rebuilds a legacy effect for the authored source and reuses the rebuilt stage', async () => {
+  const p = project();
+  const cached = { ...source, id: 'legacy-clock-clean' };
+  p.assets[cached.id] = cached;
+  const original = p.assets[source.id];
+  original.derived = { sync: SOUND_SYNC, denoise: cached.id };
+  const attached = { ...clip, audioKey: 'd~3', audioAssetId: cached.id };
+  expect(soundAssetId(attached, p)).toBe(cached.id);
+  original.audioClock = 'authored-aac';
+  expect(soundAssetId(attached, p)).toBe(original.id);
+
+  const signal = new AbortController().signal;
+  const repaired = await prepareClipSound(p, attached, ignoreProgress, signal);
+  expect(repaired).toMatchObject({ key: 'd~4', assetId: clean.id, created: [clean], derived: { sync: soundStageVersion(original) } });
+  expect(renderAudioWindow).toHaveBeenCalledOnce();
+  expect(p.assets[cached.id]).toBe(cached);
+  p.assets[clean.id] = clean;
+  original.derived = repaired.derived;
+  expect(soundAssetId({ ...attached, audioKey: repaired.key, audioAssetId: repaired.assetId ?? undefined }, p)).toBe(clean.id);
+  await expect(prepareClipSound(p, attached, ignoreProgress, signal)).resolves.toMatchObject({ assetId: clean.id, created: [] });
+  expect(renderAudioWindow).toHaveBeenCalledOnce();
 });

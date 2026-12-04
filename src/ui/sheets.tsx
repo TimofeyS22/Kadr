@@ -447,7 +447,8 @@ function DenoiseToggle({ clip }: { clip: SoundClip }) {
 /** Keeps natural pitch at any speed; re-processes (debounced) after the speed changes. */
 function KeepPitchToggle({ clip }: { clip: SoundClip }) {
   const { run, progress } = useSoundJob(clip.id);
-  const stale = keepsPitch(clip) && clip.speed !== 1 && clip.audioKey !== expectedAudioKey(clip);
+  const source = useEditor((state) => state.project?.assets[clip.assetId]);
+  const stale = keepsPitch(clip) && clip.speed !== 1 && clip.audioKey !== expectedAudioKey(clip, source);
   useEffect(() => {
     if (!stale) return;
     const t = setTimeout(() => void run(() => undefined), 800);

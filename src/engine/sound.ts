@@ -17,7 +17,7 @@ export interface PreviewAudio {
 }
 
 export interface SoundSink {
-  buffers(start?: number, end?: number, nativeWindowSeconds?: number): AsyncGenerator<SoundBuffer, void, unknown>;
+  buffers(start?: number, end?: number, nativeWindowSeconds?: number, signal?: AbortSignal): AsyncGenerator<SoundBuffer, void, unknown>;
 }
 
 /** One forward decoder for a clip's adjacent mix windows. A fresh AAC seek can re-anchor PCM to jittered PTS (V-153). */
@@ -25,12 +25,13 @@ export class ContinuousSoundSink implements SoundSink {
   private source?: ReturnType<SoundSink['buffers']>;
   private held?: WrappedAudioBuffer;
   private closed = false;
+  private readonly abort = new AbortController();
 
   constructor(private readonly sink: SoundSink, private readonly end: number, private readonly nativeWindowSeconds?: number) {}
 
   async *buffers(start = 0, end = this.end): AsyncGenerator<WrappedAudioBuffer, void, unknown> {
     if (this.closed) return;
-    const source = (this.source ??= this.sink.buffers(start, this.end, this.nativeWindowSeconds));
+    const source = (this.source ??= this.sink.buffers(start, this.end, this.nativeWindowSeconds, this.abort.signal));
     try {
       while (!this.closed) {
         if (!this.held) {
@@ -52,6 +53,7 @@ export class ContinuousSoundSink implements SoundSink {
 
   close(): void {
     this.closed = true;
+    this.abort.abort();
     this.held = undefined;
     const source = this.source;
     this.source = undefined;
@@ -94,7 +96,7 @@ function regularAacClock(packets: EncodedPacket[], rate: number): boolean {
 }
 
 /** Decodes a track through decodeAudioData: its packets, window by window, are copied (not re-encoded) into a small file. */
-export class NativeSink implements SoundSink {
+export class NativeSink {
   private packets?: EncodedPacketSink;
   /** Index into CONTAINERS of the container this browser decodes for this codec (found on first use). */
   private container = -1;
@@ -210,9 +212,32 @@ export class NativeSink implements SoundSink {
 
 /** WebCodecs first by default, with a native fallback. Preview can prefer bounded native windows. */
 export class ResilientSink implements SoundSink {
-  constructor(private track: InputAudioTrack, private preview?: PreviewAudio) {}
+  constructor(private track: InputAudioTrack, private preview?: PreviewAudio, private assetId?: string) {}
 
-  async *buffers(start = 0, end = Infinity, nativeWindowSeconds?: number): AsyncGenerator<SoundBuffer, void, unknown> {
+  private packetClock(signal?: AbortSignal) {
+    return typeof AudioDecoder === 'undefined' || refused.has(this.track) ? null : this.loadPacketClock(signal);
+  }
+
+  private async loadPacketClock(signal?: AbortSignal) {
+    if (await this.track.getCodec() !== 'aac') return null;
+    const { inspectAacClock, authoredAacBuffers } = await import('./aacPacketClock');
+    const clock = await inspectAacClock(this.track, signal, this.assetId);
+    return clock ? { clock, authoredAacBuffers } : null;
+  }
+
+  async usesAuthoredClock(signal?: AbortSignal): Promise<boolean> {
+    return !!(await this.packetClock(signal));
+  }
+
+  async *buffers(start = 0, end = Infinity, nativeWindowSeconds?: number, signal = this.preview?.signal): AsyncGenerator<SoundBuffer, void, unknown> {
+    const checking = this.packetClock(signal);
+    if (checking) {
+      const authored = await checking;
+      if (authored) {
+        yield* authored.authoredAacBuffers(this.track, authored.clock, start, end, this.preview, signal, nativeWindowSeconds);
+        return;
+      }
+    }
     let from = start;
     if (this.preview && !refused.has(this.track)) {
       try {
@@ -234,7 +259,7 @@ export class ResilientSink implements SoundSink {
       try {
         const { AudioBufferSink } = await loadMediabunny();
         for await (const b of new AudioBufferSink(this.track).buffers(seek, end)) {
-          this.preview?.signal.throwIfAborted();
+          signal?.throwIfAborted();
           const skipped = resume > start ? Math.max(0, Math.round((resume - b.timestamp) * b.buffer.sampleRate)) : 0;
           if (skipped >= b.buffer.length) continue;
           if (skipped) {

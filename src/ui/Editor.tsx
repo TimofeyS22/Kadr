@@ -9,7 +9,7 @@ import { errorMessage, track } from '../lib/telemetry';
 import { useEditor } from '../state/store';
 import { ProjectConflict, ProjectDeleted, clearJournal, deleteBlob, deleteTake, forgetLoadedMedia, recoverTakes, saveUnfinishedTake, forgetProject, journalProject, loadProject, onDeletedElsewhere, onSavedElsewhere, openReader, saveProject } from '../storage/db';
 import { exportSizeLabel, openExportSettings, startExport } from './exportPrefs';
-import { forgetThumbs } from '../engine/media';
+import { forgetThumbs, versionProjectAudioClocks } from '../engine/media';
 import { loadMediabunny } from '../engine/mediabunny';
 import { importStored } from '../engine/importer';
 import { downloadFile } from '../engine/save';
@@ -131,10 +131,12 @@ export function Editor({ id }: { id: string }) {
 
   useEffect(() => {
     let alive = true;
-    loadProject(id).then((p) => {
+    const audioClockScan = new AbortController();
+    loadProject(id).then(async (p) => {
       if (!alive) return;
       if (!p) { setMissing(true); return; }
-      const q = withUsedAssets(p);
+      const q = await versionProjectAudioClocks(withUsedAssets(p), audioClockScan.signal);
+      if (!alive) return;
       // Media no clip reaches any more (deleted from the project; undo does not outlive the session) leaves the device.
       for (const old of Object.keys(p.assets)) if (!q.assets[old]) void deleteBlob(old).catch(() => undefined);
       useEditor.getState().open(produce(q, (d) => { normalizeProject(d); }));
@@ -178,8 +180,10 @@ export function Editor({ id }: { id: string }) {
         useEditor.getState().toast(voice ? t('A voice-over that was cut short is back in the project.') : t('A camera recording that was cut short is back in the project.'));
       }).catch((e) => console.warn('could not bring back a recording', e));
       track('project_opened', { clips: p.tracks.reduce((n, t) => n + t.clips.length, 0) });
-    }).catch((e) => { useEditor.getState().toast(errorMessage(e), 'error'); setMissing(true); }); // not "Opening…" for ever
-    return () => { alive = false; };
+    }).catch((e) => {
+      if (alive) { useEditor.getState().toast(errorMessage(e), 'error'); setMissing(true); }
+    }); // not "Opening…" for ever
+    return () => { alive = false; audioClockScan.abort(); };
   }, [id]);
 
   // On screen and answering: what the editor does not need to be used is fetched after this (V-143, `marked`).

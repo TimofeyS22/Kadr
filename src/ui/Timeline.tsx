@@ -47,7 +47,7 @@ function Position({ duration, fps }: { duration: number; fps: number }) {
 
 /** What a screen reader says for a clip. */
 function clipLabel(c: Clip, p: Project): string {
-  const name = c.kind === 'text' ? c.text : c.kind === 'caption' ? t('Captions') : p.assets[c.kind === 'audio' ? soundAssetId(c) : c.assetId]?.name ?? '';
+  const name = c.kind === 'text' ? c.text : c.kind === 'caption' ? t('Captions') : p.assets[c.kind === 'audio' ? soundAssetId(c, p) : c.assetId]?.name ?? '';
   return t('{name}, {s} s', { name, s: c.duration.toFixed(1) });
 }
 
@@ -402,7 +402,7 @@ export function Timeline() {
           >
             <div className="ck-tl-body">
               <div className="ck-tl-fill">
-                <ClipFace clip={c} asset={'assetId' in c ? project.assets[c.kind === 'audio' ? soundAssetId(c) : c.assetId] : undefined} zoom={zoom} height={ROW_H[track.kind] - 2 * INSET} />
+                <ClipFace clip={c} asset={'assetId' in c ? project.assets[c.kind === 'audio' ? soundAssetId(c, project) : c.assetId] : undefined} zoom={zoom} height={ROW_H[track.kind] - 2 * INSET} />
                 {c.kind === 'audio' && clipBeatTimes(project, c).map((b, i) => <i key={i} className="beat ck-tl-beat" style={{ left: (b - c.start) * zoom }} />)}
                 {multi?.includes(c.id) && <span className="ck-tl-picked" aria-hidden><Check /></span>}
               </div>

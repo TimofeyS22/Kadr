@@ -102,7 +102,7 @@ export async function makeReel(
     if (o.pauses || (o.fillers && words.length)) {
       onProgress('pauses', t('Finding pauses…'), null);
       for (const c of clips) {
-        peaks.set(c.id, await waveform(soundAssetId(c)));
+        peaks.set(c.id, await waveform(soundAssetId(c, p0)));
         check();
       }
     }

@@ -209,7 +209,7 @@ async function timelineAudio(p: Project, duration: number, signal: AbortSignal, 
       for (let i = Math.max(0, Math.floor(from * SR)); i < end; i += SR * 20) {
         if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
         const j = Math.min(end, i + SR * 20);
-        const buf = await renderAudioWindow(p, pool, i / SR, j / SR, SR * 3, skipped);
+        const buf = await renderAudioWindow(p, pool, i / SR, j / SR, SR * 3, skipped, signal);
         const l = buf.getChannelData(0), r = buf.getChannelData(1);
         let midEnergy = 0, sideEnergy = 0;
         for (let k = 0; k < j - i; k++) {
@@ -252,7 +252,7 @@ async function prepareCaptionAudio(
   const lift = liftGain(audio, SR);
   if (lift !== 1) { for (let k = 0; k < audio.length; k++) audio[k] *= lift; console.info(`speech: a quiet recording, lifted ×${lift.toFixed(1)}`); }
   const unreadable = [...skipped].map((id) => p.assets[id]?.name ?? '?');
-  if (skipped.size && soundEntries(heard).every((e) => skipped.has(soundAssetId(e.clip)))) {
+  if (skipped.size && soundEntries(heard).every((e) => skipped.has(soundAssetId(e.clip, heard)))) {
     throw new MediaError('The sound of “{name}” cannot be decoded in this browser', { name: unreadable.join(', ') });
   }
   return { audio, unreadable, parts };

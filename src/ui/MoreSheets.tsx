@@ -25,13 +25,14 @@ const fromDb = (db: number) => 10 ** (db / 20);
 export function PausesBody({ clip }: { clip: SoundClip }) {
   const [peaks, setPeaks] = useState<Float32Array | null>(null);
   const [o, setO] = useState(DEFAULT_PAUSES);
+  const id = useEditor((state) => soundAssetId(clip, state.project ?? undefined));
   const from = clip.in, to = clip.in + clip.duration * clip.speed;
   useEffect(() => {
-    void waveform(soundAssetId(clip)).then(
+    void waveform(id).then(
       (x) => { setPeaks(x); setO((v) => ({ ...v, threshold: silenceLevel(x, PEAKS_PER_SEC, from, to) })); },
       (e) => { editor().toast(t('Could not read the sound of this clip: {error}', { error: errorMessage(e) }), 'error'); editor().openSheet(null); }, // not "Listening…" for ever
     );
-  }, [clip.assetId, clip.audioAssetId]);
+  }, [id]);
   const keep = useMemo(() => (peaks ? speechRanges(peaks, PEAKS_PER_SEC, from, to, o) : []), [peaks, from, to, o]);
   const removed = removedSeconds(keep, from, to) / clip.speed;
 

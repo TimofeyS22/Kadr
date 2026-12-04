@@ -7,7 +7,7 @@ import { MemoryTarget } from './memTarget';
 import { soundQuality } from './soundBitrate';
 import { Limiter, limitedGain, voiceChain } from '../core/dsp';
 import { VOICE_LABEL, VOICE_PITCH, voiceStages, type VoiceId } from '../core/voicefx';
-import { SOUND_SYNC, soundProcessing } from '../core/timeline';
+import { soundProcessing, soundStageVersion } from '../core/timeline';
 import type { Asset, AudioClip, Project, SoundClip } from '../core/types';
 import { deleteBlob } from '../storage/db';
 import { abandon } from './abandon';
@@ -39,10 +39,13 @@ async function eachWindow(
   const pool = new MediaPool(16);
   const total = Math.round(src.duration * SR);
   try {
+    if (src.audioClock === 'authored-aac' && !await pool.hasAuthoredAudioClock(assetId, signal)) {
+      throw new MediaError('The sound of this file cannot be decoded in this browser', { error: 'AAC packet timing is unavailable' });
+    }
     for (let i = 0; i < total; i += SR * WINDOW_S) {
       if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
       const j = Math.min(total, i + SR * WINDOW_S);
-      const mix = await renderAudioWindow(solo, pool, i / SR, j / SR, SR);
+      const mix = await renderAudioWindow(solo, pool, i / SR, j / SR, SR, undefined, signal);
       signal.throwIfAborted();
       const l = mix.getChannelData(0), r = mix.getChannelData(1);
       let input: Float32Array[];
@@ -318,11 +321,11 @@ export interface PreparedSound { key: string; assetId: string | null; created: A
  * compensation. Returns the asset to attach and any new assets to add to the project.
  */
 export async function prepareClipSound(p: Project, clip: SoundClip, onProgress: (f: number) => void, signal: AbortSignal): Promise<PreparedSound> {
-  const { key, cleanup, voice, pitch, voiceKey, pitchKey } = soundProcessing(clip);
   const src = p.assets[clip.assetId];
-  // Sounds processed before the sync fix are ~44 ms late: they are not reused (see SOUND_SYNC).
-  const old = src?.derived?.sync === SOUND_SYNC ? src.derived : undefined;
-  const derived = { denoise: old?.denoise, enhance: old?.enhance, pitch: { ...old?.pitch }, voice: { ...old?.voice }, sync: SOUND_SYNC };
+  const { key, cleanup, voice, pitch, voiceKey, pitchKey } = soundProcessing(clip, src);
+  const sync = soundStageVersion(src);
+  const old = src?.derived?.sync === sync ? src.derived : undefined;
+  const derived = { denoise: old?.denoise, enhance: old?.enhance, pitch: { ...old?.pitch }, voice: { ...old?.voice }, sync };
   const created: Asset[] = [];
   // A file without sound has none to process, whatever the settings ask: natural pitch is on by default, and 2× on a
   // screen recording asked for a pitch-kept copy of nothing, so its export failed with "This clip has no sound" (SW-D-1).

@@ -6,7 +6,8 @@ import type {
 import { loadMediabunny } from './mediabunny';
 import { openInput } from './source';
 import { correctPixels, decodedAs709, hdrForFrame, hdrTransfer, sdMatrix, type HdrFrame, type HdrTrack } from './hdr';
-import type { AssetKind } from '../core/types';
+import type { Asset, AssetKind, Project } from '../core/types';
+import { isSound, needsSoundJob } from '../core/timeline';
 import { mark } from '../lib/perf';
 import { letGo } from '../lib/canvas';
 import thumbBootstrap from './thumbs.bootstrap.js?raw';
@@ -657,7 +658,12 @@ export class MediaPool {
     if (!track) return null;
     // Prefer bounded native preview windows for the AAC track we picked, regardless of its container or MIME.
     const nativePreview = preview && await track.getCodec() === 'aac' ? preview : undefined;
-    return new ResilientSink(track, nativePreview);
+    return new ResilientSink(track, nativePreview, assetId);
+  }
+
+  async hasAuthoredAudioClock(assetId: string, signal?: AbortSignal): Promise<boolean> {
+    const track = await (await this.handle(assetId)).audio();
+    return !!track && new ResilientSink(track, undefined, assetId).usesAuthoredClock(signal);
   }
 
   /** Closes decoders of clips that were not used recently (hardware decoders are scarce on phones). */
@@ -876,22 +882,78 @@ export function thumbnails(assetId: string, duration: number, height = 96): Prom
 export const PEAKS_PER_SEC = 50;
 const peakCache = new Map<string, Promise<Float32Array>>();
 
+const couldContainAac = (mime: string) => !mime || mime === 'application/octet-stream' || /(?:mp4|m4[av]|quicktime|aac)/i.test(mime);
+
+/** Identifies the clock for a source before its derived audio is selected or regenerated. */
+export async function inspectSourceAudioClock(asset: Asset, signal?: AbortSignal): Promise<Asset['audioClock']> {
+  if (!asset.hasAudio || !couldContainAac(asset.mime) || typeof AudioDecoder === 'undefined') return undefined;
+  signal?.throwIfAborted();
+  const media = await openReader(asset.id);
+  if (!media) return undefined;
+  const input = await openInput(media);
+  try {
+    const tracks = await input.getAudioTracks();
+    const authored = (track: InputAudioTrack) => new ResilientSink(track, undefined, asset.id).usesAuthoredClock(signal);
+    for (const track of tracks) {
+      if (!await authored(track)) continue;
+      if (tracks.length === 1) return 'authored-aac';
+      const selected = await playableAudioTrack(input);
+      return selected && await authored(selected) ? 'authored-aac' : undefined;
+    }
+    return undefined;
+  } finally {
+    input.dispose();
+  }
+}
+
+/** An old attachment stays representative until its original is verified to use authored timing. */
+export async function versionProjectAudioClocks(p: Project, signal: AbortSignal): Promise<Project> {
+  const ids = new Set(p.tracks.flatMap(({ clips }) => clips.filter(isSound)
+    .filter((clip) => clip.audioAssetId && needsSoundJob(p, clip)).map(({ assetId }) => assetId)));
+  let assets = p.assets;
+  for (const id of ids) {
+    signal.throwIfAborted();
+    const source = p.assets[id];
+    if (source.audioClock) continue;
+    try {
+      const audioClock = await inspectSourceAudioClock(source, signal);
+      signal.throwIfAborted();
+      if (audioClock) {
+        if (assets === p.assets) assets = { ...assets };
+        assets[id] = { ...source, audioClock };
+      }
+    } catch (error) {
+      signal.throwIfAborted();
+      console.warn('Could not inspect the clock of stored audio', error);
+    }
+  }
+  return assets === p.assets ? p : { ...p, assets };
+}
+
 export function waveform(assetId: string): Promise<Float32Array> {
   let p = peakCache.get(assetId);
   if (!p) {
     p = again(async () => {
       const stored = await getPeaks(assetId);
-      if (stored) return stored;
+      if (stored && typeof AudioDecoder === 'undefined') return stored;
       // Read right after an import, as a camera take's pieces go (S-1-13): through the door that replaces a dead Blob.
       const media = await openReader(assetId);
-      if (!media) return new Float32Array();
+      if (!media) return stored ?? new Float32Array();
+      if (stored && !couldContainAac(media.type)) return stored;
       const input = await openInput(media);
       try {
+        if (stored) {
+          const tracks = await input.getAudioTracks();
+          if (tracks.length === 1 && !await new ResilientSink(tracks[0], undefined, assetId).usesAuthoredClock()) return stored;
+        }
         const audio = await playableAudioTrack(input);
-        if (!audio) return new Float32Array();
+        if (!audio) return stored ?? new Float32Array();
+        const sink = new ResilientSink(audio, undefined, assetId);
+        const authored = await sink.usesAuthoredClock();
+        if (stored && !authored) return stored;
         const duration = await input.computeDuration();
         const peaks = new Float32Array(Math.ceil(duration * PEAKS_PER_SEC) + 1);
-        for await (const { buffer, timestamp } of new ResilientSink(audio).buffers()) {
+        for await (const { buffer, timestamp } of sink.buffers()) {
           const data = buffer.getChannelData(0);
           const step = buffer.sampleRate / PEAKS_PER_SEC;
           for (let i = 0; i < data.length; i++) {
@@ -900,7 +962,8 @@ export function waveform(assetId: string): Promise<Float32Array> {
             if (bin < peaks.length && v > peaks[bin]) peaks[bin] = v;
           }
         }
-        await putPeaks(assetId, peaks);
+        // The persisted peaks are still read by older versions and browsers unable to verify authored timing.
+        if (!authored) await putPeaks(assetId, peaks);
         mark(`wave:${assetId}`);
         return peaks;
       } finally {

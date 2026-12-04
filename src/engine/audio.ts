@@ -23,7 +23,7 @@ export function soundEntries(p: Project, includeSilent = false): SoundEntry[] {
       if (c.kind !== 'video' && c.kind !== 'audio') return;
       const silent = !!track.muted || SOUND_MIX.muted(c) || SOUND_MIX.volume(c) <= 0;
       if (silent && !includeSilent) return;
-      if (!p.assets[soundAssetId(c)]?.hasAudio) return;
+      if (!p.assets[soundAssetId(c, p)]?.hasAudio) return;
       let fadeIn = SOUND_MIX.fadeIn(c), fadeOut = SOUND_MIX.fadeOut(c);
       if (track.kind === 'main') {
         const next = track.clips[i + 1];
@@ -53,7 +53,7 @@ export function duckRanges(p: Project): Promise<[number, number][]> {
       const ranges: [number, number][] = [];
       for (const e of duckSpeakers(p)) {
         const c = e.clip;
-        const peaks = await waveform(soundAssetId(c));
+        const peaks = await waveform(soundAssetId(c, p));
         for (const [a, b] of speechRanges(peaks, PEAKS_PER_SEC, c.in, c.in + sourceSpan(c), { threshold: 0.02, minPause: 0.5, pad: 0.05 })) {
           ranges.push([Math.max(c.start, timelineTimeOf(c, a)), Math.min(clipEnd(c), timelineTimeOf(c, b))]);
         }
@@ -214,7 +214,9 @@ async function scheduleClip(o: ScheduleOpts): Promise<void> {
   }
   first.length = 0;
 
-  for await (const buffer of o.stream ?? o.sink.buffers(Math.max(0, s0 - PREROLL_S), s1)) {
+  for await (const buffer of o.stream ?? (o.signal
+    ? o.sink.buffers(Math.max(0, s0 - PREROLL_S), s1, undefined, o.signal)
+    : o.sink.buffers(Math.max(0, s0 - PREROLL_S), s1))) {
     if (o.signal?.aborted) return;
     for (const slice of slices(buffer)) {
       if (!slice.previewWindow && o.pace) await o.pace(slice.tl0);
@@ -364,12 +366,12 @@ export class AudioEngine {
         if (!soon) { await clock; await pace(c.start); }
         if (signal.aborted) return null;
         const preview = native ? { signal, waitForSource: (time: number) => pace(timelineTimeOf(c, time), 0) } : undefined;
-        const sink = await pool.audioSink(soundAssetId(c), preview);
+        const sink = await pool.audioSink(soundAssetId(c, project), preview);
         if (!sink || signal.aborted) return null;
         const ducks = entry.duck > 0 ? await duckRanges(project) : undefined;
         if (signal.aborted) return null;
         slot.envelope ??= { entry, knots: envelopeKnots(entry, ducks ?? [], 1) };
-        const head = soon ? await primed(sink.buffers(Math.max(0, sourceTime(c, Math.max(from, c.start)) - PREROLL_S), sourceTime(c, clipEnd(c))), PRIME_S + PREROLL_S) : null;
+        const head = soon ? await primed(sink.buffers(Math.max(0, sourceTime(c, Math.max(from, c.start)) - PREROLL_S), sourceTime(c, clipEnd(c)), undefined, signal), PRIME_S + PREROLL_S) : null;
         return { sink, head };
       })();
       void (async () => {
@@ -494,8 +496,8 @@ export class AudioEngine {
  * Renders the mix for [from, to) seconds (use sample-aligned bounds for gapless concatenation). With `skip`, a sound
  * that cannot be decoded is left out and its asset id added to the set (captions); without it, that is an error.
  */
-export function renderAudioWindow(p: Project, pool: MediaPool, from: number, to: number, sampleRate: number, skip?: Set<string>): Promise<AudioBuffer> {
-  return mixWindow(p, from, to, sampleRate, (clip) => pool.audioSink(soundAssetId(clip)), skip);
+export function renderAudioWindow(p: Project, pool: MediaPool, from: number, to: number, sampleRate: number, skip?: Set<string>, signal?: AbortSignal): Promise<AudioBuffer> {
+  return mixWindow(p, from, to, sampleRate, (clip) => pool.audioSink(soundAssetId(clip, p)), skip, signal);
 }
 
 /** Owns the forward-only clip decoders for one export mix pass. Offline contexts still render bounded windows. */
@@ -520,7 +522,7 @@ export class AudioWindowMix {
     this.checkOpen();
     const existing = this.active.get(clip);
     if (existing) return existing.sink;
-    const sink = await this.pool.audioSink(soundAssetId(clip));
+    const sink = await this.pool.audioSink(soundAssetId(clip, this.p));
     this.checkOpen();
     if (!sink) return null;
     const end = clipEnd(clip);
@@ -572,7 +574,7 @@ async function mixWindow(
   const ctx = new OfflineAudioContext(2, length, sampleRate);
   for (const [i, entry] of soundEntries(p).entries()) {
     if (entry.clip.start >= to || clipEnd(entry.clip) <= from) continue;
-    const id = soundAssetId(entry.clip);
+    const id = soundAssetId(entry.clip, p);
     if (skip?.has(id)) continue;
     let knots = envelopes?.get(i);
     if (!knots) {

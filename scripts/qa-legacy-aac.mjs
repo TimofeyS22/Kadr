@@ -65,7 +65,7 @@ try {
       for (const sample of samples) {
         const output = await page.evaluate(async ({ name, mime, file, truth, gaps, rate, duration }) => {
           const load = (module) => import(module);
-          const [{ MediaPool, probe }, { renderAudioWindow }, { putBlob }, { createProject, createAudioClip }] = await Promise.all([
+          const [{ MediaPool, probe }, { AudioWindowMix, renderAudioWindow }, { putBlob }, { createProject, createAudioClip }] = await Promise.all([
             load('/src/engine/media.ts'), load('/src/engine/audio.ts'), load('/src/storage/db.ts'), load('/src/core/defaults.ts'),
           ]);
           const bytes = (base64) => Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
@@ -78,30 +78,52 @@ try {
           project.assets[asset.id] = asset;
           project.tracks.push({ id: 'fx-solo-like', kind: 'audio', clips: [createAudioClip(asset)] });
           const pool = new MediaPool(16);
+          const signal = new AbortController().signal;
+          const seek = 5.8;
+          const preview = new Float32Array(Math.round((duration - seek) * rate));
+          const exported = new Float32Array(duration * rate);
+          const exportMix = new AudioWindowMix(project, pool, rate, signal, 2);
           let pcm;
           try {
             pcm = (await renderAudioWindow(project, pool, 0, duration, rate)).getChannelData(0);
+            for (let from = 0; from < duration; from += 2) {
+              const rendered = await exportMix.render(from, Math.min(from + 2, duration));
+              exported.set(rendered.getChannelData(0), from * rate);
+            }
+            const sink = await pool.audioSink(name, { signal, waitForSource: async () => undefined });
+            for await (const part of sink.buffers(seek, duration)) {
+              const offset = Math.round((part.timestamp - seek) * rate);
+              const start = Math.max(0, -offset);
+              const end = Math.min(part.buffer.length, preview.length - offset);
+              if (end > start) preview.set(part.buffer.getChannelData(0).subarray(start, end), Math.max(0, offset));
+            }
           } finally {
+            exportMix.dispose();
             pool.dispose();
           }
           const reference = new Float32Array(bytes(truth).buffer);
           const windows = [[rate, 4 * rate], [6.2 * rate, 10 * rate], [11.87 * rate, 11.99 * rate]];
-          const phase = windows.map(([from, to]) => {
+          const measure = (samples, points, offset = 0) => points.map(([from, to]) => {
             const estimate = (lag) => {
               let energy = 0, error = 0;
               for (let i = from; i < to; i++) {
                 energy += reference[i] ** 2;
-                error += (reference[i] - pcm[i + lag]) ** 2;
+                error += (reference[i] - samples[i + lag - offset]) ** 2;
               }
               return { lag, error: Math.sqrt(error / energy) };
             };
             const best = [-2048, -1024, 0, 1024, 2048].map(estimate).sort((a, b) => a.error - b.error)[0];
             return { atZero: estimate(0).error, best };
           });
-          return { name, kind: metadata.kind, gaps, phase };
+          return {
+            name, kind: metadata.kind, gaps,
+            phase: measure(pcm, windows), exportPhase: measure(exported, windows),
+            previewSeekPhase: measure(preview, windows.slice(1), Math.round(seek * rate)),
+          };
         }, sample);
         console.log(JSON.stringify({ engine, ...output }));
-        if (output.phase.some(({ atZero, best }) => !Number.isFinite(atZero) || atZero > 0.06 || Math.abs(best.lag) > 1)) {
+        const checks = [...output.phase, ...output.exportPhase, ...output.previewSeekPhase];
+        if (checks.some(({ atZero, best }) => !Number.isFinite(atZero) || atZero > 0.06 || Math.abs(best.lag) > 1)) {
           process.exitCode = 1;
         }
       }

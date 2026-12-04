@@ -61,6 +61,8 @@ export function fitFades(duration: number, fadeIn: number, fadeOut: number): [nu
 export const SOUND_SYNC = 2;
 // Effect-only attachments may point at a pitch stage made for an old speed curve. The stages themselves are reusable.
 const SOUND_EFFECT_OUTPUT_VERSION = 3;
+const AUTHORED_AAC_SYNC = 4;
+export const soundStageVersion = (source?: Asset): number => source?.audioClock === 'authored-aac' ? AUTHORED_AAC_SYNC : SOUND_SYNC;
 interface SoundProcessing {
   cleanup: '' | 'd' | 'e';
   voice: Sound['voice'];
@@ -88,28 +90,31 @@ const SOUND_PROCESSING_FIELDS: Record<keyof Sound, ((c: SoundClip, plan: SoundPr
 const soundProcessingRules = Object.values(SOUND_PROCESSING_FIELDS);
 
 /** Processing steps and cache keys for a clip. An empty key selects the source sound. */
-export function soundProcessing(c: SoundClip): SoundProcessing {
+export function soundProcessing(c: SoundClip, source?: Asset): SoundProcessing {
   const plan: SoundProcessing = { cleanup: '', voice: undefined, pitch: null, voiceKey: '', pitchKey: '', key: '' };
   for (const rule of soundProcessingRules) rule?.(c, plan);
   if (plan.voice) plan.voiceKey = plan.cleanup + 'v' + plan.voice;
   const beforePitch = plan.voiceKey || plan.cleanup;
   if (plan.pitch !== null) plan.pitchKey = beforePitch + 'p' + plan.pitch;
   const key = plan.pitchKey || beforePitch;
-  if (key) plan.key = key + '~' + (plan.pitch === null ? SOUND_EFFECT_OUTPUT_VERSION : SOUND_SYNC);
+  if (key) {
+    const version = soundStageVersion(source);
+    plan.key = key + '~' + (version === SOUND_SYNC && plan.pitch === null ? SOUND_EFFECT_OUTPUT_VERSION : version);
+  }
   return plan;
 }
-export const expectedAudioKey = (c: SoundClip): string => soundProcessing(c).key;
+export const expectedAudioKey = (c: SoundClip, source?: Asset): string => soundProcessing(c, source).key;
 
 /**
  * Whether the clip's settings need a sound made on the device: only when its file has a sound. A silent video at 2× (its
  * pitch kept by default) or with noise reduction asked for one, and the export failed with «This clip has no sound» (SW-C-4).
  */
-export const needsSoundJob = (p: Project, c: SoundClip): boolean => expectedAudioKey(c) !== '' && !!p.assets[c.assetId]?.hasAudio;
+export const needsSoundJob = (p: Project, c: SoundClip): boolean => !!p.assets[c.assetId]?.hasAudio && expectedAudioKey(c, p.assets[c.assetId]) !== '';
 
 /** Asset to play for a clip's sound: the processed one if it matches the clip's settings, else the source. */
-export function soundAssetId(c: SoundClip): string {
+export function soundAssetId(c: SoundClip, p?: Pick<Project, 'assets'>): string {
   const key = c.audioKey ?? (c.denoise ? 'd' : '');
-  return c.audioAssetId && key === expectedAudioKey(c) && key !== '' ? c.audioAssetId : c.assetId;
+  return c.audioAssetId && key === expectedAudioKey(c, p?.assets[c.assetId]) && key !== '' ? c.audioAssetId : c.assetId;
 }
 
 export function mainTrack(p: Project): Track {

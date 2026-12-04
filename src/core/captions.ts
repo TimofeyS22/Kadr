@@ -1,5 +1,5 @@
 // Caption logic: grouping words into on-screen pages, the active word, SRT import/export.
-import { SOUND_SYNC, expectedAudioKey, isSound, soundProcessing } from './timeline';
+import { expectedAudioKey, isSound, soundProcessing, soundStageVersion } from './timeline';
 import type { CaptionClip, CaptionEmphasis, CaptionMotion, CaptionWord, Clip, Project, SoundClip, TextStyle } from './types';
 
 const SENTENCE_END = /[.!?…]$/;
@@ -405,16 +405,17 @@ export function alignToSpeech(words: CaptionWord[], segments: [number, number][]
 function beforeVoiceEffect(p: Project, c: SoundClip): SoundClip {
   if (!c.voice) return c;
   const clean = { ...c, voice: undefined, audioAssetId: undefined, audioKey: undefined };
-  const cached = p.assets[c.assetId]?.derived;
-  if (cached?.sync !== SOUND_SYNC) return clean;
+  const source = p.assets[c.assetId];
+  const cached = source?.derived;
+  if (cached?.sync !== soundStageVersion(source)) return clean;
 
-  const { cleanup, pitchKey, key } = soundProcessing(clean);
+  const { cleanup, pitchKey, key } = soundProcessing(clean, source);
   const pitched = pitchKey && cached.pitch?.[pitchKey];
   if (pitched && p.assets[pitched]?.hasAudio) return { ...clean, audioAssetId: pitched, audioKey: key };
   const cleaned = cleanup === 'e' ? cached.enhance : cleanup === 'd' ? cached.denoise : undefined;
   if (!cleaned || !p.assets[cleaned]?.hasAudio) return clean;
   const unpitched = { ...clean, keepPitch: false };
-  return { ...unpitched, audioAssetId: cleaned, audioKey: expectedAudioKey(unpitched) };
+  return { ...unpitched, audioAssetId: cleaned, audioKey: expectedAudioKey(unpitched, source) };
 }
 
 /** Source mix for speech recognition. Library and ducked music remain eligible when there is no other audible source. */

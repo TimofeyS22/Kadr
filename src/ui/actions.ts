@@ -13,7 +13,7 @@ import type { Asset, CaptionClip, CaptionWord, Clip, ImageClip, Project, SoundCl
 import { deleteBlob, getBlob } from '../storage/db';
 import { coverScale, reframeKeys } from '../core/reframe';
 import { offerFile } from '../engine/save';
-import { MediaError, captureFrame } from '../engine/media';
+import { MediaError, captureFrame, inspectSourceAudioClock } from '../engine/media';
 import { importFile, importFiles, importStored, pickFiles } from '../engine/importer';
 import { putBlob } from '../storage/db';
 import { player } from '../engine/player';
@@ -451,9 +451,13 @@ async function updateSoundEdit(
   const next = produce(p, edit);
   const clip = findClip(next, clipId)?.clip;
   if (!clip || !isSound(clip)) return;
-  const key = expectedAudioKey(clip);
+  const source = p.assets[clip.assetId];
+  const audioClock = source && needsSoundJob(p, clip) ? source.audioClock ?? await inspectSourceAudioClock(source, signal) : undefined;
+  const versionedSource = source && audioClock && source.audioClock !== audioClock ? { ...source, audioClock } : undefined;
+  const input = versionedSource ? { ...p, assets: { ...p.assets, [versionedSource.id]: versionedSource } } : p;
+  const key = expectedAudioKey(clip, input.assets[clip.assetId]);
   const ready = !!key && clip.audioKey === key && !!clip.audioAssetId && !!p.assets[clip.audioAssetId];
-  const r = !ready && needsSoundJob(p, clip) ? await (await import('../engine/audiofx')).prepareClipSound(p, clip, onProgress, signal) : null;
+  const r = !ready && needsSoundJob(input, clip) ? await (await import('../engine/audiofx')).prepareClipSound(input, clip, onProgress, signal) : null;
   const current = editor();
   if (signal.aborted || current.session !== session || !current.project
     || findClip(current.project, clipId)?.clip !== original || current.project.assets[clip.assetId] !== p.assets[clip.assetId]) {
@@ -466,7 +470,10 @@ async function updateSoundEdit(
     if (r) {
       for (const a of r.created) d.assets[a.id] = a;
       const src = d.assets[clip.assetId];
-      if (src) src.derived = r.derived;
+      if (src) {
+        src.derived = r.derived;
+        if (versionedSource) src.audioClock = versionedSource.audioClock;
+      }
     }
     const g = findClip(d, clipId);
     if (!g || !isSound(g.clip) || ready) return;
@@ -481,7 +488,7 @@ async function updateSoundEdit(
 /** Clips whose processed sound (natural pitch, noise reduction, voice enhance) is missing or out of date. */
 export const staleSoundClips = (p: Project): SoundClip[] =>
   p.tracks.flatMap((tr) => tr.clips.filter(isSound)).filter((c) => {
-    const key = expectedAudioKey(c);
+    const key = expectedAudioKey(c, p.assets[c.assetId]);
     return needsSoundJob(p, c) && !(c.audioKey === key && c.audioAssetId && p.assets[c.audioAssetId]);
   });
 
@@ -490,7 +497,7 @@ export const outdatedSoundClips = (p: Project): SoundClip[] =>
   staleSoundClips(p).filter((c) => {
     if (!c.audioAssetId || !c.audioKey) return false;
     const version = (key: string) => /~(\d+)$/.exec(key)?.[1];
-    return version(c.audioKey) !== version(expectedAudioKey(c));
+    return version(c.audioKey) !== version(expectedAudioKey(c, p.assets[c.assetId]));
   });
 
 /** Prepares every stale sound (e.g. natural pitch after a speed change), so the export sounds like the settings say. */

@@ -27,6 +27,11 @@ function sameEnvelope(a: SoundEntry, b: SoundEntry): boolean {
   return a.fadeIn === b.fadeIn && a.fadeOut === b.fadeOut && a.duck === b.duck;
 }
 
+function sameSoundAsset(before: Project, after: Project, old: SoundClip, next = old): boolean {
+  const id = soundAssetId(old, before);
+  return id === soundAssetId(next, after) && before.assets[id] === after.assets[id];
+}
+
 /** Immutable clip and asset snapshots cover timing, source and guide status. Fades can also depend on neighbors. */
 function retainedSound(before: Project, after: Project, entries: SoundEntry[]): 'same' | 'volumes' | null {
   if (before.id !== after.id) return null;
@@ -36,8 +41,7 @@ function retainedSound(before: Project, after: Project, entries: SoundEntry[]): 
   for (const [i, entry] of entries.entries()) {
     const old = previous[i];
     if (!sameEnvelope(entry, old)) return null;
-    const asset = soundAssetId(entry.clip);
-    if (before.assets[asset] !== after.assets[asset]) return null;
+    if (!sameSoundAsset(before, after, old.clip, entry.clip)) return null;
     if (entry.clip !== old.clip) {
       if (!onlyVolumeChanged(old.clip, entry.clip)) return null;
       volumes = true;
@@ -55,8 +59,7 @@ function retainedEnvelopes(before: Project, after: Project, entries: SoundEntry[
   for (const [i, entry] of entries.entries()) {
     const old = previous[i];
     const c = entry.clip;
-    const asset = soundAssetId(c);
-    if (before.assets[asset] !== after.assets[asset] || !sameClipFields(old.clip, c, ['fadeIn', 'fadeOut', 'duck'])) return null;
+    if (!sameSoundAsset(before, after, old.clip, c) || !sameClipFields(old.clip, c, ['fadeIn', 'fadeOut', 'duck'])) return null;
     if (![entry.fadeIn, entry.fadeOut, entry.duck, old.fadeIn, old.fadeOut, old.duck].every((v) => Number.isFinite(v) && v >= 0)) return null;
     if (!c.guide && ((entry.duck > 0) !== (old.duck > 0))) remapDucks = true;
   }
@@ -87,8 +90,7 @@ function audibilityMapping(before: Project, after: Project): SoundSlotMapping | 
   for (const [i, entry] of next.entries()) {
     const old = previous[i];
     const c = entry.clip, prev = old.clip;
-    const asset = soundAssetId(c);
-    if (!sameEnvelope(entry, old) || before.assets[asset] !== after.assets[asset]) return null;
+    if (!sameEnvelope(entry, old) || !sameSoundAsset(before, after, prev, c)) return null;
     if (c !== prev && (
       !Number.isFinite(c.volume) || c.volume < 0 || !Number.isFinite(prev.volume) || prev.volume < 0
       || !sameClipFields(prev, c, ['volume', 'muted'])
@@ -110,8 +112,7 @@ function sourceMapping(before: Project, after: Project, entries: SoundEntry[]): 
   const occurrences = new Map<SoundClip, { entry: SoundEntry; slot: number }[]>();
   for (const [slot, entry] of old.entries()) {
     const { clip } = entry;
-    const asset = soundAssetId(clip);
-    if (before.assets[asset] !== after.assets[asset]) continue;
+    if (!sameSoundAsset(before, after, clip)) continue;
     const queue = occurrences.get(clip);
     const occurrence = { entry, slot };
     if (queue) queue.push(occurrence);
@@ -153,15 +154,14 @@ function splitMapping(before: Project, after: Project, entries: SoundEntry[], no
     || now >= clipEnd(whole) || !equalTime(clipEnd(first), second.start)
     || !equalTime(clipEnd(second), clipEnd(whole)) || !equalTime(second.in, sourceTime(whole, second.start))) return null;
 
-  const asset = soundAssetId(whole);
-  if (before.assets[asset] !== after.assets[asset]
-    || [first, second].some((part) => soundAssetId(part) !== asset
-      || !sameClipFields(whole, part, ['id', 'start', 'in', 'duration', 'fadeIn', 'fadeOut']))) return null;
+  const [wholeProject, partProject] = merging ? [after, before] : [before, after];
+  if ([first, second].some((part) => !sameSoundAsset(wholeProject, partProject, whole, part)
+    || !sameClipFields(whole, part, ['id', 'start', 'in', 'duration', 'fadeIn', 'fadeOut']))) return null;
   for (const [i, entry] of wholeEntries.entries()) {
     if (i === split) continue;
     const retained = parts[i > split ? i + 1 : i];
-    const id = soundAssetId(entry.clip);
-    if (entry.clip !== retained.clip || !sameEnvelope(entry, retained) || before.assets[id] !== after.assets[id]) return null;
+    if (entry.clip !== retained.clip || !sameEnvelope(entry, retained)
+      || !sameSoundAsset(wholeProject, partProject, entry.clip)) return null;
   }
   return {
     previous: merging

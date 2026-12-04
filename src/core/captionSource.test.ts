@@ -44,7 +44,7 @@ describe('what captions listen to (v1.4.1)', () => {
     });
     const before = JSON.stringify(p);
     const clips = captionSource(p).tracks[1].clips as AudioClip[];
-    expect(clips.map(soundAssetId)).toEqual(['clean', 'picked']);
+    expect(clips.map((clip) => soundAssetId(clip, p))).toEqual(['clean', 'picked']);
     expect(clips[0]).toMatchObject({ speed: 1.5, start: 0, duration: 10, volume: 1 });
     expect(soundAssetId(p.tracks[1].clips[0] as AudioClip)).toBe('robot');
     expect(JSON.stringify(p)).toBe(before);

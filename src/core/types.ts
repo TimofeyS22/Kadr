@@ -244,6 +244,8 @@ export interface Asset {
   codec?: string;
   /** MIME type of the picked AAC file kept inside a timing-normalized WAVE source. */
   originalAudioMime?: string;
+  /** Source decoded on the authored AAC packet clock. Its processed stages use the same positions. */
+  audioClock?: 'authored-aac';
   /** Cache of processed versions of this asset's sound, e.g. { denoise: assetId }. */
   derived?: { denoise?: string; enhance?: string; pitch?: Record<string, string>; voice?: Record<string, string>; sync?: number };
   /** Beat grid of the asset's sound, in source seconds. */

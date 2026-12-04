@@ -299,6 +299,7 @@ function repairAsset(a: Loose): void {
   for (const f of ['codec', 'script']) optional(a, f, isStr);
   optional(a, 'soundEffect', isBool);
   optional(a, 'originalAudioMime', among(['audio/mp4', 'video/mp4', 'video/quicktime']));
+  optional(a, 'audioClock', among(['authored-aac']));
   optional(a, 'beats', (b) => isObj(b) && isNum(b.bpm) && b.bpm > 0 && Array.isArray(b.times) && b.times.every(isNum));
   const strings = (x: unknown) => isObj(x) && Object.values(x).every(isStr);
   optional(a, 'derived', (d) => isObj(d) && Object.entries(d).every(([k, v]) => (k === 'sync' ? isNum(v) : k === 'pitch' || k === 'voice' ? strings(v) : isStr(v))));

@@ -713,7 +713,7 @@ function CutByText({ clip }: { clip: CaptionClip }) {
       const a = clip.start + clip.words[i].t0, b = clip.start + clip.words[i].t1;
       const c = main.clips.find((x) => x.kind === 'video' && (a + b) / 2 >= x.start && (a + b) / 2 <= clipEnd(x));
       if (!c || c.kind !== 'video') { ranges.push([a, b]); continue; }
-      const [s0, s1] = wordCutRange(await waveform(soundAssetId(c)), PEAKS_PER_SEC, sourceTime(c, a), sourceTime(c, b));
+      const [s0, s1] = wordCutRange(await waveform(soundAssetId(c, p)), PEAKS_PER_SEC, sourceTime(c, a), sourceTime(c, b));
       ranges.push([timelineTimeOf(c, s0), timelineTimeOf(c, s1)]);
     }
     let removed = 0;
