@@ -122,7 +122,12 @@ interface ScheduleOpts {
   signal?: AbortSignal;
   knots: EnvelopeKnot[];
   slot?: ClipSlot;
-  /** The clip's buffers from the window start, when they were opened ahead (see `primed`). */
+  startup?: {
+    head: SoundBuffer[];
+    /** Signal that this slot's first sources are built, then wait for the shared clock. */
+    wait: () => Promise<void>;
+  };
+  /** Buffers after the primed head. */
   stream?: AsyncIterable<SoundBuffer>;
 }
 
@@ -148,53 +153,86 @@ async function scheduleClip(o: ScheduleOpts): Promise<void> {
     level.connect(o.out);
     gain.connect(level);
     slot.level.node = level;
-    slot.automation = automation;
     o.keep(level);
   } else gain.connect(o.out);
   o.keep(gain);
-  scheduleEnvelope(automation, o.knots, at, ctx.currentTime);
-
   const s0 = sourceTime(c, t0), s1 = sourceTime(c, t1);
   const span = c.curve ? sourceSpan(c) : 0;
-  for await (const { buffer, timestamp, previewWindow } of o.stream ?? o.sink.buffers(Math.max(0, s0 - PREROLL_S), s1)) {
-    if (o.signal?.aborted) return;
+  type Slice = { buffer: AudioBuffer; previewWindow?: true; tl0: number; tl1: number; rate: number; offset: number };
+  function* slices({ buffer, timestamp, previewWindow }: SoundBuffer): Generator<Slice> {
     const b0 = Math.max(timestamp, s0), b1 = Math.min(timestamp + buffer.duration, s1);
-    if (b1 <= b0) continue;
+    if (b1 <= b0) return;
     // The curve's table is linear within each source cell. A decoder boundary may trim a cell but cannot change its rate.
     const parts = c.curve ? curveSourceIntervals(c.in, span, b0, b1) : [[b0, b1]];
     for (const [start, stop] of parts) {
-      const tl0 = timelineTimeOf(c, start);
-      const tl1 = timelineTimeOf(c, stop);
-      if (tl1 <= tl0) continue;
-      const rate = (stop - start) / (tl1 - tl0);
-      if (!previewWindow && o.pace) await o.pace(tl0);
+      const tl0 = timelineTimeOf(c, start), tl1 = timelineTimeOf(c, stop);
+      if (tl1 > tl0) yield { buffer, previewWindow, tl0, tl1, rate: (stop - start) / (tl1 - tl0), offset: start - timestamp };
+    }
+  }
+  const prepare = ({ buffer, rate }: Slice) => {
+    const node = ctx.createBufferSource();
+    node.buffer = buffer;
+    node.playbackRate.value = rate;
+    node.connect(gain);
+    o.keep(node);
+    return node;
+  };
+  const schedule = (slice: Slice, prepared?: AudioBufferSourceNode) => {
+    const end = at(slice.tl1);
+    if (!prepared && end <= ctx.currentTime) return;
+    const node = prepared ?? prepare(slice);
+    const when = Math.max(at(slice.tl0), ctx.currentTime);
+    if (end <= when) {
+      if (o.drop) o.drop(node);
+      else node.disconnect();
+      return;
+    }
+    const offset = slice.offset + (when - at(slice.tl0)) * slice.rate;
+    node.start(when, offset);
+    node.stop(end);
+    node.onended = () => o.drop?.(node);
+  };
+
+  const startup = o.startup;
+  // Build sources that start under the existing lead time before anchoring the clock. Later slices still
+  // get their nodes through the normal schedule, including speed-curve cells farther into a primed buffer.
+  const anchoring = at(t0) === Infinity;
+  const first = startup?.head.flatMap((buffer) => Array.from(slices(buffer), (slice) => ({
+    slice, node: anchoring && slice.tl0 < t0 + START_LEAD_S ? prepare(slice) : undefined,
+  }))) ?? [];
+  if (startup) {
+    startup.head.length = 0;
+    await startup.wait();
+  }
+  if (o.signal?.aborted) return;
+  if (slot) slot.automation = automation;
+  scheduleEnvelope(automation, slot?.envelope?.knots ?? o.knots, at, ctx.currentTime);
+  for (const { slice, node } of first) {
+    if (!slice.previewWindow && o.pace && slice.tl0 - o.from > LOOKAHEAD) await o.pace(slice.tl0);
+    if (o.signal?.aborted) return;
+    schedule(slice, node);
+  }
+  first.length = 0;
+
+  for await (const buffer of o.stream ?? o.sink.buffers(Math.max(0, s0 - PREROLL_S), s1)) {
+    if (o.signal?.aborted) return;
+    for (const slice of slices(buffer)) {
+      if (!slice.previewWindow && o.pace) await o.pace(slice.tl0);
       if (o.signal?.aborted) return;
-      let when = at(tl0);
-      let offset = start - timestamp;
-      const now = ctx.currentTime;
-      if (when < now) { offset += (now - when) * rate; when = now; } // started late: skip what already passed
-      const end = at(tl1);
-      if (end <= when) continue;
-      const node = ctx.createBufferSource();
-      node.buffer = buffer;
-      node.playbackRate.value = rate;
-      node.connect(gain);
-      node.start(when, offset);
-      node.stop(end);
-      o.keep(node);
-      node.onended = () => o.drop?.(node);
+      schedule(slice);
     }
   }
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const LOOKAHEAD = 1.2;
+const START_LEAD_S = 0.05;
 /** Clips starting this soon after the playhead have this much decoded before the clock starts. */
 const PRIME_S = 0.5;
 /** The longest the clock waits for that sound; then playback starts and late sound joins in sync. */
 const PRIME_MAX_MS = 2000;
 
-/** A buffer stream with its first `seconds` already decoded; `close` releases the decoder if it is never played. */
+/** Decodes the first `seconds` and keeps the iterator available for the rest of the clip. */
 async function primed(it: AsyncGenerator<SoundBuffer, void, unknown>, seconds: number) {
   const head: SoundBuffer[] = [];
   let got = 0, done = false;
@@ -206,7 +244,8 @@ async function primed(it: AsyncGenerator<SoundBuffer, void, unknown>, seconds: n
   }
   const close = () => void it.return(undefined).catch(() => undefined);
   return {
-    stream: (async function* () { try { yield* head; if (!done) yield* it; } finally { close(); } })(),
+    head,
+    stream: (async function* () { if (!done) yield* it; })(),
     close,
   };
 }
@@ -289,10 +328,27 @@ export class AudioEngine {
     this.abort = ac;
     this.startCtx = Infinity; // holds now() at t
     const at = (tl: number) => this.startCtx + (tl - t);
-    const ready: Promise<void>[] = [];
+    const pending = new Set<AbortSignal>();
     let go!: () => void;
     const clock = new Promise<void>((r) => { go = r; });
-    ac.signal.addEventListener('abort', () => go()); // waiting tasks see the abort and release what they opened
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    const run = () => {
+      if (ac.signal.aborted || this.startCtx !== Infinity) return;
+      clearTimeout(deadline);
+      pending.clear();
+      this.startCtx = ctx.currentTime + START_LEAD_S;
+      go();
+    };
+    const settled = (signal: AbortSignal) => {
+      if (!pending.delete(signal)) return;
+      // Muting or replacing a clip updates the whole set in one task before reconsidering the gate.
+      queueMicrotask(() => { if (!pending.size) run(); });
+    };
+    ac.signal.addEventListener('abort', () => {
+      clearTimeout(deadline);
+      pending.clear();
+      go();
+    }, { once: true });
     const openSlot = (project: Project, entry: SoundEntry, from: number, soon: boolean, native: boolean): ClipSlot => {
       const c = entry.clip;
       const slot: ClipSlot = { controller: new AbortController(), nodes: new Set(), level: { value: SOUND_MIX.volume(c) } };
@@ -300,6 +356,10 @@ export class AudioEngine {
       const pace = async (tl: number, ahead = LOOKAHEAD) => {
         while (!signal.aborted && tl - this.now() > ahead) await sleep(100);
       };
+      if (soon) {
+        pending.add(signal);
+        signal.addEventListener('abort', () => settled(signal), { once: true });
+      }
       const opened = (async () => {
         if (!soon) { await clock; await pace(c.start); }
         if (signal.aborted) return null;
@@ -312,30 +372,31 @@ export class AudioEngine {
         const head = soon ? await primed(sink.buffers(Math.max(0, sourceTime(c, Math.max(from, c.start)) - PREROLL_S), sourceTime(c, clipEnd(c))), PRIME_S + PREROLL_S) : null;
         return { sink, head };
       })();
-      if (soon) ready.push(opened.then(() => undefined, () => undefined));
       void (async () => {
         const o = await opened;
         if (!o) return;
-        await clock;
-        if (signal.aborted) { o.head?.close(); return; }
-        await scheduleClip({
-          ctx, out: master, sink: o.sink, entry, from, to: Infinity, at,
-          keep: (n) => slot.nodes.add(n), drop: (n) => { if (slot.nodes.delete(n)) n.disconnect(); },
-          pace, signal, stream: o.head?.stream, slot, knots: slot.envelope!.knots,
-        });
-      })().catch((e) => { if (!signal.aborted) this.onError?.(e); });
+        try {
+          if (signal.aborted) return;
+          const startup = o.head ? {
+            head: o.head.head,
+            wait: () => { settled(signal); return clock; },
+          } : undefined;
+          await scheduleClip({
+            ctx, out: master, sink: o.sink, entry, from, to: Infinity, at,
+            keep: (n) => slot.nodes.add(n), drop: (n) => { if (slot.nodes.delete(n)) n.disconnect(); },
+            pace, signal, startup, stream: o.head?.stream, slot, knots: slot.envelope!.knots,
+          });
+        } finally {
+          o.head?.close();
+        }
+      })().catch((e) => { if (!signal.aborted) this.onError?.(e); }).finally(() => settled(signal));
       return slot;
     };
     this.openSlot = openSlot;
     this.slots = soundEntries(p).map((entry) => clipEnd(entry.clip) <= t
       ? undefined
       : openSlot(p, entry, t, wait && entry.clip.start <= t + PRIME_S, wait));
-    const run = () => {
-      if (ac.signal.aborted) return;
-      this.startCtx = ctx.currentTime + 0.05;
-      go();
-    };
-    if (ready.length) void Promise.race([Promise.all(ready), sleep(PRIME_MAX_MS)]).then(run);
+    if (pending.size) deadline = setTimeout(run, PRIME_MAX_MS);
     else run();
   }
 
@@ -363,7 +424,7 @@ export class AudioEngine {
       const matched = previous[i];
       if (matched !== undefined) return old[matched];
       if (clipEnd(entry.clip) <= from) return undefined;
-      return open(p, entry, from, false, true);
+      return open(p, entry, from, this.startCtx === Infinity && entry.clip.start <= from + PRIME_S, true);
     });
     this.updateVolumes(entries);
   }

@@ -409,3 +409,150 @@ it('keeps the original source through successive split mappings and releases it 
     vi.unstubAllGlobals();
   }
 });
+
+it('starts two primed clips at one future time even when building their sources advances the context', async () => {
+  vi.useFakeTimers();
+  const makeGain = () => ({
+    gain: { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+    connect: vi.fn(), disconnect: vi.fn(),
+  });
+  const ctx = {
+    currentTime: 0,
+    createGain: makeGain,
+    createBufferSource() {
+      ctx.currentTime += 0.16;
+      return new Source();
+    },
+  };
+  const starts: { now: number; when: number; offset: number }[] = [];
+  class Source {
+    buffer?: AudioBuffer;
+    playbackRate = { value: 1 };
+    connect = vi.fn();
+    disconnect = vi.fn();
+    start(when: number, offset: number) { starts.push({ now: ctx.currentTime, when, offset }); }
+    stop = vi.fn();
+  }
+  vi.stubGlobal('AudioScheduledSourceNode', Source);
+  const clip = (id: string) => ({
+    kind: 'audio', id, assetId: id, start: 0, in: 0, speed: 1, duration: 3,
+    volume: 1, muted: false, fadeIn: 0, fadeOut: 0,
+  } as SoundClip);
+  const project = {
+    tracks: [{ kind: 'audio', clips: [clip('one'), clip('two')] }],
+    assets: { one: { hasAudio: true }, two: { hasAudio: true } },
+  } as unknown as Project;
+  const audioSink = async () => ({
+    async *buffers() { yield { buffer: { duration: 2 } as AudioBuffer, timestamp: 0, duration: 2, previewWindow: true }; },
+  });
+  const engine = new AudioEngine();
+  Object.assign(engine, { ctx, master: makeGain() });
+  try {
+    engine.start(project, 0, { audioSink } as unknown as MediaPool, true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(starts).toHaveLength(2);
+    expect(starts.every(({ now, when, offset }) => when > now && offset === 0), 'every prepared source starts ahead of the live clock at offset zero').toBe(true);
+    expect(starts[0].when).toBe(starts[1].when);
+    expect(engine.now()).toBe(0);
+  } finally {
+    engine.stop();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(['stop', 'replace', 'expire'] as const)('handles %s while another primed decoder is waiting', async (action) => {
+  vi.useFakeTimers();
+  class Source {
+    buffer?: AudioBuffer;
+    playbackRate = { value: 1 };
+    connect = vi.fn();
+    disconnect = vi.fn();
+    start = vi.fn();
+    stop = vi.fn();
+  }
+  vi.stubGlobal('AudioScheduledSourceNode', Source);
+  const makeGain = () => ({
+    gain: { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+    connect: vi.fn(), disconnect: vi.fn(),
+  });
+  const ctx = { currentTime: 0, createGain: makeGain, createBufferSource: vi.fn(() => new Source()) };
+  const makeClip = (id: string) => ({
+    kind: 'audio', id, assetId: id, start: 0, in: 0, speed: 1, duration: 4,
+    volume: 1, muted: false, fadeIn: 0, fadeOut: 0,
+  } as SoundClip);
+  const a = makeClip('ready'), b = makeClip('pending'), c = makeClip('new');
+  const later = { ...makeClip('later'), start: 3 };
+  // This decoded native window spans many slow curve cells. Only the first starts inside the startup lead.
+  if (action === 'stop') Object.assign(a, { curve: [0.1, 0.1], duration: 40 });
+  const project = {
+    tracks: [{ kind: 'audio', clips: [a, b, later] }],
+    assets: Object.fromEntries([a, b, c, later].map(({ id }) => [id, { hasAudio: true }])),
+  } as unknown as Project;
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  let releaseReplacement!: () => void;
+  const replacing = new Promise<void>((resolve) => { releaseReplacement = resolve; });
+  const finished = vi.fn();
+  const audioSink = vi.fn(async (id: string) => ({
+    async *buffers() {
+      try {
+        if (id === b.id) await pending;
+        if (id === c.id) await replacing;
+        yield { buffer: { duration: 2 } as AudioBuffer, timestamp: 0, duration: 2, previewWindow: true };
+      } finally {
+        finished(id);
+      }
+    },
+  }));
+  const engine = new AudioEngine();
+  Object.assign(engine, { ctx, master: makeGain() });
+  try {
+    engine.start(project, 0, { audioSink } as unknown as MediaPool, true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audioSink.mock.calls.map(([id]) => id)).toEqual([a.id, b.id]);
+    expect(ctx.createBufferSource).toHaveBeenCalledTimes(1);
+    const first = ctx.createBufferSource.mock.results[0].value;
+    expect(first.start).not.toHaveBeenCalled();
+    if (action === 'stop') {
+      engine.stop();
+      expect(first.disconnect).toHaveBeenCalledOnce();
+      expect(first.stop).toHaveBeenCalledOnce();
+    } else if (action === 'replace') {
+      engine.updateAudibility(project, [a, c].map((clip) => ({ clip, fadeIn: 0, fadeOut: 0, duck: 0 })), [0, undefined]);
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(first.start).not.toHaveBeenCalled();
+      expect(ctx.createBufferSource).toHaveBeenCalledTimes(1);
+      releaseReplacement();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(first.start).toHaveBeenCalledExactlyOnceWith(0.05, 0);
+      expect(ctx.createBufferSource.mock.results[1].value.start).toHaveBeenCalledExactlyOnceWith(0.05, 0);
+    } else {
+      ctx.currentTime = 1.999;
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(engine.now()).toBe(0);
+      expect(first.start).not.toHaveBeenCalled();
+      ctx.currentTime = 2;
+      await vi.advanceTimersByTimeAsync(1);
+      expect(first.start).toHaveBeenCalledExactlyOnceWith(2.05, 0);
+      ctx.currentTime = 2.37;
+    }
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(finished.mock.calls.filter(([id]) => id === b.id)).toEqual([[b.id]]);
+    expect(ctx.createBufferSource).toHaveBeenCalledTimes(action === 'stop' ? 1 : 2);
+    if (action === 'stop') expect(first.start).not.toHaveBeenCalled();
+    if (action === 'expire') {
+      const [[when, offset]] = ctx.createBufferSource.mock.results[1].value.start.mock.calls;
+      expect(when).toBe(2.37);
+      expect(offset).toBeCloseTo(0.32);
+    }
+  } finally {
+    engine.stop();
+    release();
+    releaseReplacement();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
