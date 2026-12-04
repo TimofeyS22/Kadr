@@ -1,18 +1,36 @@
 import { devices, expect, test, type Page, type Request } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { renderLegal } from '../seo/render';
 
-const SINK = '/api/reliability/v1/count';
+const SINK = '/api/reliability/v2/count';
 const FILE_MARK = 'kadrfilemark7q', PROJECT_MARK = 'kadrprojmark4w', TEXT_MARK = 'Секретнаястрока9';
 const MARKS = [FILE_MARK, PROJECT_MARK, TEXT_MARK].flatMap((m) => [m, encodeURIComponent(m), Buffer.from(m).toString('base64').slice(0, -2)]);
 const ALLOWED = [/^127\.0\.0\.1$/, /^localhost$/, /^timofeys22\.github\.io$/];
 
-// The first visit and every reload come from the network, so every page load is the one with the sink (the service
-// worker would answer a reload from its cache, with the build's page and no sink).
+// Read the pages from the network so the service worker cannot replace the test's enabled shell with its cached copy.
 test.use({
   serviceWorkers: 'block', isMobile: false, hasTouch: false,
   viewport: { width: 820, height: 900 },
 });
+
+const CONSENT_ENTRY = 'assets/privacy-consent-test.js';
+let fallbackScript: Promise<string> | undefined;
+
+function consentScript() {
+  // The default CI build has no consent entry. Build just the actual Privacy module for that fixture.
+  return fallbackScript ??= import('vite').then(async ({ build }) => {
+    const result = await build({
+      configFile: false, publicDir: false, logLevel: 'silent',
+      build: { write: false, rollupOptions: { input: path.resolve(import.meta.dirname, '../src/lib/privacy-consent.ts') } },
+    });
+    const bundle = Array.isArray(result) ? result[0] : result;
+    if (!bundle || !('output' in bundle)) throw new Error('Privacy test bundle is missing');
+    const entry = bundle.output.find((file) => file.type === 'chunk' && file.isEntry);
+    if (!entry || entry.type !== 'chunk') throw new Error('Privacy test entry is missing');
+    return entry.code;
+  });
+}
 
 type Sent = { day: string; device: string; operation: string; outcome: string };
 async function sinkPage(page: Page, baseURL: string | undefined, desktop = true) {
@@ -27,13 +45,26 @@ async function sinkPage(page: Page, baseURL: string | undefined, desktop = true)
     return route.fulfill({ status: 204 });
   });
   const home = new URL(baseURL ?? 'http://127.0.0.1/').href;
-  await page.route((u) => u.href === home || u.pathname.endsWith('/index.html'), async (route) => {
+  const rootIndex = new URL('index.html', home).pathname;
+  await page.route((u) => u.href === home || u.pathname === rootIndex, async (route) => {
     if (route.request().resourceType() !== 'document') return route.fallback();
     const res = await route.fetch();
-    const html = (await res.text()).replace('</head>', '<meta name="kadr-reliability" content="1" /></head>');
+    const original = await res.text();
+    const html = original.includes('name="kadr-reliability"') ? original
+      : original.replace('</head>', '<meta name="kadr-reliability" content="1" /></head>');
     const headers = Object.fromEntries(Object.entries(res.headers()).filter(([k]) => !/^content-(length|encoding)$/i.test(k)));
     return route.fulfill({ status: res.status(), body: html, headers: { ...headers, 'content-type': 'text/html' } });
   });
+  await page.route((u) => u.pathname === new URL(CONSENT_ENTRY, home).pathname, async (route) => {
+    await route.fulfill({ contentType: 'text/javascript', body: await consentScript() });
+  });
+  for (const lang of ['en', 'ru'] as const) {
+    await page.route(new URL(`${lang}/privacy/`, home).href, async (route) => {
+      const response = await route.fetch();
+      if ((await response.text()).includes('id="reliability-consent"')) return route.fulfill({ response });
+      await route.fulfill({ contentType: 'text/html', body: renderLegal('privacy', lang, home, CONSENT_ENTRY) });
+    });
+  }
   page.on('dialog', (d) => void d.accept()); // «Leave the page?» while an export runs: yes
   await page.addInitScript((emulateDesktop) => {
     if (emulateDesktop) {
@@ -53,6 +84,15 @@ async function sinkPage(page: Page, baseURL: string | undefined, desktop = true)
 }
 
 const tool = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const EN_CONSENT = 'Send anonymous statistics';
+const RU_CONSENT = 'Отправлять обезличенную статистику';
+
+async function privacy(page: Page, locale: 'ru' | 'en' = 'en') {
+  await page.goto(`${locale}/privacy/`);
+  const toggle = page.getByRole('switch', { name: locale === 'ru' ? RU_CONSENT : EN_CONSENT });
+  await expect(toggle).toBeVisible();
+  return toggle;
+}
 
 async function newProjectWith(page: Page, file: string) {
   await page.getByRole('button', { name: 'New project' }).click();
@@ -73,19 +113,22 @@ async function exportVideo(page: Page) {
   await page.getByRole('button', { name: 'Export video' }).click();
 }
 
-test('with a sink, only outcome events leave, to the same origin, without names or text; the home switch stops them (G-3)', async ({ page, baseURL }, info) => {
+test('with a sink, only outcome events leave, to the same origin, without names or text; the Privacy switch stops them (G-3)', async ({ page, baseURL }, info) => {
   test.setTimeout(300_000);
   const s = await sinkPage(page, baseURL);
   const video = info.outputPath(`${FILE_MARK}.mp4`);
   fs.copyFileSync(path.join(import.meta.dirname, '..', 'fixtures', 'landscape.mp4'), video);
+  const sw = await privacy(page);
+  await expect(sw).not.toBeChecked();
   await page.goto('./');
-  const sw = page.getByRole('switch', { name: 'Anonymous statistics' });
-  await expect(sw).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByRole('switch', { name: EN_CONSENT })).toHaveCount(0);
   await newProjectWith(page, video);
   expect(s.events).toEqual([]);
-  await page.goto('./');
+  await privacy(page);
   await sw.click();
-  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  await expect(sw).toBeEnabled();
+  await expect(sw).toBeChecked();
+  await page.goto('./');
   await page.getByRole('button', { name: /^Open / }).first().click();
   await tool(page, 'Text').click();
   await page.getByRole('textbox', { name: 'Text', exact: true }).fill(TEXT_MARK);
@@ -94,7 +137,7 @@ test('with a sink, only outcome events leave, to the same origin, without names 
   await expect(page.getByText(/Ready: .* MB/)).toBeVisible({ timeout: 120_000 });
   await page.getByRole('button', { name: 'Done' }).click();
   await expect.poll(s.names).toEqual(['export:started', 'export:succeeded']);
-  // Back home: the project is named there, and the switch is where the Privacy link is.
+  // The project name also stays out of the network trace.
   await page.goto('./');
   await page.getByRole('button', { name: /^Rename / }).first().click();
   const sheet = page.getByRole('dialog', { name: 'Rename' });
@@ -115,10 +158,13 @@ test('with a sink, only outcome events leave, to the same origin, without names 
   await page.evaluate(async ([url, m]) => { await fetch(url, { method: 'POST', body: JSON.stringify({ eventName: 'x', props: { m } }) }).catch(() => undefined); }, [SINK, FILE_MARK]);
   await expect.poll(() => s.requests.slice(seen).filter((r) => r.text.includes(FILE_MARK)).length, { message: 'a planted leak is seen' }).toBeGreaterThan(0);
 
-  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  await privacy(page);
+  await expect(sw).toBeChecked();
   await sw.click();
-  await expect(sw).toHaveAttribute('aria-checked', 'false');
+  await expect(sw).toBeEnabled();
+  await expect(sw).not.toBeChecked();
   const before = s.events.length;
+  await page.goto('./');
   await page.getByRole('button', { name: `Open ${PROJECT_MARK}` }).click();
   await exportVideo(page);
   await expect(page.getByText(/Ready: .* MB/)).toBeVisible({ timeout: 120_000 });
@@ -129,8 +175,11 @@ test('with a sink, only outcome events leave, to the same origin, without names 
 test('an export the tab did not finish is sent as abandoned when Kadr opens again, once (G-3, docs/16 Z3)', async ({ page, baseURL }) => {
   test.setTimeout(300_000);
   const s = await sinkPage(page, baseURL);
+  const sw = await privacy(page);
+  await sw.click();
+  await expect(sw).toBeEnabled();
+  await expect(sw).toBeChecked();
   await page.goto('./');
-  await page.getByRole('switch', { name: 'Anonymous statistics' }).click();
   await newProjectWith(page, path.join(import.meta.dirname, '..', 'fixtures', 'long_1.mp4')); // 60 s: the export is still running
   await exportVideo(page);
   await expect.poll(s.names).toContain('export:started');
@@ -142,17 +191,35 @@ test('an export the tab did not finish is sent as abandoned when Kadr opens agai
   expect(s.names()).not.toContain('export:succeeded');
 });
 
-test('mobile builds show no statistics switch and send no counts even with a stored opt-in', async ({ browser, baseURL }, info) => {
-  const device = info.project.name === 'iphone-webkit' ? devices['iPhone 15'] : devices['Pixel 7'];
-  const context = await browser.newContext({ ...device, baseURL, serviceWorkers: 'block' });
+test('mobile Privacy requires fresh consent and reports only the coarse device category', async ({ browser, baseURL }, info) => {
+  const iphone = info.project.name === 'iphone-webkit';
+  const context = await browser.newContext({ ...devices[iphone ? 'iPhone 15' : 'Pixel 7'], baseURL, serviceWorkers: 'block' });
   try {
     await context.addInitScript(() => localStorage.setItem('kadr.reliability.optin', '1'));
     const page = await context.newPage();
     const s = await sinkPage(page, baseURL, false);
+    const media = path.join(import.meta.dirname, '..', 'fixtures', 'landscape.mp4');
+    const ru = await privacy(page, 'ru');
+    await expect(ru).not.toBeChecked();
     await page.goto('./');
-    await expect(page.getByRole('switch', { name: 'Anonymous statistics' })).toHaveCount(0);
-    await newProjectWith(page, path.join(import.meta.dirname, '..', 'fixtures', 'landscape.mp4'));
+    await expect(page.getByRole('switch', { name: EN_CONSENT })).toHaveCount(0);
+    await newProjectWith(page, media);
     expect(s.events).toEqual([]);
+
+    await privacy(page, 'ru');
+    await ru.press('Space');
+    await expect(ru).toBeEnabled();
+    await expect(ru).toBeChecked();
+    await page.screenshot({ path: info.outputPath('privacy-consent-ru.png') });
+    const en = await privacy(page, 'en');
+    await expect(en).toBeChecked();
+    await page.goto('./');
+    await newProjectWith(page, media);
+    await expect.poll(s.names).toEqual(['import:started', 'import:succeeded']);
+    for (const message of s.events) {
+      expect(Object.keys(message).sort()).toEqual(['day', 'device', 'operation', 'outcome']);
+      expect(message.device).toBe(iphone ? 'iphone' : 'android');
+    }
   } finally {
     await context.close();
   }

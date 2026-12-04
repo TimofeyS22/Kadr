@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const pathname = '/api/reliability/v1/count';
-const consent = 'kadr.reliability.optin';
-const pending = 'kadr.reliability.pending.';
+const pathname = '/api/reliability/v2/count';
+const consent = 'kadr.reliability.optin.v2';
+const pending = 'kadr.reliability.pending.v2.';
 let sent: { url: string; init: RequestInit }[];
-let held: Set<string>;
+let held: Map<string, Promise<void>>;
 
 function page({ sink = true, webdriver = false, pointer = 'fine', userAgent = 'Macintosh', platform = 'MacIntel', maxTouchPoints = 0 } = {}) {
   const values: Record<string, string> = {};
@@ -16,15 +16,23 @@ function page({ sink = true, webdriver = false, pointer = 'fine', userAgent = 'M
   vi.stubGlobal('localStorage', Object.assign(values, storage));
   vi.stubGlobal('document', { querySelector: () => sink ? {} : null });
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === `(pointer: ${pointer})` }));
-  held = new Set();
+  held = new Map();
   vi.stubGlobal('navigator', {
     userAgent, platform, maxTouchPoints, webdriver,
     locks: { request: async (name: string, ...args: unknown[]) => {
       const current = held;
+      const previous = current.get(name);
       const callback = args.at(-1) as (lock: object | null) => Promise<void>;
-      if (current.has(name)) return callback(null);
-      current.add(name);
-      try { await callback({}); } finally { current.delete(name); }
+      if (previous && (args[0] as LockOptions)?.ifAvailable) return callback(null);
+      let release = () => {};
+      const gate = new Promise<void>((complete) => { release = complete; });
+      current.set(name, gate);
+      if (previous) await previous;
+      try { return await callback({}); }
+      finally {
+        if (current.get(name) === gate) current.delete(name);
+        release();
+      }
     } },
   });
   sent = [];
@@ -37,6 +45,7 @@ async function load() {
   vi.resetModules();
   return import('./events');
 }
+const flush = () => new Promise<void>((done) => setTimeout(done, 0));
 const bodies = () => sent.map(({ init }) => JSON.parse(String(init.body)));
 
 beforeEach(() => page());
@@ -48,7 +57,7 @@ afterEach(() => {
 it('sends only coarse aggregate keys and a complete denominator for enrolled attempts', async () => {
   const events = await load();
   const day = new Date().toISOString().slice(0, 10);
-  expect(events.setStatsOptIn(true)).toBe(true);
+  expect(await events.setStatsOptIn(true)).toBe(true);
   const exported = events.startReliability('export');
   const captions = events.startReliability('captions');
   const reel = events.startReliability('reel');
@@ -57,7 +66,7 @@ it('sends only coarse aggregate keys and a complete denominator for enrolled att
   captions('failed');
   reel('cancelled');
   imported('failed');
-  await Promise.resolve();
+  await flush();
   expect(bodies()).toEqual([
     ['export', 'started'], ['captions', 'started'], ['reel', 'started'], ['import', 'started'],
     ['export', 'succeeded'], ['captions', 'failed'], ['reel', 'cancelled'], ['import', 'failed'],
@@ -83,7 +92,7 @@ it('a staging build cannot send or change production consent', async () => {
   localStorage.setItem(consent, '1');
   expect(events.sinkConfig()).toBe(false);
   expect(events.statsOptedIn()).toBe(false);
-  events.setStatsOptIn(false);
+  await events.setStatsOptIn(false);
   expect(localStorage.getItem(consent)).toBe('1');
   events.startReliability('export')('succeeded');
   events.sendAbandoned();
@@ -94,58 +103,82 @@ it('requires explicit consent, stops at revocation, and never enrolls an existin
   const events = await load();
   const oldExport = events.startReliability('export');
   expect(sent).toEqual([]);
-  events.setStatsOptIn(true);
+  await events.setStatsOptIn(true);
   oldExport('succeeded');
   expect(sent).toEqual([]);
   const captions = events.startReliability('captions');
+  await flush();
   expect(sent).toHaveLength(1);
-  expect(events.setStatsOptIn(false)).toBe(false);
+  expect(await events.setStatsOptIn(false)).toBe(false);
   expect(Object.keys(localStorage).some((key) => key.startsWith(pending))).toBe(false);
-  events.setStatsOptIn(true);
+  await events.setStatsOptIn(true);
   captions('failed');
-  await Promise.resolve();
+  await flush();
   expect(sent).toHaveLength(1);
 });
 
 it('recovers interrupted attempts once and skips a different tab’s running attempts', async () => {
   let events = await load();
-  events.setStatsOptIn(true);
+  await events.setStatsOptIn(true);
   events.startReliability('export');
   events.startReliability('captions')('succeeded');
+  await flush();
   events = await load();
   events.sendAbandoned();
   expect(bodies().map((body) => body.outcome)).toEqual(['started', 'started', 'succeeded']);
-  held = new Set(); // Closing or reloading a tab releases its Web Locks.
+  held = new Map(); // Closing or reloading a tab releases its Web Locks.
   events.sendAbandoned();
   events.sendAbandoned();
+  await flush();
   expect(bodies().map((body) => [body.operation, body.outcome])).toEqual([
     ['export', 'started'], ['captions', 'started'], ['captions', 'succeeded'], ['export', 'interrupted'],
   ]);
 });
 
 it.each([
-  { userAgent: 'Mozilla iPhone', maxTouchPoints: 5 },
-  { userAgent: 'Mozilla iPad', maxTouchPoints: 5 },
-  { userAgent: 'Mozilla Macintosh', platform: 'MacIntel', maxTouchPoints: 5 },
-  { userAgent: 'Mozilla Android', platform: 'Linux', maxTouchPoints: 5 },
-  { userAgent: 'Mozilla Macintosh', pointer: 'coarse' },
-])('offers no switch and sends no counts outside a fine-pointer desktop (%j)', async (config) => {
+  [{ userAgent: 'Mozilla iPhone', maxTouchPoints: 5 }, 'iphone'],
+  [{ userAgent: 'Mozilla iPad', maxTouchPoints: 5 }, 'ipad'],
+  [{ userAgent: 'Mozilla Macintosh', platform: 'MacIntel', maxTouchPoints: 5 }, 'ipad'],
+  [{ userAgent: 'Mozilla Android', platform: 'Linux', maxTouchPoints: 5 }, 'android'],
+  [{ userAgent: 'Mozilla Windows', platform: 'Win32', pointer: 'coarse' }, 'desktop'],
+] as const)('reports only a coarse device category after a fresh opt-in (%j)', async (config, device) => {
   page(config);
   const events = await load();
-  localStorage.setItem(consent, '1');
-  expect(events.sinkConfig()).toBe(false);
+  expect(events.sinkConfig()).toBe(true);
   events.startReliability('export')('succeeded');
+  expect(sent).toEqual([]);
+  await events.setStatsOptIn(true);
+  events.startReliability('export')('succeeded');
+  await flush();
+  expect(bodies().map((body) => [body.device, body.outcome])).toEqual([[device, 'started'], [device, 'succeeded']]);
+});
+
+it('ignores consent and pending records from the previous collection', async () => {
+  const events = await load();
+  localStorage.setItem('kadr.reliability.optin', '1');
+  localStorage.setItem('kadr.reliability.pending.old', JSON.stringify({
+    day: new Date().toISOString().slice(0, 10), operation: 'export', device: 'desktop',
+  }));
+  expect(events.statsOptedIn()).toBe(false);
+  events.startReliability('export')('succeeded');
+  await events.setStatsOptIn(true);
   events.sendAbandoned();
+  await flush();
   expect(sent).toEqual([]);
 });
 
-it('does not recover mobile attempts recorded by an older build', async () => {
+it('re-checks the consent token when queued work acquires a lock', async () => {
   const events = await load();
-  events.setStatsOptIn(true);
-  localStorage.setItem(`${pending}mobile`, JSON.stringify({
-    day: new Date().toISOString().slice(0, 10), operation: 'export', device: 'iphone',
-  }));
-  events.sendAbandoned();
+  await events.setStatsOptIn(true);
+  let release = () => {};
+  const gate = new Promise<void>((complete) => { release = complete; });
+  void navigator.locks.request(consent, () => gate);
+  const withdrawal = events.setStatsOptIn(false);
+  const renewed = events.setStatsOptIn(true);
+  events.startReliability('import')('succeeded');
+  release();
+  await withdrawal;
+  await renewed;
+  await flush();
   expect(sent).toEqual([]);
-  expect(localStorage.getItem(`${pending}mobile`)).toBeNull();
 });

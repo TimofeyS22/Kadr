@@ -5,7 +5,6 @@ import { ASPECTS, createProject } from '../core/defaults';
 import { TEMPLATES, buildTemplate, type TemplateSpec } from '../core/templates';
 import type { AspectId, Project } from '../core/types';
 import { IN_APP, IOS, WEBKIT, standalone } from '../lib/device';
-import { setStatsOptIn, sinkConfig, statsOptedIn } from '../lib/events';
 import { errorMessage, track } from '../lib/telemetry';
 import { within } from '../lib/limits';
 import { pickFiles } from '../lib/pickFiles';
@@ -708,7 +707,6 @@ export function Home() {
           {t('Projects and media are stored in this browser.')} {t('Chetko')} v{__APP_VERSION__}
           {STAGE && <b className="ck-home-stage" data-stage={STAGE}>{' · '}{STAGE}{BUILD_SHA && ` · ${BUILD_SHA}`}</b>}{/* the candidate's mark (lib/stage.ts) */}
           {' · '}<a href={`${locale}/privacy/`}>{t('Privacy')}</a>{' · '}<a href={`${locale}/licenses/`}>{t('Licenses')}</a>
-          {sinkConfig() && <>{' · '}<StatsSwitch /></>}
         </footer>
       </div>
 
@@ -734,23 +732,5 @@ export function Home() {
         onCancel={cancelBackup} onConfirm={retryBackup} />
       {dropping && <div className="drop-hint ck-drop">{t('Drop videos, photos or music to start a project')}</div>}
     </main>
-  );
-}
-
-/**
- * Explicit consent for first-party counts, alongside the Privacy link.
- */
-function StatsSwitch() {
-  const [on, setOn] = useState(statsOptedIn);
-  useEffect(() => {
-    const sync = () => setOn(statsOptedIn());
-    window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
-  }, []);
-  return (
-    <button type="button" role="switch" aria-checked={on} aria-label={t('Anonymous statistics')} className="ck-home-foot-switch"
-      onClick={() => setOn(setStatsOptIn(!on))}>
-      {on ? t('Anonymous statistics: on') : t('Anonymous statistics: off')}
-    </button>
   );
 }

@@ -1,5 +1,6 @@
 // Task pages (docs/08 C): static HTML from seo/tasks.ts, built by the Vite plugin in vite.config.ts.
-// No JS, no third-party requests, CSS inline and pinned by hash in the page's CSP. Links are relative, so the pages
+// No third-party requests. CSS is pinned by hash in the page's CSP. Only enabled Privacy pages run a same-origin
+// script to save the preference. Links are relative, so the pages
 // work under any base path; canonical, hreflang and the sitemap use the absolute site URL.
 import { createHash } from 'node:crypto';
 import { LEGAL, LICENSES, PRIVACY, legalPath, privacyWithEvents, type LegalId } from './legal.ts';
@@ -37,21 +38,24 @@ li{margin:6px 0}
 .tasks a{display:block;background:var(--panel);padding:12px 14px;border-radius:12px;text-decoration:none}
 footer{margin-top:36px;font-size:14px;color:var(--muted)}
 `.trim().replace(/\n/g, '');
-const CSS_HASH = createHash('sha256').update(CSS).digest('base64');
-const CSP = `default-src 'none'; style-src 'sha256-${CSS_HASH}'; img-src 'self' data:; base-uri 'none'; form-action 'none'`;
+const PRIVACY_CSS = `.stats{background:var(--panel);border-radius:12px;padding:14px 16px}.stats label{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}.stats input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--accent)}.stats [role=status]{margin:8px 0 0}`;
 
 function layout(o: {
   lang: Lang; title: string; description: string; url: string; alternates: Record<Lang, string>;
-  ld: unknown; body: string; switchHref: string; root: string;
+  ld: unknown; body: string; switchHref: string; root: string; privacyScript?: string;
 }): string {
   const brand = o.lang === 'ru' ? 'Чётко' : 'Chetko';
   const other = o.lang === 'ru' ? 'en' : 'ru';
+  const css = o.privacyScript ? CSS + PRIVACY_CSS : CSS;
+  const hash = createHash('sha256').update(css).digest('base64');
+  const csp = `default-src 'none'; style-src 'sha256-${hash}'; img-src 'self' data:; base-uri 'none'; form-action 'none'${o.privacyScript ? "; script-src 'self'" : ''}`;
   return `<!doctype html>
 <html lang="${o.lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="${CSP}">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+${o.privacyScript ? '<meta name="kadr-reliability" content="1">' : ''}
 <title>${esc(o.title)}</title>
 <meta name="description" content="${esc(o.description)}">
 <link rel="canonical" href="${o.url}">
@@ -64,7 +68,7 @@ ${LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${o.alternates[l
 <meta property="og:url" content="${o.url}">
 <meta property="og:locale" content="${o.lang === 'ru' ? 'ru_RU' : 'en_US'}">
 <meta name="theme-color" content="#161616">
-<style>${CSS}</style>
+<style>${css}</style>
 <script type="application/ld+json">${ldJson(o.ld)}</script>
 </head>
 <body>
@@ -73,6 +77,7 @@ ${LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${o.alternates[l
 ${o.body}
 <footer>${esc(UI[o.lang].footer)}</footer>
 </main>
+${o.privacyScript ? `<script type="module" src="${esc(o.root + o.privacyScript)}"></script>` : ''}
 </body>
 </html>
 `;
@@ -143,28 +148,43 @@ export function renderHub(lang: Lang, site: string): string {
 /** Text with [label](url) links, escaped. */
 const linked = (s: string) => esc(s).replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label: string, url: string) => `<a href="${url}">${label}</a>`);
 
-/** "Privacy" or "Licenses" (seo/legal.ts) at <lang>/<id>/; `events`: the host anonymous statistics go to, if any (G-3). */
-export function renderLegal(id: LegalId, lang: Lang, site: string, events = false): string {
-  const page = id === 'privacy' ? (events ? privacyWithEvents(lang) : PRIVACY[lang]) : LICENSES[lang];
+function statsControl(lang: Lang): string {
+  const copy = lang === 'ru'
+    ? { title: 'Статистика надёжности', label: 'Отправлять обезличенную статистику', error: 'Не удалось сохранить настройку. Проверьте доступ сайта к хранилищу браузера.' }
+    : { title: 'Reliability statistics', label: 'Send anonymous statistics', error: 'The setting could not be saved. Check that the browser allows site storage.' };
+  return `<section id="reliability-consent" aria-labelledby="reliability-title" hidden>
+<h2 id="reliability-title">${esc(copy.title)}</h2>
+<div class="stats">
+<label><input type="checkbox" role="switch">${esc(copy.label)}</label>
+<p role="status" hidden>${esc(copy.error)}</p>
+</div>
+</section>`;
+}
+
+/** "Privacy" or "Licenses" (seo/legal.ts) at <lang>/<id>/. */
+export function renderLegal(id: LegalId, lang: Lang, site: string, consentScript?: string): string {
+  const privacyScript = id === 'privacy' ? consentScript : undefined;
+  const page = id === 'privacy' ? (privacyScript ? privacyWithEvents(lang) : PRIVACY[lang]) : LICENSES[lang];
   const body = `<h1>${esc(page.h1)}</h1>
 <p>${linked(page.intro)}</p>
+${privacyScript ? statsControl(lang) : ''}
 ${page.sections.map((x) => `<h2>${esc(x.h)}</h2>${(x.p ?? []).map((t) => `<p>${linked(t)}</p>`).join('')}${x.items ? `<ul>${x.items.map((t) => `<li>${linked(t)}</li>`).join('')}</ul>` : ''}`).join('\n')}
 <a class="cta" href="../../">${esc(UI[lang].cta)}</a>`;
   const alternates = Object.fromEntries(LANGS.map((l) => [l, site + legalPath(id, l)])) as Record<Lang, string>;
   const other = lang === 'ru' ? 'en' : 'ru';
   return layout({
     lang, title: page.title, description: page.description, url: site + legalPath(id, lang), alternates,
-    ld: { '@context': 'https://schema.org', '@type': 'WebPage', name: page.h1, inLanguage: lang }, body, switchHref: `../../${legalPath(id, other)}`, root: '../../',
+    ld: { '@context': 'https://schema.org', '@type': 'WebPage', name: page.h1, inLanguage: lang }, body, switchHref: `../../${legalPath(id, other)}`, root: '../../', privacyScript,
   });
 }
 
 /** Every generated file: path inside dist/ → contents. */
-export function buildSite(site: string, events = false): Record<string, string> {
+export function buildSite(site: string, consentScript?: string): Record<string, string> {
   const files: Record<string, string> = {};
   for (const lang of LANGS) {
     files[`${hubPath(lang)}index.html`] = renderHub(lang, site);
     for (const p of PAGES) files[`${pagePath(p, lang)}index.html`] = renderTask(p, lang, site);
-    for (const id of LEGAL) files[`${legalPath(id, lang)}index.html`] = renderLegal(id, lang, site, events);
+    for (const id of LEGAL) files[`${legalPath(id, lang)}index.html`] = renderLegal(id, lang, site, consentScript);
   }
   const urls = [site, ...Object.keys(files).map((f) => site + f.replace(/index\.html$/, ''))];
   files['sitemap.xml'] = `<?xml version="1.0" encoding="UTF-8"?>

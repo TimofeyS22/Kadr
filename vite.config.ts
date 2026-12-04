@@ -74,12 +74,17 @@ const stageNoindex: Plugin = {
 
 // Task pages, sitemap and robots.txt (docs/08 C) next to the app, plus the app's own description and Open Graph.
 const site = process.env.KADR_SITE ?? DEFAULT_SITE;
+let privacyEntry: string | undefined;
 const taskPages: Plugin = {
   name: 'kadr-task-pages',
   apply: 'build',
   transformIndexHtml: (html) => withEvents(html.replace('<title>Chetko</title>', `<title>${APP_TITLE}</title>\n    ${appMeta(site)}`), reliability),
+  buildStart() {
+    if (reliability) privacyEntry = this.emitFile({ type: 'chunk', id: resolve(import.meta.dirname, 'src/lib/privacy-consent.ts'), name: 'privacy-consent' });
+  },
   generateBundle() {
-    for (const [fileName, source] of Object.entries(buildSite(site, reliability))) this.emitFile({ type: 'asset', fileName, source });
+    const script = privacyEntry ? this.getFileName(privacyEntry) : undefined;
+    for (const [fileName, source] of Object.entries(buildSite(site, script))) this.emitFile({ type: 'asset', fileName, source });
   },
 };
 
