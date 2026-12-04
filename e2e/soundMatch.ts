@@ -24,7 +24,11 @@ export function compareSound(played: Float32Array, exported: Float32Array, rate:
     if (d < bestMisfit) { bestMisfit = d; lagMs = l; }
   }
   const lag = Math.round(lagMs * ms);
-  const span = Math.min(5 * rate, exported.length);
+  const firstOffset = Math.max(0, Math.ceil(lag - 2 * ms));
+  const lastOffset = Math.floor(lag + 2 * ms);
+  // A worklet only sends complete blocks. Compare every candidate over the same samples
+  // even when the last decoded samples of the export outlast the recorded PCM.
+  const span = Math.max(0, Math.min(5 * rate, exported.length, played.length - lastOffset));
   // How alike the preview `o` samples on is to the export over these stretches of the export: their sum of products
   // over the preview's own energy there (the export's is the same for every `o`). The bare sum also grows where the
   // moved window takes in a louder stretch of the preview, and for a tone that outweighs the true line-up: a period of
@@ -37,7 +41,7 @@ export function compareSound(played: Float32Array, exported: Float32Array, rate:
   };
   const mix = [[Math.ceil(Math.min(rate, span / 5)), span]] as const;
   let best = lag, bestFit = fit(lag, mix);
-  for (let o = Math.max(0, Math.ceil(lag - 2 * ms)); o <= Math.floor(lag + 2 * ms); o++) { const v = fit(o, mix); if (v > bestFit) { bestFit = v; best = o; } }
+  for (let o = firstOffset; o <= lastOffset; o++) { const v = fit(o, mix); if (v > bestFit) { bestFit = v; best = o; } }
 
   const w = 20 * ms;
   const win = (i: number) => {

@@ -127,3 +127,24 @@ describe('compareSound: sample alignment on short exports', () => {
     expect(shifted.shiftMs - early.shiftMs).toBeCloseTo(late * 1000 / sourceRate, 9);
   }, 120_000);
 });
+
+describe('compareSound: alignment when the last captured block is incomplete', () => {
+  it.each([0, 16])('recovers the exact post-edit phase with a real %i-sample shift', (shift) => {
+    const anchor = 46688;
+    const exported = Float32Array.from({ length: 240448 }, (_, i) => {
+      const t = i / rate;
+      const amp = (1 + Math.cos(t * 2 * Math.PI * 2.37)) * (1 + Math.sin(t * 2 * Math.PI * 4.2)) / 8;
+      return amp * (Math.sin(t * 2 * Math.PI * 1163) + Math.sin(t * 2 * Math.PI * 2939)) / 2;
+    });
+    // The worklet hands over whole 4096-frame blocks. Its final partial block is absent.
+    const played = new Float32Array(152 * 4096 - 7 * rate);
+    const phase = anchor + shift;
+    played.set(exported.subarray(0, played.length - phase), phase);
+    const match = compareSound(played, exported, rate, [['post-edit', 0.25, 3]]);
+    expect(match.best).toBe(phase);
+    expect(Math.abs(match.best - anchor) <= 1).toBe(shift === 0);
+    expect(match.stats[0].gain).toBe(1);
+    expect(match.stats[0].rest).toBe(0);
+    expect(match.drops).toEqual([]);
+  });
+});
