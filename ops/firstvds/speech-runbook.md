@@ -37,3 +37,9 @@ Global bug registry unchanged: 368 records, 168 unresolved, 32 open/reproduced. 
 ## Desktop/server wave, 2026-12-03 (v1.9.18)
 
 Optional Russian recognition now also feeds automatic reels and script-aligned captions. Default processing remains on device; each upload is explicit. Reels plan edits privately and publish undoable steps after the last cancellable operation. Backend/model/quotas are unchanged. Public CC BY 85s speech fixture on the integrated candidate completed in 16.085s WebKit and 19.168s Chromium, including confirmed DELETE 204; one WAV upload and zero local ASR model downloads each. Subsequent public-site desktop/export checks passed in both engines. Details and limits: `reports/team/desktop-server-integration.md`.
+
+## Isolated VPS acceptance · 2026-12-05
+
+Candidate 712a7a2 ran outside the live service under a 150% CPU limit with the deployed pinned models. Two cold runs on 10.68 s of synthetic Russian speech took 3.496 and 3.249 s. Two ready-worker runs took 1.435 and 1.324 s after 1.862 and 1.960 s of preload. All four JSON results were byte-identical. Idle RSS was 371088 KiB. Peak child RSS was 434144 KiB. The gain applies to a ready worker, excluding upload and queue time. With a continuous backlog, preloading does not increase throughput.
+
+All 28 isolated tests passed. A child-exit warning occurred during failure simulation. The live service was unchanged. At the next authorized rollout set SPEECH_PREWARM=1 on this VPS if memory headroom is still adequate. Authenticated running jobs with Prefer: wait=4 can receive completion without an extra polling delay. Older clients keep their original response shape.
