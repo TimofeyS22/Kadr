@@ -1,7 +1,7 @@
 // Export: renders every frame through the same buildFrame → Compositor path as the preview,
 // mixes audio in sample-aligned windows, and muxes with Mediabunny (MP4 H.264/AAC when available).
 import {
-  AudioBufferSource, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, QUALITY_VERY_HIGH,
+  AudioBufferSource, CanvasSource, EncodedVideoPacketSource, Mp4OutputFormat, Output, QUALITY_HIGH, QUALITY_VERY_HIGH,
   StreamTarget, WebMOutputFormat, canEncodeVideo, getFirstEncodableAudioCodec, getFirstEncodableVideoCodec,
   type Quality, type StreamTargetChunk,
 } from 'mediabunny';
@@ -27,6 +27,7 @@ import { warmFaces } from './faces';
 import { warmSegmenter } from './segment';
 import { TextRasterizer } from './text';
 import { matchStreamRange } from './videoRange';
+import { OriginalAvcMismatch, tryOriginalAvc, type OriginalAvc } from './originalAvc';
 import { MAX_GIF_S, gifDelayMs, gifSize, outputSize, type Resolution, GIF_FPS } from './exportSizes';
 export type { Resolution } from './exportSizes';
 import { filmFrames } from '../core/exportProgress';
@@ -439,9 +440,32 @@ export function exportProject(whole: Project, opts: ExportOptions, onProgress: (
   const p = withoutGuides(whole);
   const restart = () => onProgress(0);
   return withBaselineRetry(
-    (avc) => withGpuRetry(() => exportOnce(p, opts, onProgress, signal, avc, film), restart, signal),
+    (avc) => withGpuRetry(() => exportWithOriginal(p, opts, onProgress, signal, avc, film), restart, signal),
     (reason) => { track('export_baseline_fallback', { reason, resolution: opts.resolution, fps: opts.fps }); restart(); },
   );
+}
+
+/** When the original is ineligible, the regular encoder renders every frame as usual. */
+async function exportWithOriginal(
+  p: Project, opts: ExportOptions, onProgress: (f: number) => void, signal: AbortSignal, baseline?: string, film?: Film,
+): Promise<ExportResult> {
+  const [width, height] = outputSize(p.settings, opts.resolution);
+  let original: OriginalAvc | undefined;
+  if (!baseline) {
+    const probe = tryOriginalAvc(p, width, height, opts.fps).catch(() => undefined);
+    original = await within(probe, 1500, () => {
+      void probe.then(late => late?.input.dispose());
+      return undefined;
+    });
+  }
+  try {
+    signal.throwIfAborted();
+    if (original) return await exportOnce(p, opts, onProgress, signal, baseline, film, original);
+  } catch (error) {
+    if (!(error instanceof OriginalAvcMismatch) || signal.aborted) throw error;
+    onProgress(0);
+  } finally { original?.input.dispose(); }
+  return exportOnce(p, opts, onProgress, signal, baseline, film);
 }
 
 /** A new prediction group keeps the encoder from carrying the reversed copy's colour across the cut into its original. */
@@ -465,6 +489,7 @@ function reverseExitKeyFrames(p: Project, fps: number): Set<number> {
 /** `baseline`: the H.264 codec string to encode with instead of Mediabunny's choice (see withBaselineRetry). */
 async function exportOnce(
   p: Project, opts: ExportOptions, onProgress: (f: number) => void, signal: AbortSignal, baseline?: string, film?: Film,
+  original?: OriginalAvc,
 ): Promise<ExportResult> {
   const started = performance.now();
   const duration = projectDuration(p);
@@ -474,7 +499,7 @@ async function exportOnce(
   // Asked as the encoder will be set up, frame rate included: an encoder has a ceiling of pixels a second, so one that
   // takes this size at 30 fps may refuse it at 60 while the next codec takes it. The sheet offers 60 by asking about
   // every codec at 60 (supportedResolutions); asked without the rate, the export took the first codec anyway (D-13).
-  const videoCodec = await within(getFirstEncodableVideoCodec(['avc', 'vp9', 'av1'], { width, height, frameRate: opts.fps, quality }), CAPS_MS, noAnswer);
+  const videoCodec = original ? 'avc' : await within(getFirstEncodableVideoCodec(['avc', 'vp9', 'av1'], { width, height, frameRate: opts.fps, quality }), CAPS_MS, noAnswer);
   if (!videoCodec) throw new MediaError('This device cannot encode {w}×{h} video. Try a lower resolution.', { w: width, h: height });
   const mp4 = videoCodec === 'avc';
   const audioCodec = await within(getFirstEncodableAudioCodec(mp4 ? ['aac', 'opus'] : ['opus'], { numberOfChannels: 2, sampleRate: SAMPLE_RATE }), CAPS_MS, noAnswer);
@@ -493,7 +518,7 @@ async function exportOnce(
   // What the video encoder was asked for, how many packets it gave, and whether the export was waiting for it when it
   // failed: together they say that the encoder never worked with this profile, and which codec string to try instead.
   const encoder = { asked: '', packets: 0, awaited: false };
-  const video = new CanvasSource(frames.canvas, {
+  const video = original ? new EncodedVideoPacketSource('avc') : new CanvasSource(frames.canvas, {
     codec: videoCodec, bitrate: quality, keyFrameInterval: 2,
     ...(mp4 && baseline ? { fullCodecString: baseline } : {}),
     onEncoderConfig: (config) => { encoder.asked = config.codec; },
@@ -523,19 +548,28 @@ async function exportOnce(
       if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
       const t = i / opts.fps;
       await guard.race(pumpAudio(t + 1));
+      const filmSlots = shown?.get(i);
       await guard.race(frames.draw(t));
-      for (const k of shown?.get(i) ?? []) film!.take(frames.canvas, k);
-      try {
-        await encoding(video.add(t, 1 / opts.fps, keyFrames.has(i) ? { keyFrame: true } : undefined));
-      } catch (e) {
-        if (!(await frames.lostWith(e))) throw e;
-        console.warn('the encoder could not take the frame: the GPU context was lost', e);
-        throw new MediaError(GPU_LOST);
+      if (original && frames.unread) throw new OriginalAvcMismatch();
+      for (const k of filmSlots ?? []) film!.take(frames.canvas, k);
+      if (original && video instanceof EncodedVideoPacketSource) {
+        const { done, value } = await guard.race(original.packets.next());
+        if (done) throw new OriginalAvcMismatch();
+        await guard.race(video.add(value, i === 0 ? { decoderConfig: original.config } : undefined));
+      } else if (video instanceof CanvasSource) {
+        try {
+          await encoding(video.add(t, 1 / opts.fps, keyFrames.has(i) ? { keyFrame: true } : undefined));
+        } catch (e) {
+          if (!(await frames.lostWith(e))) throw e;
+          console.warn('the encoder could not take the frame: the GPU context was lost', e);
+          throw new MediaError(GPU_LOST);
+        }
       }
       guard.tick();
       onProgress(pre + ((i + 1) / count) * (1 - pre));
       if (i % 8 === 0) await yieldToUi();
     }
+    if (original && !(await guard.race(original.packets.next())).done) throw new OriginalAvcMismatch();
     await guard.race(pumpAudio(Infinity));
     frames.check(); // the last frame went to the encoder with the context it was drawn with
     if (frames.unread > count / 2) throw new MediaError(UNREADABLE); // audit V-161, V-168
