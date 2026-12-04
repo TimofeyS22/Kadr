@@ -14,11 +14,14 @@ export function noReserve(code: string): string {
 }
 
 // Calibrate AAC against the configuration actually used to encode it. A mono probe can fail even when stereo
-// encoding works. The bounded retry covers transient rejections and closes a probe whose flush never settles.
+// encoding works. Leave time to retry a stalled AAC probe and require a measured shift before muxing AAC.
 const MEDIA_SOURCE = /[\\/]mediabunny[\\/]dist[\\/]modules[\\/]src[\\/]media-source\.js$/;
 const PROBE = 'await detectAudioEncoderPrimingShift(this.encodingConfig.codec, encoderConfig.codec)';
 const DETECT = 'const detectAudioEncoderPrimingShift = (codec, codecString) => {';
 const PROBE_MS = 5000;
+const AAC_FIRST_ATTEMPT_MS = PROBE_MS / 2;
+const AAC_PROBE_FAILED = 'Could not measure AAC audio timing. Try exporting again.';
+const AAC_PROBE_UNSUPPORTED = 'This browser cannot measure AAC audio timing. Back up the project and restore it in another browser to export.';
 const PREFIX_ENCODE = '\n    encoder.encode(audioData);\n    audioData.close();';
 
 /** The source of mediabunny's media-source.js with bounded, configuration-specific AAC calibration. */
@@ -54,7 +57,7 @@ export function patientProbe(code: string): string {
     ['let decodedFrames = 0;', 'let decodedFrames = 0;\n        let decodedSampleRate = sampleRate;'],
     ['const values = new Float32Array(audioData.numberOfFrames);', 'const values = new Float32Array(audioData.numberOfFrames);\n                decodedSampleRate = audioData.sampleRate;'],
     ['return peakIndex - impulseIndex + firstChunkTimestampInSamples;', 'return Math.round(peakIndex * sampleRate / decodedSampleRate) - impulseIndex + firstChunkTimestampInSamples;'],
-    ['await encoder.flush();', 'await Promise.race([encoder.flush(), stopped]);'],
+    ['await encoder.flush();', 'await Promise.race([encoder.flush(), stopped]);\n            if (codecError) throw codecError;'],
     ['audioData.copyTo(values, { planeIndex: 0, format });\n                audioData.close();', `try {
                     audioData.copyTo(values, { planeIndex: 0, format });
                 } catch (error) {
@@ -64,6 +67,8 @@ export function patientProbe(code: string): string {
                     audioData.close();
                 }`],
     ['await decoder.flush();', 'await Promise.race([decoder.flush(), stopped]);\n            if (codecError) throw codecError;'],
+    ['assert(peakIndex !== null);', `assert(peakIndex !== null);
+        if (codec === 'aac' && !(peakValue > 0)) throw new Error('AAC calibration impulse was not decoded');`],
     ['        finally {\n            if (encoder.state', "        finally {\n            signal.removeEventListener('abort', abort);\n            if (encoder && encoder.state"],
     ["if (decoder.state !== 'closed')", "if (decoder && decoder.state !== 'closed')"],
   ]) {
@@ -74,25 +79,46 @@ export function patientProbe(code: string): string {
     const codecString = config.codec;
 ${measure}
 };
-const detectAudioEncoderPrimingShift = (codec, config) => {
-    const key = codec === 'aac' ? JSON.stringify(config) : config.codec;
+const detectAudioEncoderPrimingShift = async (codec, config) => {
+    const aac = codec === 'aac';
+    if (aac && typeof AudioDecoder !== 'function') {
+        throw new Error(${JSON.stringify(AAC_PROBE_UNSUPPORTED)});
+    }
+    const key = aac ? JSON.stringify(config) : config.codec;
     let promise = audioEncoderPrimingShiftPromises.get(key);
     if (!promise) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(new Error('Audio encoder calibration timed out')), ${PROBE_MS});
-        const measure = () => measureAudioEncoderPrimingShift(codec, config, controller.signal);
-        promise = measure().catch((error) => {
-            if (controller.signal.aborted) throw error;
-            return measure();
-        }).finally(() => clearTimeout(timer));
+        const deadline = performance.now() + ${PROBE_MS};
+        const attempt = async (limit) => {
+            const remaining = Math.min(limit, deadline - performance.now());
+            if (remaining <= 0) throw new Error('Audio encoder calibration timed out');
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(new Error('Audio encoder calibration timed out')), remaining);
+            try {
+                return await measureAudioEncoderPrimingShift(codec, config, controller.signal);
+            } finally {
+                clearTimeout(timer);
+            }
+        };
+        // A timed-out AAC attempt has closed both codecs by the time the retry starts.
+        promise = attempt(aac ? ${AAC_FIRST_ATTEMPT_MS} : ${PROBE_MS}).catch(() => attempt(${PROBE_MS}));
         audioEncoderPrimingShiftPromises.set(key, promise);
         promise.catch(() => audioEncoderPrimingShiftPromises.delete(key));
     }
-    return promise;
+    try {
+        return await promise;
+    } catch (error) {
+        if (!aac) return 0;
+        const message = error?.name === 'NotSupportedError'
+            ? ${JSON.stringify(AAC_PROBE_UNSUPPORTED)}
+            : ${JSON.stringify(AAC_PROBE_FAILED)};
+        const failure = new Error(message, { cause: error });
+        failure.vars = { error: error instanceof Error ? error.message : String(error) };
+        throw failure;
+    }
 };
 `;
   return (code.slice(0, start) + detector + code.slice(end))
-    .replace(PROBE, 'await detectAudioEncoderPrimingShift(this.encodingConfig.codec, encoderConfig).catch(() => 0) /* Kadr: scripts/no-reserve.ts */')
+    .replace(PROBE, 'await detectAudioEncoderPrimingShift(this.encodingConfig.codec, encoderConfig) /* Kadr: scripts/no-reserve.ts */')
     .replace(PREFIX_ENCODE, `
     try {
         encoder.encode(audioData);

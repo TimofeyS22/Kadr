@@ -608,6 +608,8 @@ export const RU: Record<string, string> = {
   '{name} is larger than 4 GB': '{name} больше 4 ГБ',
   'This clip has no sound': 'В этом клипе нет звука',
   'This browser cannot encode audio': 'Этот браузер не умеет кодировать звук',
+  'Could not measure AAC audio timing. Try exporting again.': 'Не удалось настроить синхронизацию звука AAC. Повторите экспорт.',
+  'This browser cannot measure AAC audio timing. Back up the project and restore it in another browser to export.': 'Этот браузер не позволяет настроить синхронизацию звука AAC. Сохраните резервную копию проекта и восстановите её в другом браузере для экспорта.',
   'This browser cannot encode video': 'Этот браузер не умеет кодировать видео',
   'Export produced no data': 'Экспорт не создал данных',
   'The timeline is empty': 'Таймлайн пуст',

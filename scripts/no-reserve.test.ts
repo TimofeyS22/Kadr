@@ -21,7 +21,11 @@ describe('no 4 GiB reservation in mediabunny (docs/12 §1.3 item 14)', () => {
 
 describe('mediabunny encoder delay probe', () => {
   const config = { codec: 'mp4a.40.2', numberOfChannels: 2, sampleRate: 44100, bitrate: 160000 };
-  const makeProbe = (decodedSampleRate?: number) => {
+  const makeProbe = ({ decodedSampleRate, hasDecoder = true, emitsImpulse = true }: {
+    decodedSampleRate?: number;
+    hasDecoder?: boolean;
+    emitsImpulse?: boolean;
+  } = {}) => {
     const source = readFileSync('node_modules/mediabunny/dist/modules/src/media-source.js', 'utf8');
     const start = source.indexOf('const audioEncoderPrimingShiftPromises');
     const end = source.indexOf('const fixAudioDecoderConfig', start);
@@ -55,7 +59,9 @@ describe('mediabunny encoder delay probe', () => {
         this.io.output({
           numberOfFrames: 8192,
           sampleRate,
-          copyTo: (values: Float32Array) => { values[(4096 + 2112) * sampleRate / encodedSampleRate] = 1; },
+          copyTo: (values: Float32Array) => {
+            if (emitsImpulse) values[(4096 + 2112) * sampleRate / encodedSampleRate] = 1;
+          },
           close() {},
         });
       }
@@ -63,11 +69,11 @@ describe('mediabunny encoder delay probe', () => {
     }
     const body = patientProbe(`${source.slice(start, end)}\nreturn async function(encoderConfig) { ${line} }`);
     const run = new Function(
-      'AudioEncoder', 'AudioDecoder', 'AudioData', 'isWebKit', 'assert', 'fixAudioDecoderConfig', body,
-    )(Encoder, Decoder, class { close() {} }, () => false, (value: unknown) => expect(value).toBeTruthy(), () => {}) as
+      'AudioEncoder', 'AudioDecoder', 'AudioData', 'isWebKit', 'assert', 'fixAudioDecoderConfig', 'getAudioEncoderConfigExtension', body,
+    )(Encoder, hasDecoder ? Decoder : undefined, class { close() {} }, () => false, (value: unknown) => expect(value).toBeTruthy(), () => {}, () => ({})) as
       (this: { encodingConfig: { codec: string } }, encoderConfig: typeof config) => Promise<number>;
     return {
-      run: (options = config) => run.call({ encodingConfig: { codec: 'aac' } }, options),
+      run: (options = config, codec = 'aac') => run.call({ encodingConfig: { codec } }, options),
       configure, createDecoder, finishEncoder, finishDecoder, encoderClosed, decoderClosed,
     };
   };
@@ -86,14 +92,14 @@ describe('mediabunny encoder delay probe', () => {
   });
 
   it('converts an encoder-resampled impulse back to input samples', async () => {
-    await expect(makeProbe(22050).run()).resolves.toBe(2112);
+    await expect(makeProbe({ decodedSampleRate: 22050 }).run()).resolves.toBe(2112);
   });
 
   it('gives up after two rejections and retries calibration on the next export', async () => {
     const { run, configure } = makeProbe();
     const refuse = () => { throw new Error('encoder unavailable'); };
     configure.mockImplementationOnce(refuse).mockImplementationOnce(refuse);
-    await expect(run()).resolves.toBe(0);
+    await expect(run()).rejects.toThrow('Could not measure AAC audio timing');
     expect(configure).toHaveBeenCalledTimes(2);
     await expect(run()).resolves.toBe(2112);
     expect(configure).toHaveBeenCalledTimes(3);
@@ -108,24 +114,83 @@ describe('mediabunny encoder delay probe', () => {
     expect(decoderClosed).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['finishEncoder', 'finishDecoder'] as const)('closes a probe stalled in %s and clears it from the cache', async (stage) => {
+  it('preserves the zero fallback for other codecs', async () => {
+    const { run, configure } = makeProbe();
+    configure.mockImplementation(() => { throw new Error('encoder unavailable'); });
+    await expect(run({ ...config, codec: 'opus' }, 'opus')).resolves.toBe(0);
+    expect(configure).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports an incompatible browser without allocating any AAC probe codecs', async () => {
+    const { run, configure, encoderClosed } = makeProbe({ hasDecoder: false });
+    await expect(run()).rejects.toThrow('This browser cannot measure AAC audio timing');
+    expect(configure).not.toHaveBeenCalled();
+    expect(encoderClosed).not.toHaveBeenCalled();
+  });
+
+  it('reports an unsupported AAC decoder configuration through the same browser message', async () => {
+    const { run, createDecoder, encoderClosed } = makeProbe();
+    createDecoder.mockImplementation(() => { throw new DOMException('AAC unavailable', 'NotSupportedError'); });
+    await expect(run()).rejects.toMatchObject({
+      message: expect.stringContaining('This browser cannot measure AAC audio timing'),
+      vars: { error: 'AAC unavailable' },
+    });
+    expect(encoderClosed).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects a decoder that only returns silence for the calibration impulse', async () => {
+    await expect(makeProbe({ emitsImpulse: false }).run()).rejects.toMatchObject({
+      vars: { error: 'AAC calibration impulse was not decoded' },
+    });
+  });
+
+  it.each(['finishEncoder', 'finishDecoder'] as const)('retries a stalled %s on the same first export', async (stage) => {
     vi.useFakeTimers();
     try {
       const { run, configure, [stage]: finish, encoderClosed, decoderClosed } = makeProbe();
       finish.mockImplementationOnce(() => new Promise(() => {}));
       const first = run();
       const concurrent = run();
-      await vi.advanceTimersByTimeAsync(5000);
-      await expect(Promise.all([first, concurrent])).resolves.toEqual([0, 0]);
-      expect(configure).toHaveBeenCalledTimes(1);
-      expect(encoderClosed).toHaveBeenCalledTimes(1);
-      expect(decoderClosed).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(configure).toHaveBeenCalledTimes(2);
+      await expect(Promise.all([first, concurrent])).resolves.toEqual([2112, 2112]);
+      expect(encoderClosed).toHaveBeenCalledTimes(2);
+      expect(decoderClosed).toHaveBeenCalledTimes(2);
       await expect(run()).resolves.toBe(2112);
       expect(configure).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }
   });
+
+  it('rejects both stalled exports within their shared deadline and recalibrates on the next export', async () => {
+    vi.useFakeTimers();
+    try {
+      const { run, configure, finishEncoder, encoderClosed, decoderClosed } = makeProbe();
+      const stall = () => new Promise<void>(() => {});
+      finishEncoder.mockImplementationOnce(stall).mockImplementationOnce(stall);
+      const outcomes = Promise.allSettled([run(), run()]);
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(configure).toHaveBeenCalledTimes(2);
+      expect(encoderClosed).toHaveBeenCalledTimes(1);
+      expect(decoderClosed).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      for (const outcome of await outcomes) {
+        expect(outcome).toMatchObject({
+          status: 'rejected',
+          reason: { message: expect.stringContaining('Could not measure AAC audio timing'), cause: expect.any(Error) },
+        });
+      }
+      expect(encoderClosed).toHaveBeenCalledTimes(2);
+      expect(decoderClosed).toHaveBeenCalledTimes(2);
+      await expect(run()).resolves.toBe(2112);
+      expect(configure).toHaveBeenCalledTimes(3);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('stops the build when the library changes that line', () => {
     expect(() => patientProbe('const s = 0;')).toThrow(/encoder delay probe changed/);
   });
