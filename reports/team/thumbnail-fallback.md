@@ -22,3 +22,7 @@ E2E_SLOTS=1 sh scripts/e2e-slot.sh node node_modules/@playwright/test/cli.js tes
   --grep 'a thumbnail worker denied|a thumbnail job that fails|a stale thumbnail reply|leaving the editor stops queued thumbnail reads' \
   --project=iphone-webkit --project=android-chromium --workers=1 --retries=0
 ```
+
+## SW-A-25 · независимый контроль · 2026-12-05
+
+В копии сборки 6b824b4 отключены только два вызова bmp.close() в модуле media. На WebKit и Chromium тесты qa-media-thumbnails.spec.ts с фильтром «closes (its|that) bitmap» дали четыре отказа. Ширина настоящей битовой карты после потери владельца осталась 2. В штатной сборке четыре результата 0. Оба пути владения проверены. Проверка подтверждает явное закрытие объекта, фактическое потребление памяти GPU не измерялось. SW-A-24 отдельно ждёт проверки на телефоне.
