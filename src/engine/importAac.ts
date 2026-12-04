@@ -80,10 +80,17 @@ async function decodeSlots(track: InputAudioTrack, config: AudioDecoderConfig, s
     },
   });
   const timedOut = () => { throw new Error('AAC import decoder timed out'); };
+  const deadline = performance.now() + DECODE_TIMEOUT_MS;
+  const remaining = () => {
+    const ms = deadline - performance.now();
+    if (ms <= 0) timedOut();
+    return ms;
+  };
   try {
     decoder.configure(config);
     for await (const packet of new EncodedPacketSink(track).packets()) {
       if (failure) throw failure;
+      remaining();
       const slot = slots[queued];
       if (!slot || integerFrame(packet.timestamp, rate) !== slot.start || integerFrame(packet.duration, rate) !== slot.frames) {
         throw new Error('AAC packet does not match the container index');
@@ -93,12 +100,14 @@ async function decodeSlots(track: InputAudioTrack, config: AudioDecoderConfig, s
       decoder.decode(unit.toEncodedAudioChunk());
       if (++queued - emitted >= MAX_QUEUED_PACKETS) {
         // Wait for outputs without flushing, which clears the overlap between AAC access units.
+        const timeLeft = remaining();
         await within(new Promise<void>((resolve) => {
           waiting = { through: queued - DECODE_LOOKAHEAD, resolve };
-        }), DECODE_TIMEOUT_MS, timedOut);
+        }), timeLeft, timedOut);
       }
     }
-    await within(decoder.flush(), DECODE_TIMEOUT_MS, timedOut);
+    const timeLeft = remaining();
+    await within(decoder.flush(), timeLeft, timedOut);
     if (failure) throw failure;
     if (emitted !== slots.length) throw new Error('Incomplete AAC import');
     return pcm;
