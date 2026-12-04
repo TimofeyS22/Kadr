@@ -288,8 +288,9 @@ export class TextRasterizer {
     const words = (t: string) => t.split('\n').map((p) => p.split(/\s+/).filter(Boolean));
     // A text in several faces fits by its whole text: typed out letter by letter, the block keeps its size (docs/18).
     const key: unknown[] = mask ? [text, clip.style, W, H, mask] : [text, clip.style, W, H];
-    if (typing && clip.style.lines) key.push(clip.text);
-    return this.cached(key, () => this.render(words(text), clip.style, W, H, null, Infinity, mask, words(clip.text)));
+    if (typing && (clip.style.lines || clip.fitLongWords)) key.push(clip.text);
+    if (clip.fitLongWords === true) key.push({ fitLongWords: true });
+    return this.cached(key, () => this.render(words(text), clip.style, W, H, null, Infinity, mask, words(clip.text), clip.fitLongWords === true));
   }
 
   /** `mask`: only the letters' fill, in white, laid out exactly as the caption (the readability check on ?styles). */
@@ -303,7 +304,8 @@ export class TextRasterizer {
       motion: clip.motion ?? 'none', reveal: !!clip.reveal, enter: roles.some((r) => r.enter || r.big) ? st.enter : 1,
     };
     const key = [words, roles.map((r) => [r.lit, +r.box, +r.underline, +r.big, +r.dim, +r.enter].join('')), n, look.enter, clip.style, clip.highlight, look.emphasis ?? '', look.motion, look.reveal, W, H, mask];
-    return this.cached(key, () => this.render([words], oneLook(clip.style), W, H, look, n, mask));
+    if (clip.fitLongWords === true) key.push({ fitLongWords: true });
+    return this.cached(key, () => this.render([words], oneLook(clip.style), W, H, look, n, mask, undefined, clip.fitLongWords === true));
   }
 
   private cached(keyParts: unknown[], make: () => Drawable | null): Drawable | null {
@@ -351,11 +353,24 @@ export class TextRasterizer {
     return width > room ? Math.max(0.2, room / width) : 1;
   }
 
+  /** Keep a whole word on one line while retaining at least 72% of the intended size. */
+  private fitWords(paragraphs: string[][], f: Face, s: TextStyle, W: number): number {
+    const ctx = (this.measure ??= document.createElement('canvas').getContext('2d')!);
+    ctx.font = f.font;
+    let longest = 0;
+    for (const paragraph of paragraphs) for (const word of paragraph) {
+      longest = Math.max(longest, wordWidth(ctx, f.upper ? word.toLocaleUpperCase() : word, f.ls));
+    }
+    const extraPadding = Math.max(0, (s.background?.padding ?? TEXT_BG_PADDING) - TEXT_BG_PADDING);
+    const room = W * 0.9 - 2 * f.px * (extraPadding + (s.stroke?.width ?? 0) + (s.outline2?.width ?? 0));
+    return longest > room && longest > 0 ? Math.max(0.72, (room - W * 0.005) / longest) : 1;
+  }
+
   /**
    * `shown`: only the first words are drawn (the rest keep their place in the layout, so the line never jumps).
    * Every size is a fraction of the font size, so the preview and the export (other pixel sizes) draw the same picture.
    */
-  private render(paragraphs: string[][], style: TextStyle, W: number, H: number, look: Look | null, shown = Infinity, mask = false, whole?: string[][]): Drawable | null {
+  private render(paragraphs: string[][], style: TextStyle, W: number, H: number, look: Look | null, shown = Infinity, mask = false, whole?: string[][], fitLongWords = false): Drawable | null {
     if (!paragraphs.some((p) => p.length)) return null;
     const s = textPaint(saneStyle(style)); // a style from a backup decides no canvas of 10⁵ px and no 10⁷ stamps
     // The face of each paragraph (docs/18). A text with no looks has one, and is drawn exactly as before (e2e raster archive).
@@ -372,7 +387,8 @@ export class TextRasterizer {
     // swapped («Поменять местами») — is never broken between words: if it is wider than the frame, the whole block is set
     // smaller (docs/18 ADR-П2).
     const accent = looks.reduce((a, l, i) => ((l?.scale ?? 1) > (looks[a]?.scale ?? 1) ? i : a), 0);
-    const fit = looks.length > 1 ? this.fitOf((whole ?? paragraphs)[accent] ?? [], facesAt(H)[accent], W) : 1;
+    const fit = looks.length > 1 ? this.fitOf((whole ?? paragraphs)[accent] ?? [], facesAt(H)[accent], W)
+      : fitLongWords ? this.fitWords(whole ?? paragraphs, facesAt(H)[0], s, W) : 1;
     const px = Math.max(4, s.size * H * fit);
     const keep = (i: number) => Math.max(fit, Math.min(SUPPORT_FLOOR, (fit * (looks[accent]?.scale ?? 1) * SUPPORT_UNDER) / (looks[i]?.scale ?? 1)));
     const faces = fit < SUPPORT_FLOOR ? facesAt(H * fit).map((f, i) => (i === accent ? f : facesAt(H * keep(i))[i])) : facesAt(H * fit);

@@ -47,6 +47,11 @@ it('recognizes once and uses the same server transcript for the three speech edi
   expect(server).toHaveBeenCalledExactlyOnceWith(p, expect.any(Function), expect.any(AbortSignal), null);
   expect(device).not.toHaveBeenCalled();
   expect(r).toMatchObject({ words: 2, fillers: 1, hook: 'Привет друзья!', steps: 3 });
+  expect(r.result.tracks.flatMap((track) => track.clips).filter((clip) => clip.kind === 'text' || clip.kind === 'caption'))
+    .toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'text', fitLongWords: true }),
+      expect.objectContaining({ kind: 'caption', fitLongWords: true }),
+    ]));
   expect(editor().project).toBe(r.result);
   expect(undoReel(r)).toBe(true);
   expect(editor().project).toBe(p);

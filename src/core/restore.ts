@@ -232,7 +232,10 @@ function repairClip(c: Loose): boolean {
     }
     optional(c, 'loop', (l) => isObj(l) && among(TEXT_LOOP_TYPES)(l.type) && isNum(l.period) && l.period > 0);
   }
-  if (k === 'text' || k === 'caption') for (const repair of repairStyleFields) repair(c.style as Loose);
+  if (k === 'text' || k === 'caption') {
+    optional(c, 'fitLongWords', (value) => value === true);
+    for (const repair of repairStyleFields) repair(c.style as Loose);
+  }
   if (k === 'caption') {
     const words = keepWhole<Loose>(c, 'words', (w) => isObj(w) && isNum(w.t0) && isNum(w.t1) && w.t1 >= w.t0 && isStr(w.text));
     if (!words.length) return false;

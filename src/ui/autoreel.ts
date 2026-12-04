@@ -119,6 +119,7 @@ export async function makeReel(
       const preset = CAPTION_PRESETS.find((x) => x.id === o.preset) ?? CAPTION_PRESETS[0];
       step((d) => {
         const c = createCaptionClip(spoken, preset);
+        c.fitLongWords = true;
         c.lowerStart = true; // v1.6: lines start with a small letter, as in the Captions tool
         // A reel follows the speech word by word: a template of plain phrases gets the spoken word lit; the others keep
         // their own layout (one word, words appearing).
@@ -135,7 +136,15 @@ export async function makeReel(
     }
     if (o.zoom) step((d) => { r.zoomed = jumpZoom(d); });
     const hook = o.hook ? hookText(spoken) : null;
-    if (hook) { step((d) => { const c = hookClip(hook); endWithContent(d, c); placeClip(d, c); }); r.hook = hook; }
+    if (hook) {
+      step((d) => {
+        const c = hookClip(hook);
+        c.fitLongWords = true;
+        endWithContent(d, c);
+        placeClip(d, c);
+      });
+      r.hook = hook;
+    }
     check();
 
     if (o.music) {

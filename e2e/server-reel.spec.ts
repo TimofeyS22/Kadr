@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
+import { exportAs, probe } from './qa-media-kit';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -118,4 +119,58 @@ test('server transcript times are matched to the user’s script on-device and t
   expect(calls.localModels).toBe(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.locator('.clip-caption')).toHaveCount(0);
+});
+
+test('the generated reel keeps Видеоредактор whole in the title and captions in preview and export', async ({ page }, info) => {
+  test.setTimeout(60_000);
+  const calls = await setup(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('kadr.exportPrefs', JSON.stringify({ quick: false }));
+    Object.defineProperty(navigator, 'canShare', { value: undefined });
+    const words: { text: string; fill: string }[] = [];
+    Object.assign(window, { reelWords: words });
+    const draw = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (word, x, y, maxWidth?) {
+      if (/ВИДЕОРЕДАК/.test(word)) words.push({ text: word, fill: String(this.fillStyle) });
+      if (maxWidth === undefined) draw.call(this, word, x, y);
+      else draw.call(this, word, x, y, maxWidth);
+    };
+  });
+  await page.route('**/api/speech/jobs/*', (route) => route.request().method() === 'DELETE'
+    ? route.fulfill({ status: 204 }) : route.fulfill({ json: { status: 'done', result: {
+      language: 'russian', speech: [[0.05, 2]], words: [
+        { text: 'это', t0: 0.05, t1: 0.25 }, { text: 'видеоредактор', t0: 0.25, t1: 0.85 },
+        { text: 'Кадр.', t0: 0.85, t1: 2 },
+      ],
+    } } }));
+  await newProject(page, 'eval_ru.mp4');
+  await page.getByRole('button', { name: 'Reel in 1 tap', exact: true }).click();
+  await page.getByRole('radio', { name: 'On the server', exact: true }).click();
+  await page.getByRole('button', { name: 'Upload audio and make the reel', exact: true }).click();
+  await expect(page.locator('.reel-done')).toContainText('Title: “Это видеоредактор Кадр.”');
+  await expect(page.locator('.clip-text')).toHaveCount(1);
+  await expect(page.locator('.clip-caption')).toHaveCount(1);
+  expect(calls.uploads).toBe(1);
+  await page.getByRole('button', { name: 'Watch the reel', exact: true }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.locator('.tl-scroll').evaluate((element) => { element.scrollLeft = 0.6 * 60; });
+  const drawn = () => page.evaluate(() => (window as unknown as { reelWords: { text: string; fill: string }[] }).reelWords.splice(0));
+  const evidence = { title: false, caption: false, split: [] as string[] };
+  const capture = async () => {
+    for (const row of await drawn()) {
+      if (row.text !== 'ВИДЕОРЕДАКТОР') evidence.split.push(row.text);
+      else if (row.fill === '#111111') evidence.title = true;
+      else evidence.caption = true;
+    }
+    return evidence;
+  };
+  await expect.poll(capture, { timeout: 5000, message: 'the preview draws the whole word for both layers' }).toEqual({ title: true, caption: true, split: [] });
+  await page.locator('.preview-canvas').screenshot({ path: info.outputPath('reel-preview.png') });
+  await drawn();
+  const photo = await exportAs(page, info, 'Photo', 'Save photo');
+  const [stream] = probe(photo).streams;
+  expect(stream).toMatchObject({ codec_name: 'mjpeg', nb_read_frames: '1' });
+  expect(stream.width! * 16).toBe(stream.height! * 9);
+  Object.assign(evidence, { title: false, caption: false });
+  expect(await capture(), 'the exported photo draws the whole word for both layers').toEqual({ title: true, caption: true, split: [] });
 });

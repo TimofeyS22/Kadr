@@ -22,6 +22,18 @@ describe('dropDamagedClips (a backup is not trusted)', () => {
     expect(JSON.stringify(p)).toBe(before);
   });
 
+  it('keeps the generated word fitting opt-in without enabling it for other titles', () => {
+    const p = project();
+    const [legacy] = p.tracks[1].clips;
+    const generated = Object.assign(createTextClip(1, 'Видеоредактор'), { fitLongWords: true as const });
+    const invalid = Object.assign(createTextClip(2, 'Invalid flag'), { fitLongWords: 'true' as unknown as true });
+    p.tracks[1].clips.push(generated, invalid);
+    expect(dropDamagedClips(p)).toBe(0);
+    expect(generated.fitLongWords).toBe(true);
+    expect(legacy).not.toHaveProperty('fitLongWords');
+    expect(invalid).not.toHaveProperty('fitLongWords');
+  });
+
   it('leaves out clips with impossible times, unknown kinds and missing parts, and counts them', () => {
     const p = project();
     const main = p.tracks[0].clips as unknown as Record<string, unknown>[];

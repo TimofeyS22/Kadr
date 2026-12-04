@@ -184,6 +184,8 @@ export type ImageClip = ClipBase & Visual & Look & { kind: 'image'; assetId: str
 export type AudioClip = ClipBase & MediaRef & Sound & { kind: 'audio' };
 export type TextClip = ClipBase & Visual & {
   kind: 'text'; text: string; style: TextStyle; animIn: TextAnim; animOut: TextAnim;
+  /** Generated reel titles can shrink to keep long words together. */
+  fitLongWords?: true;
   /** App-provided text, selected on the first edit. Cleared when the person types. */
   textIsSuggested?: true;
   /** v1.5: repeating motion between the entrance and the exit. */
@@ -197,6 +199,8 @@ export interface CaptionWord {
 }
 export type CaptionClip = ClipBase & Visual & {
   kind: 'caption'; words: CaptionWord[]; style: TextStyle;
+  /** Generated reel captions can shrink individual pages to keep long words together. */
+  fitLongWords?: true;
   /** Active-word color; null = no highlight. */
   highlight: string | null;
   wordsPerPage: number;
