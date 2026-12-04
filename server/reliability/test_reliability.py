@@ -60,11 +60,27 @@ class ReliabilityTest(unittest.TestCase):
         self.assertNotIn(b"private-marker", self.database.read_bytes())
         self.assertEqual(self.log.getvalue(), "")
 
+    def test_device_cohorts_are_separate_and_legacy_clients_are_rejected(self):
+        for device in ("desktop", "iphone", "ipad", "android"):
+            for outcome in ("started", "failed"):
+                self.assertEqual(self.post(dict(self.event, device=device, outcome=outcome)), 204)
+        with sqlite3.connect(self.database) as db:
+            rows = db.execute("SELECT device, SUM(total) FROM counts GROUP BY device").fetchall()
+        self.assertEqual(dict(rows), {"desktop": 2, "iphone": 2, "ipad": 2, "android": 2})
+        conn = HTTPConnection(*self.server.server_address, timeout=3)
+        try:
+            conn.request("POST", "/api/reliability/v1/count", json.dumps(self.event),
+                         {"Origin": ORIGIN, "Content-Type": "application/json"})
+            self.assertEqual(conn.getresponse().status, 404)
+        finally:
+            conn.close()
+        self.assertEqual(self.log.getvalue(), "")
+
     def test_rejects_extra_duplicate_malformed_out_of_vocab_and_cross_origin_data(self):
         samples = [
             dict(self.event, text="private.mp4"), dict(self.event, day="2026-02-31"),
-            dict(self.event, device="unknown"), dict(self.event, device="iphone"),
-            dict(self.event, device="ipad"), dict(self.event, device="android"), dict(self.event, operation="private"),
+            dict(self.event, device="unknown"), dict(self.event, device=["iphone"]),
+            dict(self.event, device="iPhone 15"), dict(self.event, operation="private"),
             dict(self.event, outcome="private"), dict(self.event, operation="import", outcome="cancelled"),
             dict(self.event, day=(self.today + timedelta(days=1)).isoformat()),
             dict(self.event, day=(self.today - timedelta(days=RETENTION)).isoformat()),

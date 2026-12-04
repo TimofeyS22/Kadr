@@ -4,7 +4,7 @@ Deployment requires owner approval. Install `server/reliability/app.py` at `/opt
 
 Install `reliability-http.conf` in nginx's HTTP context (for example `/etc/nginx/conf.d/chetko-reliability-http.conf`). Include `reliability-location.conf` in the HTTPS apex virtual host using `/etc/nginx/vhosts-resources/chetko-montazh.ru/`. With the unit started and `nginx -t` green, reload nginx. Check that unauthenticated GET and a POST with an incorrect Origin both return errors with empty bodies. Verify a valid POST through a disposable copy using a separate database. A valid POST to production increments the real counts.
 
-Build the apex site with `KADR_RELIABILITY=1 npm run build` only after the route is ready. This enables the home switch on fine-pointer desktop browsers and matching RU/EN Privacy copy. Mobile browsers neither show the switch nor send counts. The intake rejects mobile device values from older clients. The switch starts off. Browser automation is excluded by `navigator.webdriver`. Manual work and physical-device tests should use the candidate site, where counting is disabled even if the build flag is set. Keep any manually tested production browser opted out. Disable collection by removing the nginx location while rebuilding without `KADR_RELIABILITY`; the removed route should then accept no count updates even from cached builds.
+Build the apex site with `KADR_RELIABILITY=1 npm run build` only after the route is ready. This enables a switch only on the RU and EN Privacy pages. Update the service and nginx routes before the client. The v2 endpoint accepts desktop, iphone, ipad and android. Each browser must opt in again, including desktops with a v1 preference. Cached v1 clients receive HTTP 410 and cannot add counts. Existing aggregate rows expire normally. Browser automation is excluded by `navigator.webdriver`. Manual work and physical-device tests should use the candidate site, where counting is disabled even if the build flag is set. Keep any manually tested production browser opted out. Disable collection by removing the nginx location while rebuilding without `KADR_RELIABILITY`; the removed route should then accept no count updates even from cached builds.
 
 The endpoint's proxy discards browser identity headers, disables request and error logs for the location, and applies a global request limit. The service stores 45 UTC start-day cohorts. Its database contains only totals by day, operation, device class and outcome. No public read endpoint. Check any infrastructure request tracing on the VPS before enabling the build. Do not copy the counts database into unrelated access logs or permanent backups.
 
@@ -24,7 +24,7 @@ WITH summary AS (
     sum(CASE WHEN outcome='interrupted' THEN total ELSE 0 END) AS interrupted,
     sum(CASE WHEN outcome='cancelled' THEN total ELSE 0 END) AS cancelled
   FROM counts
-  WHERE device = 'desktop' AND day >= date('now', '-14 days') AND day < date('now')
+  WHERE day >= date('now', '-14 days') AND day < date('now')
   GROUP BY device, operation
 )
 SELECT *, started-succeeded-failed-interrupted-cancelled AS unobserved,
