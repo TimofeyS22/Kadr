@@ -137,7 +137,7 @@ async function waveFile(pcm: AudioBuffer): Promise<Blob> {
 /** Materialize authored sample positions once, before a fresh audio import can acquire derived effects. */
 export async function normalizeImportedAac(
   input: Input, track: InputAudioTrack, file: Blob, duration: number, checkRoom: (bytes: number) => Promise<void>,
-): Promise<Blob | undefined> {
+): Promise<Blob | { error: unknown } | undefined> {
   if (file.size > MAX_AAC_SOURCE_BYTES || typeof AudioDecoder === 'undefined' || await track.getCodec() !== 'aac') return;
   if (!(await input.getFormat() instanceof IsobmffInputFormat) || (await input.getAudioTracks()).length !== 1) return;
   const config = await track.getDecoderConfig();
@@ -147,8 +147,12 @@ export async function normalizeImportedAac(
   if (!(bytes > 0 && bytes <= MAX_PCM_BYTES)) return;
   const slots = await stretchedSlots(track, config.sampleRate, last);
   if (!slots) return;
-  // Leave room for the WAVE header as well as the decoded samples.
-  await checkRoom(bytes + file.size + 4096);
-  const wave = await waveFile(await decodeSlots(track, config, slots, last));
-  return attachAacOriginal(wave, file);
+  try {
+    // Leave room for the WAVE header as well as the decoded samples.
+    await checkRoom(bytes + file.size + 4096);
+    const wave = await waveFile(await decodeSlots(track, config, slots, last));
+    return await attachAacOriginal(wave, file);
+  } catch (error) {
+    return { error };
+  }
 }

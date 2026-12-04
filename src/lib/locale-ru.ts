@@ -933,6 +933,7 @@ export const RU: Record<string, string> = {
   'This browser cannot encode video. Try Chrome or Safari.': 'Этот браузер не умеет кодировать видео. Попробуйте Chrome или Safari.',
   'This image is too large for this device ({mp} megapixels).': 'Картинка слишком большая для этого устройства ({mp} мегапикселей).',
   'This is Russian speech: choose the Russian model for far fewer mistakes.': 'Это русская речь: выберите русскую модель, ошибок будет намного меньше.',
+  '{name}: the original audio was added. If sound skips or falls out of sync, try adding a WAV copy.': '{name}: добавлен исходный звук. Если звук прерывается или сбивается синхронизация, попробуйте добавить копию в WAV.',
   '{name}: using a copy with corrected audio timing. The original is kept in project backups.': '{name}: используется копия с исправленными таймкодами звука. Оригинал сохраняется в резервных копиях проекта.',
   '{name} moves, but it comes in as a still picture: its first frame.': '{name} — анимированная картинка, а добавится неподвижной: её первый кадр.',
   '“{name}” ends with the video: {kept} s of {total} s. Drag the end of the clip to make it longer.': '«{name}» заканчивается вместе с видео: {kept} с из {total} с. Чтобы удлинить, потяните край клипа.',

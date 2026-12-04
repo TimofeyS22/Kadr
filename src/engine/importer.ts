@@ -13,7 +13,7 @@ export const MAX_FILE_BYTES = 4 * 1024 ** 3;
 export { pickFiles } from '../lib/pickFiles';
 
 /** What the person is told about a file that did go in: its sound does not decode here, or it holds less than it promises. */
-export type ImportNote = { kind: 'sound'; error: string } | { kind: 'cut'; kept: number; total: number } | { kind: 'still' } | { kind: 'audio-timing' };
+export type ImportNote = { kind: 'sound'; error: string } | { kind: 'cut'; kept: number; total: number } | { kind: 'still' } | { kind: 'audio-timing' } | { kind: 'audio-timing-fallback' };
 
 export async function importFile(file: File | Blob, name = (file as File).name ?? 'media', onNote?: (note: ImportNote) => void): Promise<Asset> {
   return saveImport(file, name, onNote);
@@ -35,11 +35,17 @@ async function saveImport(file: File | Blob, name: string, onNote?: (note: Impor
     file = await toDecodableImage(file);
   }
   let normalized: Blob | undefined;
+  let timingCorrectionFailed = false;
   const originalAudioMime = picked && (sniffed === 'video/mp4' || sniffed === 'audio/mp4' || sniffed === 'video/quicktime') ? sniffed : undefined;
   const probed = await probe(file, originalAudioMime ? async (input, track, duration) => {
     try {
       const { normalizeImportedAac } = await import('./importAac');
-      normalized = await normalizeImportedAac(input, track, file, duration, (bytes) => ensureRoom(bytes, name));
+      const correction = await normalizeImportedAac(input, track, file, duration, (bytes) => ensureRoom(bytes, name));
+      if (correction instanceof Blob) normalized = correction;
+      else if (correction) {
+        timingCorrectionFailed = true;
+        console.warn('Could not normalize imported AAC timing', correction.error);
+      }
     } catch (error) {
       console.warn('Could not normalize imported AAC timing', error);
     }
@@ -54,12 +60,13 @@ async function saveImport(file: File | Blob, name: string, onNote?: (note: Impor
     console.warn('Could not store the PCM copy of imported AAC', error);
     await ensureRoom(file.size, name);
     await putBlob(asset.id, file);
+    onNote?.({ kind: 'audio-timing-fallback' });
     return { ...asset, mime: file.type, size: file.size };
   }
   if (normalized) {
     asset.originalAudioMime = originalAudioMime;
     onNote?.({ kind: 'audio-timing' });
-  }
+  } else if (timingCorrectionFailed) onNote?.({ kind: 'audio-timing-fallback' });
   return asset;
 }
 

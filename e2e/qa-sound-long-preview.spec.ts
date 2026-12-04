@@ -431,3 +431,30 @@ test('AAC keeps its original bytes and the processed clock in a restored backup 
   expect(restored.length).toBe(processed.length);
   expect(restored.every((sample, i) => sample === processed[i])).toBe(true);
 });
+
+test('AAC keeps the original and explains recovery when correction cannot fit (Q-22, Q-23)', async ({ page }, info) => {
+  mkdirSync(info.outputDir, { recursive: true });
+  const regular = info.outputPath('regular.m4a'), stretched = info.outputPath('stretched.m4a');
+  regularAac('speech_en.mp4', 8, regular);
+  repeatAudio('speech_en.mp4', 12, stretched);
+  await page.addInitScript(() => {
+    // The original files fit with the 64 MiB reserve. The corrected 12 s PCM copy needs over 2 MiB more.
+    Object.defineProperty(navigator.storage, 'estimate', { value: async () => ({ quota: 65 * 1024 ** 2, usage: 0 }) });
+  });
+  await newProject(page);
+  const audio = page.locator('.tl-row.audio .clip');
+  const warning = page.getByText(/try adding a WAV copy/);
+  await importFiles(page, 'Audio', [regular]);
+  await expect(audio).toHaveCount(1);
+  await expect(warning).toHaveCount(0);
+  const close = page.getByRole('button', { name: 'Close tools' });
+  if (await close.isVisible()) await close.click();
+  await importFiles(page, 'Audio', [stretched]);
+  await expect(audio).toHaveCount(2);
+  await expect(warning).toContainText('stretched.m4a');
+  await expect.poll(async () => {
+    const p = await storedProject<Project>(page);
+    const original = p && Object.values(p.assets).find((asset) => asset.name === 'stretched.m4a');
+    return original && { size: original.size, corrected: !!original.originalAudioMime };
+  }).toEqual({ size: readFileSync(stretched).byteLength, corrected: false });
+});
