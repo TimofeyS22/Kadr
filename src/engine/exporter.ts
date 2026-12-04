@@ -543,7 +543,7 @@ async function exportOnce(
     audio?.close();
     await encoding(output.finalize());
     const { blob, disk } = await guard.race(result());
-    const download = mp4 ? await guard.race(compactExportMp4(blob)) : blob;
+    const download = mp4 ? await guard.race(compactExportMp4(blob, signal)) : blob;
     return { blob: download, disk, compactedMp4: disk && download !== blob ? true : undefined, fileName: `${fileBase(p)}.${mp4 ? 'mp4' : 'webm'}`, seconds: (performance.now() - started) / 1000, noSound: !audio && soundEntries(p).length > 0 };
   } catch (e) {
     mix.dispose();
