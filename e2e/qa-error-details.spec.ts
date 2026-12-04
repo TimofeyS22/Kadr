@@ -3,6 +3,7 @@
 // person's is in it. The same entries are kept on the device and listed in ?diag.
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
+import { newProject } from './qa-media-kit';
 
 const fx = (n: string) => path.join(import.meta.dirname, '..', 'fixtures', n);
 const tool = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -77,4 +78,46 @@ test('a file that cannot be added: the toast names it, its Details do not', asyn
   const text = await copied(page, browserName, toast.locator('.error-details'));
   expect(text).toMatch(/MediaError: /);
   expect(text).not.toContain('hostile_text');
+});
+
+test('Q-2: a missing font module on project reopen offers recovery and keeps the error details', async ({ page, context }) => {
+  test.setTimeout(20_000);
+  const module = /\/assets\/customFonts-[\w-]+\.js$/;
+  let denyFont = false;
+  let returned404 = false;
+  await context.route(module, async (route) => {
+    if (!denyFont) { await route.continue(); return; }
+    await route.fulfill({ status: 404, body: '' });
+    returned404 = true;
+  });
+  await newProject(page);
+  await tool(page, 'Text').click();
+  await page.getByRole('textbox', { name: 'Text', exact: true }).fill('Saved design');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Add font' }).click();
+  await (await chooser).setFiles(path.join(import.meta.dirname, '..', 'node_modules/@fontsource/press-start-2p/files/press-start-2p-latin-400-normal.woff2'));
+  await expect(page.getByRole('radiogroup', { name: 'Font' }).getByRole('radio', { name: 'press-start-2p-latin-400-normal' })).toBeChecked();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Back to projects' }).click();
+  await expect(page.getByRole('button', { name: 'Open Project 1' })).toBeVisible();
+  // The update recovery already tried reloading. A second missing script must offer a way out in the editor.
+  await page.evaluate(() => sessionStorage.setItem('kadr.reloadedForUpdate', String(Date.now())));
+  denyFont = true;
+  await page.reload();
+  const toast = page.locator('.toast.error').filter({ hasText: 'Part of Chetko did not load. Reload the page.' });
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.getByRole('button', { name: 'Open Project 1' }).click();
+  await expect.poll(() => returned404, { timeout: 5000, message: 'the browser requested the missing font module' }).toBe(true);
+  await expect(page.locator('.clip-text')).toHaveCount(1);
+  await expect.poll(async () => ({ reported: await toast.isVisible(), errors }), { timeout: 5000, message: 'the failed font import belongs to the project-open flow' })
+    .toMatchObject({ reported: true, errors: [] });
+  await toast.getByRole('button', { name: 'Details' }).click();
+  await expect(toast.locator('.error-details pre')).toContainText(/Importing a module script failed|Failed to fetch dynamically imported module/);
+  await context.unroute(module);
+  await page.reload();
+  await expect(page.locator('.clip-text')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => [...document.fonts].some((font) =>
+    font.family.replace(/["']/g, '').startsWith('Kadr Custom ') && font.status === 'loaded'))).toBe(true);
+  expect(errors).toEqual([]);
 });
