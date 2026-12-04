@@ -3,6 +3,7 @@ export const RU: Record<string, string> = {
   // Home
   'Your media stays on this device unless you choose server processing.': 'Медиа остаются на устройстве, если вы не выберете обработку на сервере.',
   'Import files': 'Импортировать файлы',
+  'Download original {name}': 'Скачать оригинал {name}',
   'Project media': 'Медиа проекта',
   'No media in this project yet.': 'В проекте пока нет медиа.',
   'Add {name} to the timeline': 'Добавить «{name}» на таймлайн',
@@ -932,6 +933,7 @@ export const RU: Record<string, string> = {
   'This browser cannot encode video. Try Chrome or Safari.': 'Этот браузер не умеет кодировать видео. Попробуйте Chrome или Safari.',
   'This image is too large for this device ({mp} megapixels).': 'Картинка слишком большая для этого устройства ({mp} мегапикселей).',
   'This is Russian speech: choose the Russian model for far fewer mistakes.': 'Это русская речь: выберите русскую модель, ошибок будет намного меньше.',
+  '{name}: using a copy with corrected audio timing. The original is kept in project backups.': '{name}: используется копия с исправленными таймкодами звука. Оригинал сохраняется в резервных копиях проекта.',
   '{name} moves, but it comes in as a still picture: its first frame.': '{name} — анимированная картинка, а добавится неподвижной: её первый кадр.',
   '“{name}” ends with the video: {kept} s of {total} s. Drag the end of the clip to make it longer.': '«{name}» заканчивается вместе с видео: {kept} с из {total} с. Чтобы удлинить, потяните край клипа.',
   'This file can no longer be read. It may have been moved or deleted. Add it again.': 'Этот файл больше не читается: возможно, его переместили или удалили. Добавьте его снова.',

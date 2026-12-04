@@ -13,9 +13,13 @@ export const MAX_FILE_BYTES = 4 * 1024 ** 3;
 export { pickFiles } from '../lib/pickFiles';
 
 /** What the person is told about a file that did go in: its sound does not decode here, or it holds less than it promises. */
-export type ImportNote = { kind: 'sound'; error: string } | { kind: 'cut'; kept: number; total: number } | { kind: 'still' };
+export type ImportNote = { kind: 'sound'; error: string } | { kind: 'cut'; kept: number; total: number } | { kind: 'still' } | { kind: 'audio-timing' };
 
 export async function importFile(file: File | Blob, name = (file as File).name ?? 'media', onNote?: (note: ImportNote) => void): Promise<Asset> {
+  return saveImport(file, name, onNote);
+}
+
+async function saveImport(file: File | Blob, name: string, onNote?: (note: ImportNote) => void, picked = false): Promise<Asset> {
   if (file.size > MAX_FILE_BYTES) throw new MediaError('{name} is larger than 4 GB', { name });
   // The first bytes decide when they are known: a photo without an extension, a video renamed to .jpg.
   const sniffed = sniffMime(new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer()));
@@ -30,10 +34,32 @@ export async function importFile(file: File | Blob, name = (file as File).name ?
     if (animatedImage(head)) onNote?.({ kind: 'still' });
     file = await toDecodableImage(file);
   }
-  const asset = assetOf(uid(), name, file, await probe(file), onNote);
-  await ensureRoom(file.size, name);
-  await putBlob(asset.id, file);
-  return asset; // the project it goes into is saved, and that asks the browser to keep the data (db.ts keepProjects)
+  let normalized: Blob | undefined;
+  const originalAudioMime = picked && (sniffed === 'video/mp4' || sniffed === 'audio/mp4' || sniffed === 'video/quicktime') ? sniffed : undefined;
+  const probed = await probe(file, originalAudioMime ? async (input, track, duration) => {
+    try {
+      const { normalizeImportedAac } = await import('./importAac');
+      normalized = await normalizeImportedAac(input, track, file, duration, (bytes) => ensureRoom(bytes, name));
+    } catch (error) {
+      console.warn('Could not normalize imported AAC timing', error);
+    }
+  } : undefined);
+  const stored = normalized ?? file;
+  const asset = assetOf(uid(), name, stored, probed, onNote);
+  await ensureRoom(stored.size, name);
+  try {
+    await putBlob(asset.id, stored);
+  } catch (error) {
+    if (!normalized) throw error;
+    console.warn('Could not store the PCM copy of imported AAC', error);
+    await putBlob(asset.id, file);
+    return { ...asset, mime: file.type, size: file.size };
+  }
+  if (normalized) {
+    asset.originalAudioMime = originalAudioMime;
+    onNote?.({ kind: 'audio-timing' });
+  }
+  return asset;
 }
 
 /** The asset a probed file makes; what the person should hear about it goes to `onNote`. */
@@ -87,7 +113,7 @@ export async function importFiles(
   for (const [i, f] of files.entries()) {
     onProgress?.(i, files.length);
     try {
-      out.push(await importFile(f, f.name, (note) => onNote?.(f.name, note)));
+      out.push(await saveImport(f, f.name, (note) => onNote?.(f.name, note), true));
     } catch (e) {
       onError(f.name, e);
     }

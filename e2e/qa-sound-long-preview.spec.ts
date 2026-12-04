@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { expect, test, type Page } from '@playwright/test';
+import { unzipSync } from 'fflate';
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from 'mediabunny';
+import { readAacOriginal } from '../src/engine/aacOriginal';
 import type { Project, SoundClip } from '../src/core/types';
 import { audits, exportAs, fx, importFiles, newProject, selectClip, sheet, storedProject, tool } from './qa-platform-kit';
 import { compareSound } from './soundMatch';
@@ -264,43 +266,168 @@ ${resumed.rows.join('\n')}`);
 });
 
 
-test('AAC with a stretched container packet clock uses the existing streaming path (Q-22, Q-23)', async ({ page }, info) => {
-  mkdirSync(info.outputDir, { recursive: true });
-  const file = info.outputPath('stretched.m4a');
-  repeatAudio('speech_en.mp4', 8, file);
+async function authoredAacReference(file: string) {
+  repeatAudio('speech_en.mp4', 12, file);
+  const bytes = execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ignore_editlist', '1', '-i', file,
+    '-map', '0:a:0', '-f', 'f32le', 'pipe:1'], { maxBuffer: 8 << 20 });
+  const raw = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / Float32Array.BYTES_PER_ELEMENT);
   const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(readFileSync(file)) });
+  const rate = 48_000, frame = 1024;
+  const authored = new Float32Array(12 * rate);
+  const gaps: [number, number][] = [];
   try {
     const track = await input.getPrimaryAudioTrack();
     expect(await track?.getCodec()).toBe('aac');
-    const durations = new Set<number>();
+    let index = 0;
     for await (const packet of new EncodedPacketSink(track!).packets()) {
-      if (packet.timestamp < 7) durations.add(Math.round(packet.duration * 48_000));
+      // The reference decodes each AU independently of the MP4 edit list and lays its PCM on the authored integer clock.
+      const start = Math.round(packet.timestamp * rate);
+      const duration = Math.round(packet.duration * rate);
+      const from = Math.max(0, -start);
+      const to = Math.min(duration, frame, authored.length - start);
+      if (from < to) authored.set(raw.subarray(index * frame + from, index * frame + to), start + from);
+      if (duration > frame) gaps.push([start + frame, start + duration]);
+      index++;
     }
-    expect(durations).toEqual(new Set([1024, 2048]));
-  } finally {
-    input.dispose();
-  }
+    expect(raw.length).toBe(index * frame);
+    expect(gaps).toEqual([[283648, 284672], [568320, 569344]]);
+  } finally { input.dispose(); }
+  return { authored, gaps, rate };
+}
 
+test('AAC keeps authored gaps on one sample clock in preview, export and seek (Q-22, Q-23)', async ({ page }, info) => {
+  mkdirSync(info.outputDir, { recursive: true });
+  const file = info.outputPath('stretched.m4a');
+  const { authored, gaps, rate } = await authoredAacReference(file);
   await slowRealtimeAAC(page);
   await tapPreviewSound(page);
   await newProject(page);
   await importFiles(page, 'Audio', [file]);
   await expect(page.locator('.tl-row.audio .clip')).toHaveCount(1);
+  await expect.poll(async () => {
+    const p = await storedProject<Project>(page);
+    const clip = p?.tracks.flatMap((track) => track.clips).find((item) => item.kind === 'audio');
+    return clip && p.assets[clip.assetId]?.mime;
+  }).toBe('audio/wav');
   const close = page.getByRole('button', { name: 'Close tools' });
   if (await close.isVisible()) await close.click();
-  const { played, rate } = await playPreviewSound(page, info, () => page.evaluate(() => { window.previewWindows = []; }));
-  const batches = await page.evaluate(() => {
-    const measured = window.previewWindows;
-    delete window.previewWindows;
-    return measured;
+  const arm = () => page.evaluate(() => {
+    window.slowPreviewAAC = true;
+    window.previewWindows = [];
   });
-  expect(batches, 'irregular AAC was kept out of the native remuxer').toEqual([]);
-  const reference = await exportedSound(await exportAs(page, info, 'Audio', { loudness: false }), rate);
-  const mix = compareSound(played, reference, rate, [['before stretch', 2, 4], ['across stretch', 5.5, 6.5], ['tail', 6.8, 7.8]]);
-  expect(played.length - mix.best).toBeGreaterThan(reference.length - rate / 2);
-  expect(mix.drops.length).toBe(0);
-  for (const { name, gain, rest } of mix.stats) {
-    expect.soft(Math.abs(gain - 1), `level, ${name}`).toBeLessThan(0.03);
-    expect.soft(rest, `left over, ${name}`).toBeLessThan(0.06);
+  const disarm = () => page.evaluate(() => {
+    window.slowPreviewAAC = false;
+    const windows = window.previewWindows ?? [];
+    delete window.previewWindows;
+    return windows;
+  });
+  const first = await playPreviewSound(page, info, arm);
+  const batches = await disarm();
+  const exported = await exportedSound(await exportAs(page, info, 'Audio', { loudness: false }), rate);
+
+  const windows = [['before the gaps', 1, 4], ['between the gaps', 6, 8], ['middle of the file', 9.8, 10.2], ['after the second gap', 11.87, 11.99]] as const;
+  const { best } = compareSound(first.played, authored, rate, windows);
+  const measure = (name: string, pcm: Float32Array, reference: Float32Array, points: readonly (readonly [string, number, number])[]) => {
+    const result = compareSound(pcm, reference, rate, points);
+    console.log(`Authored AAC ${name} (${info.project.name}): ${result.header} | ${result.rows.join(' | ')}`);
+    expect.soft(pcm.length - result.best, `${name} reaches the authored end`).toBeGreaterThan(reference.length - rate / 4);
+    expect.soft(result.drops, `${name} delivers all non-silent blocks`).toEqual([]);
+    for (const { name: point, gain, rest, shiftMs } of result.stats) {
+      expect.soft(Math.abs(gain - 1), `${name} level, ${point}`).toBeLessThan(0.03);
+      expect.soft(rest, `${name} PCM, ${point}`).toBeLessThan(0.06);
+      expect.soft(Math.abs(shiftMs) * rate / 1000, `${name} phase, ${point}`).toBeLessThanOrEqual(1);
+    }
+    return result.best;
+  };
+  expect(first.rate).toBe(rate);
+  expect.soft(batches, 'imported PCM bypasses native AAC remux').toEqual([]);
+  measure('preview', first.played, authored, windows);
+  measure('export', exported, authored, windows);
+  for (const [from, to] of gaps) {
+    const silence = first.played.subarray(best + from + 1, best + to - 1);
+    expect.soft(silence).toHaveLength(to - from - 2);
+    expect.soft(Math.max(...silence.map(Math.abs)), `authored gap at ${from / rate}s`).toBeLessThan(1e-6);
   }
+  for (const [name, begin, end] of [['true head', 0, 960], ['true tail', authored.length - 960, authored.length]] as const) {
+    let residual = 0, energy = 0;
+    for (let i = begin; i < end; i++) {
+      residual += (first.played[best + i] - authored[i]) ** 2;
+      energy += authored[i] ** 2;
+    }
+    expect.soft(Math.sqrt(residual / energy), name).toBeLessThan(0.06);
+  }
+
+  const seek = 5.8;
+  const resumed = await playPreviewSound(page, info, arm, seek);
+  await disarm();
+  measure('seek', resumed.played, authored.subarray(Math.round(seek * rate)), [
+    ['after seeking across the first gap', 0.3, 1.4], ['after the second gap', 6.07, 6.19],
+  ]);
+});
+
+test('AAC keeps its original bytes and the processed clock in a restored backup (Q-22, Q-23)', async ({ page }, info) => {
+  mkdirSync(info.outputDir, { recursive: true });
+  const file = info.outputPath('stretched.m4a');
+  const { authored, rate } = await authoredAacReference(file);
+  const clip = page.locator('.tl-row.audio .clip').first();
+  const saved = async () => {
+    const project = await storedProject<Project>(page);
+    const audio = project?.tracks.flatMap((track) => track.clips).find((item) => item.kind === 'audio');
+    const pcm = audio && project.assets[audio.assetId];
+    return { audio, pcm };
+  };
+  const applyDeep = async () => {
+    await selectClip(page, clip);
+    await tool(page, 'Voice').click();
+    const deep = sheet(page).getByRole('radio', { name: 'Deep', exact: true });
+    await deep.click();
+    await expect(deep).toHaveAttribute('aria-checked', 'true');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect.poll(async () => (await saved()).audio?.audioAssetId).toBeTruthy();
+  };
+
+  await newProject(page);
+  await importFiles(page, 'Audio', [file]);
+  await expect(clip).toBeVisible();
+  await expect.poll(async () => (await saved()).pcm?.mime).toBe('audio/wav');
+  await applyDeep();
+  const before = await saved();
+  expect(before.pcm?.duration).toBe(12);
+  expect(before.pcm?.originalAudioMime).toMatch(/^(audio|video)\/mp4$/);
+  const processed = await exportedSound(await exportAs(page, info, 'Audio', { loudness: false }), rate);
+
+  const name = await page.getByRole('textbox', { name: 'Project name' }).inputValue();
+  await page.getByRole('button', { name: 'Back to projects' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: `Save a backup of ${name}`, exact: true }).click();
+  const archive = info.outputPath('normalized.kadr');
+  await (await download).saveAs(archive);
+  const entries = unzipSync(readFileSync(archive));
+  const wav = entries[`media/${before.pcm!.id}`] as Uint8Array<ArrayBuffer>;
+  const original = await readAacOriginal(new Blob([wav]), before.pcm!.originalAudioMime!);
+  expect(Buffer.from(await original!.arrayBuffer())).toEqual(readFileSync(file));
+
+  // Compare every persisted sample with the reference, including the boundaries between WebCodecs batches.
+  const storedPcm = info.outputPath('stored.wav');
+  writeFileSync(storedPcm, wav);
+  const raw = execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-i', storedPcm, '-f', 'f32le', 'pipe:1'], { maxBuffer: 8 << 20 });
+  const measured = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / Float32Array.BYTES_PER_ELEMENT);
+  expect(measured.length).toBe(authored.length);
+  let peakError = 0;
+  for (let i = 0; i < measured.length; i++) peakError = Math.max(peakError, Math.abs(measured[i] - authored[i]));
+  console.log(`Persisted authored PCM (${info.project.name}): ${measured.length} samples, peak error ${peakError}`);
+  expect(peakError).toBeLessThan(0.0001);
+
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Restore backup' }).click();
+  await (await chooser).setFiles(archive);
+  await expect(clip).toBeVisible();
+  await expect.poll(async () => (await saved()).pcm?.id).not.toBe(before.pcm?.id);
+  const after = await saved();
+  expect(after.pcm?.originalAudioMime).toBe(before.pcm?.originalAudioMime);
+  expect(after.audio?.audioAssetId).toBeTruthy();
+  expect(after.audio?.audioAssetId).not.toBe(before.audio?.audioAssetId);
+  const restored = await exportedSound(await exportAs(page, info, 'Audio', { loudness: false }), rate);
+  expect(restored.length).toBe(processed.length);
+  expect(restored.every((sample, i) => sample === processed[i])).toBe(true);
 });

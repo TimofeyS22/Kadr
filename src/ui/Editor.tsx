@@ -1,5 +1,5 @@
 import { produce } from 'immer';
-import { Check, ChevronDown, ChevronLeft, FileUp, FolderOpen, Music, Pause, Play, Plus, Redo2, Smartphone, Undo2, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, Download, FileUp, FolderOpen, Music, Pause, Play, Plus, Redo2, Smartphone, Undo2, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { Suspense, lazy, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { runStartTask } from './tasks';
 import { normalizeProject, projectDuration, withUsedAssets } from '../core/timeline';
@@ -7,11 +7,12 @@ import type { Project } from '../core/types';
 import { player } from '../engine/player';
 import { errorMessage, track } from '../lib/telemetry';
 import { useEditor } from '../state/store';
-import { ProjectConflict, ProjectDeleted, clearJournal, deleteBlob, deleteTake, forgetLoadedMedia, recoverTakes, saveUnfinishedTake, forgetProject, journalProject, loadProject, onDeletedElsewhere, onSavedElsewhere, saveProject } from '../storage/db';
+import { ProjectConflict, ProjectDeleted, clearJournal, deleteBlob, deleteTake, forgetLoadedMedia, recoverTakes, saveUnfinishedTake, forgetProject, journalProject, loadProject, onDeletedElsewhere, onSavedElsewhere, openReader, saveProject } from '../storage/db';
 import { exportSizeLabel, openExportSettings, startExport } from './exportPrefs';
 import { forgetThumbs } from '../engine/media';
 import { loadMediabunny } from '../engine/mediabunny';
 import { importStored } from '../engine/importer';
+import { downloadFile } from '../engine/save';
 import { findKeptExport } from '../engine/keptExport';
 import { uid } from '../core/defaults';
 import { addFiles, addMedia, placeAssets, placeVoice, deleteMulti, deleteSelected, duplicateMulti, duplicateSelected, splitAtPlayhead, outdatedSoundClips, prepareStaleSounds, withBusy } from './actions';
@@ -451,6 +452,17 @@ function ProjectMedia({ project, open, onClose }: { project: Project; open: bool
             {assets.map((asset) => (
               <li key={asset.id}>
                 <span>{asset.name}</span>
+                {asset.originalAudioMime && <IconButton label={t('Download original {name}', { name: asset.name })} onClick={async () => {
+                  try {
+                    const { readAacOriginal } = await import('../engine/aacOriginal');
+                    const reader = await openReader(asset.id);
+                    const original = reader && await readAacOriginal(reader, asset.originalAudioMime!);
+                    if (!original) throw new Error('Original audio was not found');
+                    downloadFile(original, asset.name);
+                  } catch (e) {
+                    useEditor.getState().toast(t('Could not save: {error}', { error: errorMessage(e) }), 'error');
+                  }
+                }}><Download aria-hidden /></IconButton>}
                 <IconButton label={t('Add {name} to the timeline', { name: asset.name })} onClick={() => {
                   onClose();
                   void placeAssets([asset], asset.kind === 'audio' ? 'audio' : 'main', project.id);

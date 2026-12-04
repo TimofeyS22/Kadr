@@ -49,7 +49,10 @@ const KEYS_IDLE_MS = 1500;
 export const DECODER_FAILED = 'The video decoder of this device stopped. Close other apps, or restart the browser, and try again.';
 
 /** What a file holds: a picked file, or a stored one read through the door (a camera take, docs/19 ADR-М5). */
-export async function probe(file: StoredMedia): Promise<Probe> {
+export async function probe(
+  file: StoredMedia,
+  prepareAudioOnly?: (input: Input, track: InputAudioTrack, duration: number) => Promise<void>,
+): Promise<Probe> {
   if (file instanceof Blob && file.type.startsWith('image/')) {
     const bmp = await createImageBitmap(file).catch(() => { throw new MediaError('This image format is not supported'); });
     const r: Probe = { kind: 'image', duration: 0, width: bmp.width, height: bmp.height, hasAudio: false };
@@ -86,6 +89,7 @@ export async function probe(file: StoredMedia): Promise<Probe> {
     const duration = await readableEnd((video ?? audio)!, promised).catch((e: unknown) => { console.warn('Could not check where the data of this file ends', e); return promised; });
     if (!(duration > 0)) throw new MediaError('This file is cut short: there is no video or sound in it.');
     const fps = video ? await frameRate(video) : undefined;
+    if (!video && audio && duration === promised) await prepareAudioOnly?.(input, audio, duration);
     return {
       kind: video ? 'video' : 'audio',
       duration,
