@@ -6,6 +6,7 @@ import {
   type Quality, type StreamTargetChunk,
 } from 'mediabunny';
 import { ExportBlobTarget, MemoryTarget } from './memTarget';
+import { compactExportMp4 } from './compactExportMp4';
 import { soundQuality } from './soundBitrate';
 import { diskFile } from './opfs';
 import { abandon } from './abandon';
@@ -48,6 +49,8 @@ export interface ExportResult {
   blob: Blob; fileName: string; seconds: number;
   /** The file's name in the origin-private file system, where the export streamed it: a reload finds it there (SW-A-15). */
   disk?: string;
+  /** Whether to trim the reservation padding again when restoring the streamed file. */
+  compactedMp4?: boolean;
   /** The project has sound, but this browser encodes none: the file is silent, and the person is told. */
   noSound?: boolean;
 }
@@ -521,7 +524,8 @@ async function exportOnce(
     audio?.close();
     await encoding(output.finalize());
     const { blob, disk } = await guard.race(result());
-    return { blob, disk, fileName: `${fileBase(p)}.${mp4 ? 'mp4' : 'webm'}`, seconds: (performance.now() - started) / 1000, noSound: !audio && soundEntries(p).length > 0 };
+    const download = mp4 ? await guard.race(compactExportMp4(blob)) : blob;
+    return { blob: download, disk, compactedMp4: disk && download !== blob ? true : undefined, fileName: `${fileBase(p)}.${mp4 ? 'mp4' : 'webm'}`, seconds: (performance.now() - started) / 1000, noSound: !audio && soundEntries(p).length > 0 };
   } catch (e) {
     mix.dispose();
     if (output.state === 'finalized') {

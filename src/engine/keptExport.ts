@@ -6,6 +6,7 @@
 // opening that project offers the file again. Saving it, letting the sheet go or a new export drops the note.
 import { deleteBlob, getBlob, putBlob } from '../storage/db';
 import type { ExportResult } from './exporter';
+import { compactExportMp4 } from './compactExportMp4';
 import { opfsRoot } from './opfs';
 
 const NOTE = 'kadr.keptExport';
@@ -13,7 +14,7 @@ const NOTE = 'kadr.keptExport';
 const STORED = 'kept-export';
 
 interface Note {
-  project: string; disk?: string; fileName: string; type: string; seconds: number; noSound?: boolean; extra?: unknown;
+  project: string; disk?: string; compactedMp4?: boolean; fileName: string; type: string; seconds: number; noSound?: boolean; extra?: unknown;
 }
 export interface Kept<X> { result: ExportResult; extra: X | undefined }
 
@@ -33,7 +34,7 @@ function read(): Note | null {
 /** Keeps a finished file of `project` until it is saved or let go; `extra` comes back with it (what the sheet shows). */
 export async function keepExport(project: string, result: ExportResult, extra: unknown): Promise<void> {
   const mine = ++generation;
-  const note: Note = { project, disk: result.disk, fileName: result.fileName, type: result.blob.type, seconds: result.seconds, noSound: result.noSound, extra };
+  const note: Note = { project, disk: result.disk, compactedMp4: result.compactedMp4, fileName: result.fileName, type: result.blob.type, seconds: result.seconds, noSound: result.noSound, extra };
   try {
     if (!result.disk) await putBlob(STORED, result.blob);
     if (mine !== generation) { if (!result.disk) await deleteBlob(STORED); return; }
@@ -73,15 +74,20 @@ async function sweep(keep: string | undefined): Promise<void> {
 
 /** On opening a project: whether a file of it is kept; if so it is read back and held for the export sheet. */
 export async function findKeptExport(project: string): Promise<boolean> {
+  const mine = generation;
   const note = read();
   await sweep(note?.disk);
   if (!note || note.project !== project) return false;
   const blob = note.disk ? await fromDisk(note.disk) : await getBlob(STORED).catch(() => undefined);
+  if (mine !== generation) return false;
   if (!blob?.size) { dropKeptExport(); return false; }
+  const offer = new Blob([blob], { type: note.type });
+  const download = note.disk && note.compactedMp4 ? await compactExportMp4(offer) : offer;
+  if (mine !== generation) return false;
   found = {
     project,
     kept: {
-      result: { blob: new Blob([blob], { type: note.type }), disk: note.disk, fileName: note.fileName, seconds: note.seconds, noSound: note.noSound },
+      result: { blob: download, disk: note.disk, compactedMp4: note.compactedMp4, fileName: note.fileName, seconds: note.seconds, noSound: note.noSound },
       extra: note.extra,
     },
   };
