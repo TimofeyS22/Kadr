@@ -28,6 +28,13 @@ import { Confirm } from './ck/feedback';
 import { Field } from './ck/Field';
 import { Empty, ProjectRow } from './ck/home';
 import { Sheet } from './ck/Sheet';
+import { DESKTOP_EDITOR, useMedia } from './media-query';
+import beatPoster from './posters/beat.svg';
+import introPoster from './posters/intro.svg';
+import pairPoster from './posters/pair.svg';
+import quotePoster from './posters/quote.svg';
+import slideshowPoster from './posters/slideshow.svg';
+import vlogPoster from './posters/vlog.svg';
 import { BUILD_SHA, STAGE, own } from '../lib/stage';
 
 /** The task from a deep link (#/start/<task>, the task pages) or "share" (Android share target, #/share). */
@@ -74,6 +81,16 @@ async function held<T>(job: () => Promise<T>): Promise<T> {
   const release = holdUpdates(); // before the job's first await, so the picker still opens inside the tap
   try { return await job(); } finally { release(); }
 }
+
+const DESKTOP_TEMPLATE_POSTERS: Record<TemplateSpec['id'], string> = {
+  slideshow: slideshowPoster, beat: beatPoster, vlog: vlogPoster, beforeAfter: pairPoster, quote: quotePoster, intro: introPoster,
+};
+
+const DESKTOP_TEMPLATE_SUMMARIES: Partial<Record<TemplateSpec['id'], string>> = {
+  slideshow: 'Soft zooms and fades. Music optional.',
+  beat: 'Quick zooms. Pick clips with music.',
+  intro: 'Animated title on the first shot.',
+};
 
 const ASPECT_HINT: Record<AspectId, string> = {
   '9:16': 'TikTok · Reels · Shorts', '16:9': 'YouTube', '1:1': 'Square', '4:5': 'Instagram feed', '3:4': 'Portrait',
@@ -140,6 +157,7 @@ type BackupOffer = {
 };
 
 export function Home() {
+  const desktop = useMedia(`${DESKTOP_EDITOR} and (pointer: fine)`);
   const [projects, setProjects] = useState<ProjectMeta[] | null>(null);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -658,15 +676,23 @@ export function Home() {
         <section className="ck-home-section" aria-labelledby="home-templates">
           <h2 id="home-templates" className="ck-home-title">{t('Start from a template')}</h2>
           <div className="ck-home-templates">
-            {TEMPLATES.map((tpl) => (
-              <button key={tpl.id} type="button" className="ck-home-template template-card" disabled={!supported || !!busy} onClick={() => void held(() => fromTemplate(tpl))}>
-                <span className="ck-home-template-preview" aria-hidden>
-                  <span className={`ck-home-art ck-art-${tpl.id}`} style={{ aspectRatio: ASPECTS[tpl.aspect].join(' / ') }} />
-                </span>
-                <b>{t(tpl.name)}</b>
-                <small>{t(tpl.description)}</small>
-              </button>
-            ))}
+            {TEMPLATES.map((tpl) => {
+              const summary = desktop ? DESKTOP_TEMPLATE_SUMMARIES[tpl.id] : undefined;
+              const artStyle = {
+                aspectRatio: ASPECTS[tpl.aspect].join(' / '),
+                backgroundImage: desktop ? `url("${DESKTOP_TEMPLATE_POSTERS[tpl.id]}")` : undefined,
+              };
+              return (
+                <button key={tpl.id} type="button" className="ck-home-template template-card" disabled={!supported || !!busy}
+                  title={summary ? t(tpl.description) : undefined} onClick={() => void held(() => fromTemplate(tpl))}>
+                  <span className="ck-home-template-preview" data-aspect={tpl.aspect} aria-hidden>
+                    <span className={`ck-home-art ck-art-${tpl.id}`} style={artStyle} />
+                  </span>
+                  <b>{t(tpl.name)}</b>
+                  <small>{t(summary ?? tpl.description)}</small>
+                </button>
+              );
+            })}
           </div>
         </section>
 

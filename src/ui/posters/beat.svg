@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <defs>
+    <linearGradient id="vinyl" x2="1" y2=".22">
+      <stop stop-color="#181632"/><stop offset=".45" stop-color="#4c407a"/><stop offset=".78" stop-color="#171531"/>
+    </linearGradient>
+    <pattern id="ticks" width="16" height="180" patternUnits="userSpaceOnUse"><path d="M0 160v20" stroke="#ded6ff" stroke-width="3"/></pattern>
+  </defs>
+  <path fill="#9378e8" d="M0 0h320v180H0z"/>
+  <path fill="#634ec2" d="M164 0h91L80 180H0Z"/>
+  <g transform="translate(218 110)">
+    <circle r="128" fill="url(#vinyl)"/>
+    <g stroke="#b4afff" opacity=".36" fill="none">
+      <circle r="121"/><circle r="113"/><circle r="105"/><circle r="97"/><circle r="89"/><circle r="81"/><circle r="73"/><circle r="65"/><circle r="57"/>
+    </g>
+    <circle r="40" fill="#ffdf51"/><circle r="7" fill="#23213c"/>
+  </g>
+  <path d="M0 90h27l8-20 14 41L67 35l16 101 17-75 12 47 12-26 6 8h35" stroke="#fff6ee" stroke-width="6" stroke-linejoin="round" fill="none"/>
+  <path fill="url(#ticks)" d="M0 0h320v180H0z"/>
+</svg>

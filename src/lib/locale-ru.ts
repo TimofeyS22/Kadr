@@ -65,8 +65,10 @@ export const RU: Record<string, string> = {
 
   // Templates
   'Slideshow': 'Слайдшоу',
+  'Soft zooms and fades. Music optional.': 'Плавный зум и переходы. Можно с музыкой.',
   'Photos with gentle zoom and cross-fades. Pick a music file with them and it fades out at the end.': 'Фото с плавным наездом и растворениями. Выберите вместе с ними музыку, и она затихнет в конце.',
   'Beat edit': 'Монтаж под бит',
+  'Quick zooms. Pick clips with music.': 'Быстрый зум. Клипы и музыка вместе.',
   'Cuts land on the beat of your music, with a punch-in on every cut.': 'Склейки попадают в бит музыки, с акцентом на каждой.',
   'Vlog': 'Влог',
   'Your clips joined with quick slides and a title up front.': 'Клипы с быстрыми сдвигами и заголовком в начале.',
@@ -75,6 +77,7 @@ export const RU: Record<string, string> = {
   'Quote card': 'Цитата',
   'A big quote over a dimmed background.': 'Крупная цитата на затемнённом фоне.',
   'Title intro': 'Титульное интро',
+  'Animated title on the first shot.': 'Анимированный титр на первом кадре.',
   'A bold animated title over your first shot, then the rest.': 'Яркий анимированный заголовок на первом кадре, дальше — остальное.',
 
   // Editor chrome

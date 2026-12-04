@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#517895"/><stop offset="1" stop-color="#ffe9a4"/>
+    </linearGradient>
+    <g id="print">
+      <rect x="-72" y="-55" width="144" height="114" rx="2" fill="#faf0d9"/>
+      <path d="M-65-48H65V44H-65Z" fill="url(#sky)"/>
+      <circle cx="21" cy="-19" r="17" fill="#ffdc82"/>
+      <path d="M-65-30-26 4-10-3 9 15 43-21 65-8V44H-65" fill="#607786"/>
+      <path d="M43-21 33 2 41-2 35 14 60-11Z" fill="#b7c1b0"/>
+      <path d="M-65-15-49-6-36 16-16 11 12 32 65 4V44H-65" fill="#1c4951"/>
+      <path d="M-65 4-33 29 28 36-65 44" fill="#132e37"/>
+    </g>
+  </defs>
+  <path fill="#274b52" d="M0 0h320v180H0z"/>
+  <circle cx="90" cy="48" r="160" fill="#325f62"/>
+  <path d="M0 126 112 0H58L0 76M320 101 241 180H300L320 159" fill="#52877d"/>
+  <use href="#print" transform="translate(122 93) rotate(-14)" opacity=".78"/>
+  <path fill="#122c32" opacity=".42" d="M122 34 274 49 248 171 101 155z"/>
+  <use href="#print" transform="translate(187 92) rotate(8)"/>
+</svg>

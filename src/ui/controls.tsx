@@ -1,5 +1,5 @@
 import { Diamond, Minus, Pipette, Plus, RotateCcw } from 'lucide-react';
-import { Children, Fragment, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent, type ReactElement, type ReactNode } from 'react';
+import { Children, Fragment, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { labelsFor, specFor } from '../core/scale';
 import { Scale } from './ck/Scale';
@@ -13,6 +13,9 @@ import { Spectrum } from './Spectrum';
 import { t, useLocale } from '../lib/i18n';
 import { Button, Tabs } from './ck/controls';
 import { giveBack, opener, watchPressed } from './ck/focus';
+import { DESKTOP_EDITOR, PHONE_UPRIGHT, useMedia } from './media-query';
+
+export { DESKTOP_EDITOR, DESKTOP_POINTER, PHONE_UPRIGHT, useMedia } from './media-query';
 
 /**
  * A hint that names the keyframe button by its picture: `{key}` in the text becomes the same diamond the button draws.
@@ -42,19 +45,6 @@ export function KeyHint({ text, below }: { text: string; below?: boolean }) {
 const DRAG_SLOP = 8;
 /** Px of what follows a sheet's working set that stays in sight, so the person sees there is more (UI-7). */
 const PEEK = 24;
-
-/** A phone held upright: the editor's sheets rise from the bottom over the timeline and the ribbon (editor.css). */
-export const PHONE_UPRIGHT = '(max-width: 899px) and (orientation: portrait)';
-export const DESKTOP_EDITOR = '(min-width: 900px) and (min-height: 521px)';
-export const DESKTOP_POINTER = '(pointer: fine) and (min-width: 900px)';
-/** Whether `query` matches now, and a new render when that changes. */
-export function useMedia(query: string): boolean {
-  return useSyncExternalStore((changed) => {
-    const m = matchMedia(query);
-    m.addEventListener('change', changed);
-    return () => m.removeEventListener('change', changed);
-  }, () => matchMedia(query).matches, () => false);
-}
 
 /**
  * While this sheet holds work closing it would lose (an export, captions being made, a file not saved yet), `message`

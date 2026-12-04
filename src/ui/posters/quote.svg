@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <defs>
+    <path id="comma" d="M60 2C29 15 3 39 3 68c0 18 10 29 26 29 15 0 25-10 25-24 0-17-13-24-27-22 1-12 12-26 39-38Z"/>
+  </defs>
+  <path fill="#592946" d="M0 0h320v180H0z"/>
+  <g fill="#a94b5e"><circle cx="268" cy="164" r="128"/><circle cx="61" cy="60" r="70"/></g>
+  <circle cx="266" cy="166" r="80" fill="#cf725e"/>
+  <path d="M0 65Q178 54 220 180H0" fill="#372033"/>
+  <g fill="#ffeacb" transform="translate(91 26)"><use href="#comma"/><use href="#comma" x="68"/></g>
+  <path stroke="#ffda7d" stroke-width="5" d="M131 148h58"/>
+</svg>

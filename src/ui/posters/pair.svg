@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <defs>
+    <g id="islands">
+      <path d="M0 55 0 12 47 18 103 48 136 42 178 55M320 55V26L285 31 263 47 249 49 219 55" opacity=".6"/>
+      <path d="M0 0 26 18 36 36 94 59 0 65M320 22 298 49 257 57 320 61"/>
+      <path d="M170 70h36l-8 7h-21z"/>
+      <path d="M190 28v39h-21zm3 10v29h12z" fill="#fff9dd"/>
+      <path stroke="#fefdf7" stroke-width="2" d="M56 73h32m18-9h42m-24 17h58m53-12h30" opacity=".65"/>
+    </g>
+  </defs>
+  <path fill="#b6bbcf" d="M0 0h320v90H0z"/>
+  <path fill="#7b85a5" d="M0 54h320v36H0z"/>
+  <use href="#islands" fill="#393f59"/>
+  <g transform="translate(0 90)">
+    <path fill="#ffc587" d="M0 0h320v90H0z"/>
+    <circle cx="148" cy="38" r="19" fill="#fff1b3"/>
+    <path fill="#3ea2a8" d="M0 54h320v36H0z"/>
+    <use href="#islands" fill="#12455b"/>
+  </g>
+  <path stroke="#fff" stroke-width="3" d="M0 90h320"/>
+</svg>

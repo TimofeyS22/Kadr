@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <defs><linearGradient id="dawn" x2="0" y2="1"><stop stop-color="#e96a52"/><stop offset="1" stop-color="#ffe4a4"/></linearGradient></defs>
+  <path fill="url(#dawn)" d="M0 0h320v110H0z"/>
+  <circle cx="181" cy="75" r="49" fill="#fff3bd"/>
+  <path d="M0 84 47 64 93 94 129 85 168 102 204 89 229 94 269 60 320 76V180H0" fill="#bf5950"/>
+  <path d="M0 51 43 46 57 52 69 83 132 103 191 105 240 89 273 44 320 33V180H0" fill="#7c3844"/>
+  <path d="M43 46 46 81 36 76 54 98 93 110H132L69 83 57 52ZM273 44 260 81 275 72 253 102 206 105 240 89Z" fill="#e16b4e"/>
+  <path d="M0 100h320v80H0z" fill="#e28a5c"/>
+  <path d="M0 100 131 109 0 122M320 124 212 106 320 111" fill="#9d4546"/>
+  <path d="M157 100h6l109 80H46Z" fill="#40293f"/>
+  <path d="m156 102-91 78h9zm8 0 91 78h-9z" fill="#ffc482"/>
+  <path d="M159 108h2v7h-2zm-1 17h4l1 14h-6zm-2 29h8l2 26h-12" fill="#ffda76"/>
+  <path stroke="#fff3d3" stroke-width="3" fill="none" d="M26 46V26h20M294 134v20h-20M46 154H26v-20"/>
+</svg>
