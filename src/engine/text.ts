@@ -303,7 +303,7 @@ export class TextRasterizer {
       roles, highlight: clip.highlight ?? '#ffffff', emphasis: clip.highlight ? clip.emphasis : undefined,
       motion: clip.motion ?? 'none', reveal: !!clip.reveal, enter: roles.some((r) => r.enter || r.big) ? st.enter : 1,
     };
-    const key = [words, roles.map((r) => [r.lit, +r.box, +r.underline, +r.big, +r.dim, +r.enter].join('')), n, look.enter, clip.style, clip.highlight, look.emphasis ?? '', look.motion, look.reveal, W, H, mask];
+    const key: unknown[] = [words, roles.map((r) => [r.lit, +r.box, +r.underline, +r.big, +r.dim, +r.enter].join('')), n, look.enter, clip.style, clip.highlight, look.emphasis ?? '', look.motion, look.reveal, W, H, mask];
     if (clip.fitLongWords === true) key.push({ fitLongWords: true });
     return this.cached(key, () => this.render([words], oneLook(clip.style), W, H, look, n, mask, undefined, clip.fitLongWords === true));
   }
