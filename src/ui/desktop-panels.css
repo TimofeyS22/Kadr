@@ -42,19 +42,40 @@
   .ck-editor > .ck-panel .ck-chips[data-even]:not([data-even='dense']) .ck-chip { white-space: normal; overflow-wrap: anywhere; }
   .ck-editor > .ck-panel textarea:is(.ck-panel-text, .ck-panel-script) { resize: vertical; }
 
-  .ck-editor > .ck-sheet-layer:has(.ck-editor-media) > .ck-sheet {
+  .ck-editor > .ck-sheet-layer:has(:is(.ck-editor-media, .ck-editor-all)) > .ck-sheet {
     inset: 0;
-    width: min(560px, calc(100% - 2 * var(--space-6)));
+    width: min(var(--desktop-dialog-width, 560px), calc(100% - 2 * var(--space-6)));
     height: fit-content;
     max-height: calc(100% - 2 * var(--space-6));
     margin: auto;
+    padding: 0;
+    border: var(--hairline) solid var(--border-subtle);
     border-radius: var(--radius-sheet);
-    translate: 0 100dvh;
+    overflow: hidden;
+    box-shadow: 0 var(--space-6) calc(2 * var(--space-8)) var(--scrim);
+    opacity: 0;
+    translate: 0 var(--space-2);
+    transition: opacity var(--dur-sheet-out) var(--ease-soft), translate var(--dur-sheet-out) var(--ease-soft);
   }
-
-  .ck-editor > .ck-sheet-layer[data-open='true']:has(.ck-editor-media) > .ck-sheet { translate: 0 0; }
-  .ck-editor > .ck-sheet-layer:has(.ck-editor-media) .ck-sheet-head { flex: none; }
-  .ck-editor > .ck-sheet-layer:has(.ck-editor-media) .ck-sheet-body { min-height: 0; scrollbar-gutter: stable; }
+  .ck-editor > .ck-sheet-layer[data-open='true']:has(:is(.ck-editor-media, .ck-editor-all)) > .ck-sheet {
+    opacity: 1;
+    translate: 0 0;
+  }
+  .ck-editor > .ck-sheet-layer:has(:is(.ck-editor-media, .ck-editor-all)) .ck-sheet-head {
+    flex: none;
+    padding: var(--space-1) var(--space-3) var(--space-1) var(--space-4);
+    border-bottom: var(--hairline) solid var(--border-subtle);
+  }
+  .ck-editor > .ck-sheet-layer:has(:is(.ck-editor-media, .ck-editor-all)) .ck-sheet-body {
+    min-height: 0;
+    padding: var(--space-4);
+    scrollbar-width: thin;
+    scrollbar-color: var(--text-disabled) transparent;
+  }
+  .ck-editor .ck-editor-media { padding-inline: 0; }
+  .ck-editor .ck-editor-media-list li { padding-block: var(--space-1); }
+  .ck-editor .ck-editor-media-list li span { flex: 1; }
+  .ck-editor :is(.ck-sheet-head, .ck-editor-media) .ck-ib:hover:not(:disabled) { background: var(--border-subtle); }
 
   .ck-editor .ck-confirm[open], .ck-editor .ck-editor-card {
     max-height: calc(100dvh - 2 * var(--space-4));
@@ -92,5 +113,31 @@
     border-radius: 0;
     scrollbar-gutter: stable;
     overscroll-behavior: contain;
+  }
+}
+
+@media (pointer: fine) and (min-width: 900px) and (min-height: 521px) {
+  .ck-editor > .ck-panel .ck-panel-head {
+    min-height: calc(var(--touch) + var(--space-3));
+    border-bottom: var(--hairline) solid var(--border-subtle);
+  }
+  .ck-editor > .ck-panel .ck-panel-head .ck-btn:hover:not(:disabled) { background: var(--border-subtle); }
+  .ck-editor > .ck-panel .ck-panel-body {
+    padding-top: var(--space-3);
+    scrollbar-width: thin;
+    scrollbar-color: var(--text-disabled) transparent;
+  }
+  .ck-editor > .ck-panel .ck-values .ck-tabs {
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+  .ck-editor > .ck-panel .ck-values .ck-scale {
+    margin-inline: 0;
+    border: var(--hairline) solid var(--border-subtle);
+    border-radius: var(--radius-control);
+  }
+  .ck-editor > .ck-panel :is(.ck-chip, .ck-quiet, .ck-ib):hover:not(:disabled) { background: var(--border-subtle); }
+  .ck-editor > .ck-panel .ck-switch-row:not([data-disabled]):hover .ck-switch i {
+    box-shadow: 0 0 0 var(--hairline) var(--action-quiet-border);
   }
 }
