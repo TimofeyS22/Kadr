@@ -44,7 +44,7 @@ async function buildSample(name, video) {
   } finally {
     input.dispose();
   }
-  if (decoded.length !== index * frameLength || JSON.stringify(gaps) !== '[[283648,284672],[568320,569344]]') {
+  if (decoded.length !== index * frameLength || !['[[283648,284672],[568320,569344]]', '[[202752,203776],[406528,407552]]'].includes(JSON.stringify(gaps))) {
     throw new Error(`${name} did not reproduce the fixture's two authored pauses: ${JSON.stringify(gaps)}`);
   }
   return {
@@ -79,7 +79,8 @@ try {
           project.tracks.push({ id: 'fx-solo-like', kind: 'audio', clips: [createAudioClip(asset)] });
           const pool = new MediaPool(16);
           const signal = new AbortController().signal;
-          const seek = 5.8;
+          const ru = gaps[0][0] === 202752;
+          const seek = ru ? 4.1 : 5.8;
           const preview = new Float32Array(Math.round((duration - seek) * rate));
           const exported = new Float32Array(duration * rate);
           const exportMix = new AudioWindowMix(project, pool, rate, signal, 2);
@@ -102,7 +103,8 @@ try {
             pool.dispose();
           }
           const reference = new Float32Array(bytes(truth).buffer);
-          const windows = [[rate, 4 * rate], [6.2 * rate, 10 * rate], [11.87 * rate, 11.99 * rate]];
+          const windows = (ru ? [[1, 4], [4.4, 7.8], [8.7, 11.9]] : [[1, 4], [6.2, 10], [11.87, 11.99]])
+            .map(pair => pair.map(seconds => Math.round(seconds * rate)));
           const measure = (samples, points, offset = 0) => points.map(([from, to]) => {
             const estimate = (lag) => {
               let energy = 0, error = 0;
