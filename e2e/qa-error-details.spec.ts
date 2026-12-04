@@ -82,7 +82,6 @@ test('a file that cannot be added: the toast names it, its Details do not', asyn
 
 test('Q-2: a missing font module on project reopen offers recovery and keeps the error details', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'WebKit can reuse the module on reload and bypass the controlled network denial');
-  test.setTimeout(20_000);
   const module = /\/assets\/customFonts-[\w-]+\.js$/;
   let denyFont = false;
   let returned404 = false;
