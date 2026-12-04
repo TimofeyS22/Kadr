@@ -1,6 +1,6 @@
 // Auto-captions client: mixes the timeline sound to 16 kHz mono, cuts it into ≤30 s chunks at the
 // quietest moments (so words are not split), and transcribes the chunks in the ASR worker.
-import { DEFAULT_VAD, GIGAAM_VAD, alignToSpeech, captionSource, clipToRanges, dropArtifacts, normalizeRanges, speechOnset, speechWindows, vadSegments, wordsInSpeech } from '../core/captions';
+import { DEFAULT_VAD, GIGAAM_VAD, alignToSpeech, captionSource, clipToRanges, dropArtifacts, normalizeRanges, speechOnset, speechWindows, vadInput, vadSegments, wordsInSpeech } from '../core/captions';
 import { liftGain } from '../core/speechLevel';
 import { russianVerdict, type RussianReading } from '../core/speechLanguage';
 import { projectDuration, soundAssetId } from '../core/timeline';
@@ -583,12 +583,12 @@ async function transcribeWith(
   // Whisper invents text over music and silence, so only speech found by the VAD is transcribed.
   onProgress({ phase: 'listen' });
   const FRAME = 512;
-  const probs = new Float32Array(Math.floor(audio.length / FRAME));
+  const probs = new Float32Array(Math.ceil(audio.length / FRAME));
   for (const [from, to] of parts) {
     // Each part from a frame boundary, with a detector that starts fresh: what came before the part is not its past.
     const f0 = Math.floor((from * SR) / FRAME), f1 = Math.min(probs.length, Math.ceil((to * SR) / FRAME));
     if (f1 <= f0) continue;
-    const vad = await request(speechWorker(), { type: 'vad', id: 0, audio: audio.slice(f0 * FRAME, f1 * FRAME) }, undefined, signal);
+    const vad = await request(speechWorker(), { type: 'vad', id: 0, audio: vadInput(audio, FRAME, f0, f1) }, undefined, signal);
     if (vad.type === 'error') throw engineError(vad.message, 'Speech detection failed. Try again; the details are under “Details”.');
     if (vad.type === 'vad') probs.set(vad.probs.subarray(0, f1 - f0), f0);
   }
@@ -596,7 +596,7 @@ async function transcribeWith(
   // over music; CTC models do not).
   let speech: [number, number][] = [], windows: [number, number][] = [];
   function segment() {
-    const found = vadSegments(probs, FRAME / SR, isRussian(engine) ? GIGAAM_VAD : DEFAULT_VAD);
+    const found = vadSegments(probs, FRAME / SR, isRussian(engine) ? GIGAAM_VAD : DEFAULT_VAD, audio.length / SR);
     speech = ranges ? clipToRanges(found, parts) : found; // the detector's padding does not reach outside a part
     windows = speechWindows(speech);
   }

@@ -292,14 +292,21 @@ export const DEFAULT_VAD: VadOptions = { on: 0.5, off: 0.35, minSpeech: 0.25, mi
  */
 export const GIGAAM_VAD: VadOptions = { on: 0.25, off: 0.15, minSpeech: 0.25, minSilence: 1.5, pad: 0.8 };
 
+/** A transferable VAD input, padded with zeros only where the last frame extends beyond the audio. */
+export function vadInput(audio: Float32Array, frame: number, first: number, last: number): Float32Array<ArrayBuffer> {
+  const input = new Float32Array((last - first) * frame);
+  input.set(audio.subarray(first * frame, last * frame));
+  return input;
+}
+
 /** Speech segments (seconds) from per-frame speech probabilities, with hysteresis and padding. */
-export function vadSegments(probs: Float32Array, frame: number, o: VadOptions = DEFAULT_VAD): [number, number][] {
+export function vadSegments(probs: Float32Array, frame: number, o: VadOptions = DEFAULT_VAD, duration = probs.length * frame): [number, number][] {
   const raw: [number, number][] = [];
   let start = -1;
   for (let i = 0; i <= probs.length; i++) {
     const p = i < probs.length ? probs[i] : 0;
     if (start < 0 && p >= o.on) start = i;
-    else if (start >= 0 && p < o.off) { raw.push([start * frame, i * frame]); start = -1; }
+    else if (start >= 0 && p < o.off) { raw.push([start * frame, Math.min(duration, i * frame)]); start = -1; }
   }
   const merged: [number, number][] = [];
   for (const s of raw) {
@@ -307,8 +314,7 @@ export function vadSegments(probs: Float32Array, frame: number, o: VadOptions = 
     if (last && s[0] - last[1] < o.minSilence) last[1] = s[1];
     else merged.push([...s]);
   }
-  const end = probs.length * frame;
-  return merged.filter(([a, b]) => b - a >= o.minSpeech).map(([a, b]) => [Math.max(0, a - o.pad), Math.min(end, b + o.pad)]);
+  return merged.filter(([a, b]) => b - a >= o.minSpeech).map(([a, b]) => [Math.max(0, a - o.pad), Math.min(duration, b + o.pad)]);
 }
 
 /** Groups speech segments into transcription windows no longer than `max` seconds. */
@@ -317,8 +323,11 @@ export function speechWindows(segments: [number, number][], max = 28): [number, 
   for (const [a, b] of segments) {
     const last = out[out.length - 1];
     if (last && b - last[0] <= max) last[1] = b;
-    else {
-      for (let s = a; s < b; s += max) out.push([s, Math.min(b, s + max)]); // very long speech is split
+    else for (let start = a; start < b;) {
+      // A few milliseconds in their own window give the last word too little context.
+      const end = b - start <= max ? b : Math.min(start + max, b - Math.min(1, max / 2));
+      out.push([start, end]);
+      start = end;
     }
   }
   return out;

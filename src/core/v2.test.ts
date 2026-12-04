@@ -343,7 +343,7 @@ import { projectDuration as projectDurationOf, projectDuration } from './timelin
 
 import { createImageClip } from './defaults';
 
-import { GIGAAM_VAD, speechWindows, vadSegments, wordsInSpeech } from './captions';
+import { GIGAAM_VAD, speechWindows, vadInput, vadSegments, wordsInSpeech } from './captions';
 
 describe('speech detection for captions', () => {
   it('turns probabilities into padded speech segments with hysteresis', () => {
@@ -377,11 +377,29 @@ describe('speech detection for captions', () => {
     expect(vadSegments(probs, f, GIGAAM_VAD)).toHaveLength(1);
   });
 
+  it('uses the real duration of the final VAD frame before testing the minimum speech length', () => {
+    const probs = new Float32Array(8).fill(0.75);
+    expect(vadSegments(probs, 0.032, GIGAAM_VAD, 0.24)).toEqual([]);
+    expect(vadSegments(probs, 0.032, GIGAAM_VAD, 0.25)).toEqual([[0, 0.25]]);
+  });
+
+  it('passes every final sample to VAD and pads only the worker input', () => {
+    const audio = Float32Array.from([1, 2, 3, 4, 5, 6, 7]);
+    expect(vadInput(audio, 4, 0, 1)).toEqual(Float32Array.from([1, 2, 3, 4]));
+    expect(vadInput(audio, 4, 1, 2)).toEqual(Float32Array.from([5, 6, 7, 0]));
+    expect(audio).toEqual(Float32Array.from([1, 2, 3, 4, 5, 6, 7]));
+  });
+
   it('groups speech into ≤ 28 s windows and filters words outside speech', () => {
     expect(speechWindows([[0, 5], [10, 20], [25, 40]])).toEqual([[0, 20], [25, 40]]);
     expect(speechWindows([[0, 60]])).toEqual([[0, 28], [28, 56], [56, 60]]);
     const kept = wordsInSpeech([w(1, 1.5, 'real'), w(12, 12.4, 'invented')], [[0, 3]]);
     expect(kept.map((x) => x.text)).toEqual(['real']);
+  });
+
+  it('leaves the final word some context when a long segment just exceeds a window', () => {
+    expect(speechWindows([[0, 28.01]])).toEqual([[0, 27.01], [27.01, 28.01]]);
+    expect(speechWindows([[0, 56.01]])).toEqual([[0, 28], [28, 55.01], [55.01, 56.01]]);
   });
 });
 
