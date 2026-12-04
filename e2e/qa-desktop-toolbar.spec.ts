@@ -123,17 +123,65 @@ test.describe('fine-pointer tools', () => {
   }
 });
 
-test('phone retains the scrolling ribbon and bottom-sheet catalog', async ({ page }, info) => {
-  await openProject(page, 'en', 'New project');
-  const ribbon = toolbar(page);
-  const scroller = ribbon.locator('.ck-ribbon-tools');
-  await expect(scroller).toHaveCSS('overflow-x', 'auto');
-  expect(await scroller.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
-  await page.screenshot({ path: info.outputPath('mobile-ribbon.png') });
-  await tool(ribbon, 'All tools').click();
-  const catalog = page.getByRole('dialog', { name: 'All tools' });
-  await expect(catalog.getByRole('heading')).toHaveCount(1); // only the sheet title
-  await expect(catalog.getByRole('button')).toHaveCount(13);
-  await expect(catalog).toHaveCSS('bottom', '0px');
-  await page.screenshot({ path: info.outputPath('mobile-catalog.png'), animations: 'disabled' });
-});
+for (const locale of ['en', 'ru'] as const) {
+  test(`phone retains the scrolling ribbon and bottom-sheet catalog (${locale})`, async ({ page }, info) => {
+    const t = (key: string) => locale === 'ru' ? RU[key] ?? key : key;
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openProject(page, locale, t('New project'));
+    const ribbon = toolbar(page);
+    const scroller = ribbon.locator('.ck-ribbon-tools');
+    const all = tool(ribbon, t('All tools'));
+    const canvas = tool(scroller, t('Canvas'));
+    await expect(scroller).toHaveCSS('overflow-x', 'auto');
+    expect(await scroller.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    await expect(canvas).not.toBeInViewport();
+    await expect(all).toBeInViewport({ ratio: 0.99 });
+    await page.screenshot({ path: info.outputPath('mobile-ribbon.png') });
+
+    await all.tap();
+    const catalog = page.getByRole('dialog', { name: t('All tools'), exact: true });
+    const close = tool(catalog, t('Close'));
+    const names = locale === 'ru'
+      ? ['Рилс в 1 тап', 'Медиа', 'Субтитры', 'Текст', 'Музыка', 'Наложение',
+        'Стикеры', 'Эффекты', 'Звук', 'Камера', 'Запись', 'Холст']
+      : ['Reel in 1 tap', 'Media', 'Captions', 'Text', 'Music', 'Overlay',
+        'Stickers', 'Sounds', 'Audio', 'Camera', 'Record', 'Canvas'];
+    await expect(catalog.getByRole('heading')).toHaveCount(1); // only the sheet title
+    await expect(catalog.getByRole('button')).toHaveCount(names.length + 1);
+    for (const name of names) await expect(tool(catalog, name)).toBeVisible();
+    await expect(catalog).toHaveCSS('bottom', '0px');
+
+    const body = catalog.locator('.ck-sheet-body');
+    const layout = await body.evaluate(el => {
+      const { left, right } = el.getBoundingClientRect();
+      const buttons = [...el.querySelectorAll('button')];
+      const boxes = buttons.map(button => button.getBoundingClientRect());
+      const labels = buttons.flatMap(button => [...button.querySelectorAll('span:not(.ck-sr)')]);
+      return {
+        outsideBody: boxes.some(box => box.left < left - 0.5 || box.right > right + 0.5),
+        overlap: boxes.some((box, i) => boxes.slice(0, i).some(other =>
+          Math.min(box.right, other.right) - Math.max(box.left, other.left) > 0.5
+          && Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > 0.5)),
+        clippedLabels: labels.filter(label => label.scrollWidth > label.clientWidth + 1
+          || label.scrollHeight > label.clientHeight + 1).map(label => label.textContent),
+        horizontalOverflow: el.scrollWidth - el.clientWidth,
+        pageOverflow: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    expect(layout).toEqual({ outsideBody: false, overlap: false, clippedLabels: [], horizontalOverflow: 0, pageOverflow: 0 });
+    await page.screenshot({ path: info.outputPath('mobile-catalog.png'), animations: 'disabled' });
+
+    const catalogCanvas = tool(catalog, t('Canvas'));
+    await catalogCanvas.scrollIntoViewIfNeeded();
+    await expect(catalogCanvas).toBeInViewport({ ratio: 0.99 });
+    await expect(close).toBeInViewport({ ratio: 0.99 });
+    await close.tap();
+    await expect(catalog).toBeHidden();
+
+    await canvas.scrollIntoViewIfNeeded();
+    await expect(canvas).toBeInViewport({ ratio: 0.99 });
+    await expect(all).toBeInViewport({ ratio: 0.99 });
+    await canvas.tap();
+    await expect(page.getByRole('dialog', { name: t('Canvas'), exact: true })).toBeVisible();
+  });
+}
