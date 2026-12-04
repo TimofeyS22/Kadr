@@ -1,6 +1,7 @@
 // Auto-captions client: mixes the timeline sound to 16 kHz mono, cuts it into ≤30 s chunks at the
 // quietest moments (so words are not split), and transcribes the chunks in the ASR worker.
 import { DEFAULT_VAD, GIGAAM_VAD, alignToSpeech, captionSource, clipToRanges, dropArtifacts, normalizeRanges, speechOnset, speechWindows, vadInput, vadSegments, wordsInSpeech } from '../core/captions';
+import { recoverGigaamGaps } from '../core/gigaam';
 import { liftGain } from '../core/speechLevel';
 import { russianVerdict, type RussianReading } from '../core/speechLanguage';
 import { projectDuration, soundAssetId } from '../core/timeline';
@@ -324,6 +325,8 @@ const IDLE_MS = 60_000;
  * 29 s (20 s without a byte, then a 9 s pause before the next try), and each try and each megabyte is a word from it.
  */
 const DOWNLOAD_QUIET_MS = 45_000;
+/** An optional short-window retry must give back the ready transcript if its worker stops responding. */
+const GIGAAM_GAP_TIMEOUT_MS = 15_000;
 let inFlight = 0;
 let idle: ReturnType<typeof setTimeout> | undefined;
 /** The screen stays on while the worker downloads or listens (a dark phone suspends the page, docs/12 stage 2). */
@@ -362,7 +365,9 @@ function request(w: Worker, msg: AsrRequest, onDownload?: (loaded: number, total
   return new Promise((resolve, reject) => {
     const id = (msg.id = ++seq);
     let settled = false;
+    let gapDeadline: ReturnType<typeof setTimeout> | undefined;
     const done = () => {
+      clearTimeout(gapDeadline);
       w.removeEventListener('message', onMessage); w.removeEventListener('error', onError); signal?.removeEventListener('abort', onAbort);
       flights.get(w)?.delete(ended);
       if (settled) return;
@@ -381,6 +386,7 @@ function request(w: Worker, msg: AsrRequest, onDownload?: (loaded: number, total
     const onError = (e: ErrorEvent) => {
       done();
       if (worker === w) worker = null; // a new one next time
+      if (msg.type === 'gigaam-gap') { reject(new Error(e.message)); return; }
       if (!navigator.onLine) {
         reject(new MediaError('No internet. The speech model ({mb} MB) downloads once; after that captions work offline.', { mb: msg.type === 'load' ? ASR_MODELS[msg.model].mb : 0 }));
         return;
@@ -403,7 +409,7 @@ function request(w: Worker, msg: AsrRequest, onDownload?: (loaded: number, total
       if (r.type === 'error') {
         retire(w);
         // ONNX Runtime could not import its own files: a deploy removed them under this tab (docs/12).
-        if (isStaleCode(r.message)) { cancellable(); void newerVersionDeployed().then((updated) => { if (updated) reloadIntoUpdate(true); resolve(r); }); return; }
+        if (msg.type !== 'gigaam-gap' && isStaleCode(r.message)) { cancellable(); void newerVersionDeployed().then((updated) => { if (updated) reloadIntoUpdate(true); resolve(r); }); return; }
       }
       resolve(r);
     };
@@ -415,6 +421,11 @@ function request(w: Worker, msg: AsrRequest, onDownload?: (loaded: number, total
     w.addEventListener('error', onError);
     if (!flights.has(w)) flights.set(w, new Set());
     flights.get(w)!.add(ended);
+    if (msg.type === 'gigaam-gap') gapDeadline = setTimeout(() => {
+      done();
+      retire(w);
+      reject(new Error('Local GigaAM gap inference timed out'));
+    }, GIGAAM_GAP_TIMEOUT_MS);
     w.postMessage(msg, 'audio' in msg ? [msg.audio.buffer] : []);
   });
 }
@@ -670,12 +681,25 @@ async function transcribeWith(
     const a0 = windows[i][0];
     for (const x of r.words) words.push({ t0: x.t0 + a0, t1: Math.max(x.t0 + 0.05, x.t1) + a0, text: x.text });
   }
+  const primary = alignToSpeech(dropArtifacts(wordsInSpeech(words, speech)), speech, speech.map(([a, b]) => speechOnset(audio, SR, a, b)));
+  const result = engine === 'ru' ? await recoverGigaamGaps(audio, parts, speech, primary, async (chunk) => {
+    const w = worker;
+    if (!w) return null;
+    try {
+      const r = await request(w, { type: 'gigaam-gap', id: 0, audio: chunk }, undefined, signal);
+      if (r.type === 'error') console.warn('GigaAM gap recovery stopped:', r.message);
+      return r.type === 'gigaam-gap' ? r.words : null;
+    } catch (error) {
+      signal.throwIfAborted();
+      console.warn('GigaAM gap recovery stopped:', error);
+      return null;
+    }
+  }, signal) : { words: primary, speech };
   onProgress({ phase: 'transcribe', fraction: 1 });
   return {
-    words: alignToSpeech(dropArtifacts(wordsInSpeech(words, speech)), speech, speech.map(([a, b]) => speechOnset(audio, SR, a, b))),
+    ...result,
     language: windows.length ? language : null,
     detected,
-    speech,
     unreadable,
     engine,
     ranges: ranges ? parts : null,

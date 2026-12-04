@@ -366,8 +366,9 @@ export function dropArtifacts(words: CaptionWord[]): CaptionWord[] {
   return words.filter((_, i) => !drop.has(i));
 }
 
+export const SPEECH_WORD_SLACK = 0.3;
 /** Keeps words whose middle falls inside speech (drops text invented over music or silence). */
-export const wordsInSpeech = (words: CaptionWord[], segments: [number, number][], slack = 0.3): CaptionWord[] =>
+export const wordsInSpeech = (words: CaptionWord[], segments: [number, number][], slack = SPEECH_WORD_SLACK): CaptionWord[] =>
   words.filter((w) => { const m = (w.t0 + w.t1) / 2; return segments.some(([a, b]) => m >= a - slack && m <= b + slack); });
 
 /** Where the voice actually starts inside [from, to): first 10 ms frame louder than 15 % of the segment's peak. */

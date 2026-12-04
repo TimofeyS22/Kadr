@@ -1,6 +1,7 @@
 // GigaAM v3 (Sber, MIT) speech recognition, the model-independent part (v1.4): log-mel features exactly as the
 // model was trained on, and greedy CTC decoding into timed words. Mirrors onnx-asr's GigaamPreprocessorNumpy
 // ('gigaam_v3') and _AsrWithCtcDecoding, which are the reference the unit tests compare with.
+import { SPEECH_WORD_SLACK } from './captions';
 import type { CaptionWord } from './types';
 
 export const GIGAAM_SR = 16000;
@@ -83,13 +84,18 @@ export interface CtcResult {
   confidence: number;
   /** Letters and digits recognized: next to the confidence, tells speech the model understood from noise. */
   chars: number;
+  /** Arithmetic mean of non-blank frame posteriors within each word, computed for gap recovery only. */
+  wordPosteriors?: number[];
 }
 
 const hasText = (s: string) => /[\p{L}\p{N}]/u.test(s);
 
 /** Greedy CTC over log-probabilities [frames × classes]: repeats collapse, blanks separate. `frameS`: seconds per frame. */
-export function ctcDecode(logProbs: Float32Array, frames: number, classes: number, vocab: CtcVocab, frameS = GIGAAM_FRAME_S): CtcResult {
+export function ctcDecode(
+  logProbs: Float32Array, frames: number, classes: number, vocab: CtcVocab, frameS = GIGAAM_FRAME_S, scoreWords = false,
+): CtcResult {
   const words: CaptionWord[] = [];
+  const posteriors = scoreWords ? new Float32Array(frames).fill(-1) : null;
   let cur: CaptionWord | null = null;
   let prev = vocab.blank, sum = 0, emitted = 0, chars = 0;
   const finish = () => {
@@ -103,6 +109,7 @@ export function ctcDecode(logProbs: Float32Array, frames: number, classes: numbe
     let best = 0, bv = -Infinity;
     for (let c = 0, o = t * classes; c < classes; c++) if (logProbs[o + c] > bv) { bv = logProbs[o + c]; best = c; }
     if (best !== vocab.blank) {
+      if (posteriors) posteriors[t] = Math.exp(bv);
       sum += bv; emitted++;
       if (best !== prev) {
         const token = vocab.tokens[best] ?? '';
@@ -115,5 +122,82 @@ export function ctcDecode(logProbs: Float32Array, frames: number, classes: numbe
     prev = best;
   }
   finish();
-  return { words, confidence: emitted ? Math.exp(sum / emitted) : 0, chars };
+  const result: CtcResult = { words, confidence: emitted ? Math.exp(sum / emitted) : 0, chars };
+  if (posteriors) {
+    result.wordPosteriors = words.map(({ t0, t1 }) => {
+      let total = 0, count = 0;
+      for (let t = Math.round(t0 / frameS); t < Math.round(t1 / frameS); t++) {
+        if (posteriors[t] >= 0) { total += posteriors[t]; count++; }
+      }
+      return count ? total / count : 0;
+    });
+  }
+  return result;
+}
+
+export type GigaamGapWord = CaptionWord & { posterior: number };
+const GAP_CONTEXT = GIGAAM_SR / 2;
+const MAX_GAP = 5 * GIGAAM_SR;
+export const MAX_GIGAAM_GAP_INPUT = MAX_GAP + 2 * GAP_CONTEXT;
+
+/** Recheck uncovered gaps between VAD intervals, using the same acceptance thresholds as server GigaAM. */
+export async function recoverGigaamGaps(
+  audio: Float32Array, parts: [number, number][], speech: [number, number][], words: CaptionWord[],
+  recognize: (audio: Float32Array<ArrayBuffer>) => Promise<GigaamGapWord[] | null>, signal: AbortSignal,
+): Promise<{ words: CaptionWord[]; speech: [number, number][] }> {
+  const recovered: CaptionWord[] = [];
+  const intervals: [number, number][] = [];
+  const selectedSamples = parts.reduce((sum, [a, b]) => sum + Math.round((b - a) * GIGAAM_SR), 0);
+  let budget = Math.min(Math.floor(selectedSamples / 5), 20 * GIGAAM_SR);
+  let part = 0;
+  for (let i = 1; i < speech.length && budget >= GIGAAM_SR; i++) {
+    signal.throwIfAborted();
+    const gapStart = speech[i - 1][1], gapEnd = speech[i][0];
+    const gapSize = Math.round((gapEnd - gapStart) * GIGAAM_SR);
+    if (gapSize < GIGAAM_SR || gapSize > MAX_GAP) continue;
+    while (part < parts.length && parts[part][1] <= gapStart) part++;
+    const range = parts[part];
+    if (!range || gapStart <= range[0] || gapEnd >= range[1]) continue;
+    // VAD slack can retain a neighboring word whose timestamp extends into the gap.
+    let from = gapStart, to = gapEnd;
+    for (const word of words) {
+      if (word.t0 >= gapEnd || word.t1 <= gapStart) continue;
+      const middle = (word.t0 + word.t1) / 2;
+      if (word.t0 <= gapStart || middle <= gapStart + SPEECH_WORD_SLACK) from = Math.max(from, word.t1);
+      else if (word.t1 >= gapEnd || middle >= gapEnd - SPEECH_WORD_SLACK) to = Math.min(to, word.t0);
+      else { from = to; break; }
+    }
+    const first = Math.round(from * GIGAAM_SR), last = Math.round(to * GIGAAM_SR);
+    if (last - first < GIGAAM_SR) continue;
+    const start = Math.max(Math.ceil(range[0] * GIGAAM_SR), first - GAP_CONTEXT);
+    const end = Math.min(audio.length, Math.floor(range[1] * GIGAAM_SR), last + GAP_CONTEXT);
+    if (end - start > budget) continue;
+    budget -= end - start;
+    const retry = await recognize(audio.slice(start, end));
+    signal.throwIfAborted();
+    if (!retry) break; // an optional retry failed; keep the primary result
+    const offset = start / GIGAAM_SR;
+    const phrase: CaptionWord[] = [];
+    let total = 0, lowest = 1;
+    for (const word of retry) {
+      const start = offset + word.t0, end = offset + word.t1;
+      // The right context may contain punctuation belonging to a word that began inside the gap.
+      const middle = (start + end) / 2;
+      if (middle <= from || start >= to || (from > gapStart && start < from) ||
+        (to < gapEnd && middle >= to) || !hasText(word.text)) continue;
+      const t0 = Math.max(from, start), t1 = Math.min(to, Math.max(t0 + 0.05, end));
+      if (!(t1 > t0)) continue;
+      phrase.push({ text: word.text, t0, t1 });
+      lowest = Math.min(lowest, word.posterior);
+      total += word.posterior;
+    }
+    if (phrase.length >= 3 && lowest >= 0.8 && total / phrase.length >= 0.9) {
+      recovered.push(...phrase);
+      intervals.push([phrase[0].t0, phrase[phrase.length - 1].t1]);
+    }
+  }
+  return recovered.length ? {
+    words: [...words, ...recovered].sort((a, b) => a.t0 - b.t0),
+    speech: [...speech, ...intervals].sort((a, b) => a[0] - b[0]),
+  } : { words, speech };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GIGAAM_FRAME_S, ctcDecode, gigaamFeatures, parseCtcVocab } from './gigaam';
+import { GIGAAM_FRAME_S, GIGAAM_SR, ctcDecode, gigaamFeatures, parseCtcVocab, recoverGigaamGaps } from './gigaam';
 
 describe('GigaAM features', () => {
   it('match the reference preprocessor (onnx-asr gigaam_v3) to 1e-3', () => {
@@ -56,5 +56,66 @@ describe('CTC decoding', () => {
     const r = ctcDecode(frames([6, 6, 6]), 3, 7, vocab);
     expect(r.words).toEqual([]);
     expect(r.confidence).toBe(0);
+  });
+
+  it('scores each word using repeated non-blank frames and attached punctuation', () => {
+    const ids = [5, 5, 6, 1, 2, 6, 3, 4];
+    const lp = frames(ids);
+    [0.98, 0.6, 0.55, 0.99, 0.91, 0.65, 0.94, 0.98].forEach((posterior, t) => {
+      lp[t * 7 + ids[t]] = Math.log(posterior);
+    });
+    const result = ctcDecode(lp, ids.length, 7, vocab, GIGAAM_FRAME_S, true);
+    expect(result.words.map((word) => word.text)).toEqual(['мир,', 'привет']);
+    expect(result.wordPosteriors?.[0]).toBeCloseTo((0.98 + 0.6 + 0.99 + 0.91) / 4, 6);
+    expect(result.wordPosteriors?.[1]).toBeCloseTo((0.94 + 0.98) / 2, 6);
+  });
+});
+
+describe('GigaAM gap input limits', () => {
+  it('leaves a gap alone when a previously accepted word lies within its interior', async () => {
+    const speech: [number, number][] = [[0, 1], [6, 8]];
+    const words = [{ text: 'слово', t0: 4, t1: 4.2 }];
+    const result = await recoverGigaamGaps(new Float32Array(40 * GIGAAM_SR), [[0, 40]], speech, words, async () => {
+      throw new Error('an occupied gap must not be read again');
+    }, new AbortController().signal);
+    expect(result).toEqual({ words, speech });
+  });
+
+  it.each([[100, 35, [6]], [100, 100, [6, 6, 6]], [100, 16, [3]]])(
+    'caps retries of a %i s timeline and a %i s selection in samples, including context',
+    async (duration, selected, expected) => {
+      const short: [number, number][] = [[0, 0.5], [2.5, 3], [9, 10], [14, 16]];
+      const adjacent: [number, number][] = [[0, 1], [6, 7], [12, 13], [18, 19], [24, 25]];
+      const chunks: number[] = [];
+      await recoverGigaamGaps(new Float32Array(duration * GIGAAM_SR), [[0, selected]], selected === 16 ? short : adjacent, [],
+        async (chunk) => { chunks.push(chunk.length); return []; }, new AbortController().signal);
+      expect(chunks).toEqual(expected.map((seconds) => seconds * GIGAAM_SR));
+    },
+  );
+
+  it('clamps both context edges to a selected range and keeps boundary punctuation within the gap', async () => {
+    const result = await recoverGigaamGaps(new Float32Array(40 * GIGAAM_SR), [[7.75, 12.25], [20, 40]], [[7.8, 8], [12, 12.2]], [], async (chunk) => {
+      expect(chunk.length).toBe(4.5 * GIGAAM_SR);
+      return [
+        { text: 'до', t0: 0, t1: 0.2, posterior: 1 },
+        { text: 'раз', t0: 0.2, t1: 1, posterior: 0.99 },
+        { text: 'два', t0: 2, t1: 3, posterior: 0.99 },
+        { text: 'три.', t0: 4, t1: 4.5, posterior: 0.99 },
+      ];
+    }, new AbortController().signal);
+    expect(result.words.map((word) => [word.text, word.t0, word.t1])).toEqual([
+      ['раз', 8, 8.75], ['два', 9.75, 10.75], ['три.', 11.75, 12],
+    ]);
+  });
+
+  it('checks cancellation before moving on to another gap', async () => {
+    const controller = new AbortController();
+    let runs = 0;
+    await expect(recoverGigaamGaps(new Float32Array(40 * GIGAAM_SR), [[0, 40]], [[0, 1], [3, 4], [6, 7]], [], async () => {
+      runs++;
+      controller.abort();
+      return [];
+    }, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(runs).toBe(1);
   });
 });

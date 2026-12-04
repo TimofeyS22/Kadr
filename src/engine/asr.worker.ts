@@ -5,7 +5,7 @@ import { AutoModel, Tensor, env, pipeline, type AutomaticSpeechRecognitionPipeli
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { NEMO_FRAME_S, nemoFeatures } from '../core/fastconformer';
-import { ctcDecode, gigaamFeatures, parseCtcVocab, type CtcVocab } from '../core/gigaam';
+import { GIGAAM_FRAME_S, MAX_GIGAAM_GAP_INPUT, ctcDecode, gigaamFeatures, parseCtcVocab, type CtcResult, type CtcVocab, type GigaamGapWord } from '../core/gigaam';
 import { alignScript, type ScriptCaptions } from '../core/script';
 import type { CaptionWord } from '../core/types';
 import { SPEECH_REPOS, absentOnSite, downloadDiag, ensureFile, isLarge, isModelFileName, keptFile, legacySmall, mirrored, modelHosts, modelKey, onStorageTrouble, probeAnswer, setModelHosts, smallFile, startDownloadDiag, type DownloadDiag } from './modelFiles';
@@ -23,6 +23,7 @@ type CtcModel = Extract<AsrModel, 'ru' | 'ru-fast'>;
 export type AsrRequest =
   | { type: 'load'; id: number; model: AsrModel }
   | { type: 'transcribe'; id: number; audio: Float32Array; language: string | null; model: AsrModel }
+  | { type: 'gigaam-gap'; id: number; audio: Float32Array }
   | { type: 'detect'; id: number; audio: Float32Array; candidates: string[]; model: AsrModel }
   | { type: 'align'; id: number; script: string; words: CaptionWord[]; speech: [number, number][] }
   | { type: 'vad'; id: number; audio: Float32Array }
@@ -36,6 +37,7 @@ export type AsrResponse =
   /** What the download of this load did, sent before its `ready` or `error` when anything came from the network. */
   | ({ type: 'diag'; id: number; quotaMb: number | null; usedMb: number | null; persisted: boolean | null } & DownloadDiag)
   | { type: 'result'; id: number; words: { t0: number; t1: number; text: string }[]; confidence?: number; chars?: number }
+  | { type: 'gigaam-gap'; id: number; words: GigaamGapWord[] | null }
   | { type: 'vad'; id: number; probs: Float32Array }
   | { type: 'language'; id: number; code: string; p: number }
   | { type: 'aligned'; id: number; result: ScriptCaptions | null }
@@ -179,7 +181,8 @@ const CTC: Record<CtcModel, { repo: string; rev: string; file: string; vocab: st
   'ru-fast': { repo: SPEECH_REPOS['ru-fast'], rev: 'fb6753736c56de3259d78a26a488548c84b9dccb', file: 'model.int8', vocab: 'vocab.txt' },
 };
 type Ctc = ((inputs: Record<string, Tensor>) => Promise<Record<string, Tensor>>) & { dispose(): Promise<unknown> };
-let ctc: { model: CtcModel; ready: Promise<{ run: Ctc; vocab: CtcVocab }> } | null = null;
+type CtcSession = { run: Ctc; vocab: CtcVocab };
+let ctc: { model: CtcModel; ready: Promise<CtcSession> } | null = null;
 
 const texts = smallCache(own('kadr-models'));
 /** A small file from a model repo, kept in the Cache API so captions work offline after the first time. */
@@ -192,7 +195,7 @@ async function cachedText(key: string): Promise<string> {
   return res.text();
 }
 
-function loadCtc(model: CtcModel, id = 0): Promise<{ run: Ctc; vocab: CtcVocab }> {
+function loadCtc(model: CtcModel, id = 0): Promise<CtcSession> {
   if (ctc?.model === model) return ctc.ready;
   releaseCtc();
   const prev = asr;
@@ -217,24 +220,31 @@ function releaseCtc(): void {
   ctc = null;
 }
 
-/** A Russian CTC model on ≤ 30 s of 16 kHz audio: timed words, and how sure it was (low on speech in other languages). */
-async function ctcTranscribe(model: CtcModel, audio: Float32Array): Promise<{ words: CaptionWord[]; confidence: number; chars: number }> {
-  const { run, vocab } = await loadCtc(model);
-  const none = { words: [], confidence: 0, chars: 0 };
-  if (model === 'ru') {
-    const { data, frames } = gigaamFeatures(audio);
-    if (!frames) return none;
-    const { log_probs: lp } = await run({
-      features: new Tensor('float32', data, [1, 64, frames]),
-      feature_lengths: new Tensor('int64', BigInt64Array.from([BigInt(frames)]), [1]),
-    });
+async function gigaamTranscribe({ run, vocab }: CtcSession, audio: Float32Array, scoreWords = false): Promise<CtcResult> {
+  const { data, frames } = gigaamFeatures(audio);
+  if (!frames) return { words: [], confidence: 0, chars: 0 };
+  const features = new Tensor('float32', data, [1, 64, frames]);
+  const feature_lengths = new Tensor('int64', BigInt64Array.from([BigInt(frames)]), [1]);
+  let output: Record<string, Tensor> | undefined;
+  try {
+    output = await run({ features, feature_lengths });
+    const lp = output.log_probs;
     const [, steps, classes] = lp.dims;
-    const r = ctcDecode(lp.data as Float32Array, steps, classes, vocab);
-    lp.dispose();
-    return r;
+    return ctcDecode(lp.data as Float32Array, steps, classes, vocab, GIGAAM_FRAME_S, scoreWords);
+  } finally {
+    features.dispose();
+    feature_lengths.dispose();
+    for (const tensor of Object.values(output ?? {})) tensor.dispose();
   }
+}
+
+/** A Russian CTC model on ≤ 30 s of 16 kHz audio: timed words, and how sure it was (low on speech in other languages). */
+async function ctcTranscribe(model: CtcModel, audio: Float32Array): Promise<CtcResult> {
+  const session = await loadCtc(model);
+  if (model === 'ru') return gigaamTranscribe(session, audio);
+  const { run, vocab } = session;
   const { data, frames, length } = nemoFeatures(audio);
-  if (length < 2) return none;
+  if (length < 2) return { words: [], confidence: 0, chars: 0 };
   const { logprobs: lp } = await run({
     audio_signal: new Tensor('float32', data, [1, 80, frames]),
     length: new Tensor('int64', BigInt64Array.from([BigInt(length)]), [1]),
@@ -325,6 +335,18 @@ self.onmessage = async (e: MessageEvent<AsrRequest>) => {
     if (msg.type === 'vad') {
       const probs = await speechProbabilities(msg.audio);
       post({ type: 'vad', id: msg.id, probs }, [probs.buffer]);
+      return;
+    }
+    if (msg.type === 'gigaam-gap') {
+      // Optional recovery uses only the model already working in this worker.
+      if (ctc?.model !== 'ru' || msg.audio.length > MAX_GIGAAM_GAP_INPUT) {
+        post({ type: 'gigaam-gap', id: msg.id, words: null });
+      } else {
+        const { words, wordPosteriors } = msg.audio.some((sample) => sample !== 0)
+          ? await gigaamTranscribe(await ctc.ready, msg.audio, true)
+          : { words: [], wordPosteriors: [] };
+        post({ type: 'gigaam-gap', id: msg.id, words: words.map((word, i) => ({ ...word, posterior: wordPosteriors?.[i] ?? 0 })) });
+      }
       return;
     }
     if (msg.type === 'transcribe' && (msg.model === 'ru' || msg.model === 'ru-fast')) {
