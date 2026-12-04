@@ -2,7 +2,7 @@
 // Every statement here must be true of Kadr today: what runs on the device, what is downloaded and from where, what
 // is kept. The licenses cover what ships in the browser bundle and what the app downloads, with the attributions
 // their licenses ask for. When a dependency, model, font or sample changes, change this file (CLAUDE.md §4).
-import music from '../public/music/music.json';
+import music from '../public/music/music.json' with { type: 'json' };
 import type { Lang } from './tasks.ts';
 
 export type LegalId = 'privacy' | 'licenses';
