@@ -17,7 +17,7 @@ import { matchStreamRange } from './videoRange';
 import { abandon } from './abandon';
 import { encoderDelay } from './encoderDelay';
 import { soundQuality } from './soundBitrate';
-import { correctPixels, decodedAs709, hdrTransfer, sdMatrix } from './hdr';
+import { correctPixels, decodedAs709, hdrForFrame, hdrTransfer, sdMatrix } from './hdr';
 import { letGo } from '../lib/canvas';
 
 export const MAX_REVERSE_S = 60;
@@ -47,10 +47,13 @@ export async function reverseClipSource(p: Project, clip: VideoClip, onProgress:
     if (!video) throw new MediaError('No video in this clip');
     // The reversed file is ordinary SDR video: an HDR signal or a BT.601 video the browser decoded as BT.709 is put right
     // in the pixels, as the compositor does for the clip itself, or the reversed clip would not match it (audit V-243).
-    const hdr = await hdrTransfer(video);
-    const probe = hdr ? null : await new VideoSampleSink(video).getSample(s0);
-    const as601 = decodedAs709(await sdMatrix(video), probe?.colorSpace.matrix);
+    const hdrTrack = await hdrTransfer(video);
+    // CanvasSink hides the decoder's color-space label. Probe BT.2020 HDR as well as SDR.
+    const probe = !hdrTrack || hdrTrack.matrix === 'bt2020-ncl' ? await new VideoSampleSink(video).getSample(s0) : null;
+    const frameMatrix = probe?.colorSpace.matrix;
     probe?.close();
+    const hdr = hdrForFrame(hdrTrack, frameMatrix);
+    const as601 = decodedAs709(await sdMatrix(video), frameMatrix);
     const audio = asset.hasAudio ? await playableAudioTrack(input) : null;
     const dw = await video.getDisplayWidth(), dh = await video.getDisplayHeight();
     const k = Math.min(1, MAX_DIM / Math.max(dw, dh));

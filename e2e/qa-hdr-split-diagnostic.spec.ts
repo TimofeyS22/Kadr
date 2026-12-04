@@ -1,5 +1,6 @@
 // SW-A-5 diagnosis. Run only with SW_A_5=1 to preserve the historical colour limit without adding a default CI gate.
 import { execFileSync } from 'node:child_process';
+import { renameSync } from 'node:fs';
 import { expect } from '@playwright/test';
 import type { Project, VideoClip } from '../src/core/types';
 import { previewAt, storedProject } from './qa-platform-kit';
@@ -8,6 +9,9 @@ import { closeTools, errorToasts, exportAs, fx, importFiles, meanAbsDiff, rgbAt,
 const points = [{ stage: '2x', t: 0.4 }, { stage: 'Reverse', t: 1.4 }];
 const maxCast = 0.8;
 const coordinates = [0.125, 0.375, 0.625, 0.875];
+// The intended SDR values from scripts/make-hdr-frame.py. The independent check catches a shared preview/export cast.
+const reference = [[255, 255, 255], [204, 51, 51], [194, 145, 115], [128, 128, 128]];
+const maxPatchChannelError = 9; // allows the 8-bit HDR decoder, tone mapping of white, and SDR re-encoding
 
 function difference(a: Buffer, b: Buffer) {
   const rgb = [0, 0, 0];
@@ -21,6 +25,14 @@ function patches(rgb: Buffer): number[][] {
     const i = (120 * 135 + col) * 3;
     return Array.from(rgb.subarray(i, i + 3));
   });
+}
+
+function expectReference(rgb: Buffer, label: string) {
+  for (const [patch, channels] of patches(rgb).entries()) {
+    const off = channels.map((value, channel) => Math.abs(value - reference[patch][channel]));
+    expect.soft(Math.max(...off), `${label}: patch ${patch + 1} RGB ${channels}, reference ${reference[patch]}`)
+      .toBeLessThanOrEqual(maxPatchChannelError);
+  }
 }
 
 function tags(file: string) {
@@ -70,6 +82,7 @@ test('SW-A-5: HLG after a split, 2× speed and a reverse, with a strict signed R
   await closeTools(page);
   const source = rgbAt(await previewAt(page, info, 0.6));
   console.log('SW-A-5 original preview patches', JSON.stringify(patches(source)));
+  expectReference(source, 'source preview');
 
   await selectClip(clips.first());
   await scrubTo(page, 1.5, '0:01.5');
@@ -93,9 +106,13 @@ test('SW-A-5: HLG after a split, 2× speed and a reverse, with a strict signed R
   expect(Number(output.format.duration)).toBeCloseTo(2.25, 1);
   const encoderSamples = await page.evaluate(() => (window as unknown as { hdrSplitProbe: { samples: EncoderSample[] } }).hdrSplitProbe.samples);
   console.log('SW-A-5 output', JSON.stringify(output), 'encoder input', JSON.stringify(encoderSamples));
+  expect(encoderSamples.map(({ time }) => time)).toEqual(points.map(({ t }) => t));
   for (const { stage, t } of points) {
     const preview = rgbAt(await previewAt(page, info, t));
-    const photo = rgbAt(await exportAs(page, info, 'Photo', 'Save photo'));
+    const savedPhoto = await exportAs(page, info, 'Photo', 'Save photo');
+    const photoFile = info.outputPath(`photo-${t.toFixed(3)}.jpg`);
+    renameSync(savedPhoto, photoFile);
+    const photo = rgbAt(photoFile);
     const frame = rgbAt(video, Math.round(t * 30));
     const photoCast = difference(preview, photo), videoCast = difference(preview, frame);
     console.log('SW-A-5 sample', JSON.stringify({
@@ -103,6 +120,9 @@ test('SW-A-5: HLG after a split, 2× speed and a reverse, with a strict signed R
       preview: patches(preview), photo: patches(photo), video: patches(frame),
       photoMean: meanAbsDiff(preview, photo), videoMean: meanAbsDiff(preview, frame),
     }));
+    expectReference(preview, `${stage}: preview`);
+    expectReference(photo, `${stage}: photo`);
+    expectReference(frame, `${stage}: video`);
     expect.soft(meanAbsDiff(preview, photo), `${stage}: photo mean`).toBeLessThan(4);
     expect.soft(meanAbsDiff(preview, frame), `${stage}: video mean`).toBeLessThan(6);
     expect.soft(Math.max(...photoCast.map(Math.abs)), `${stage}: photo signed cast`).toBeLessThan(maxCast);

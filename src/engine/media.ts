@@ -5,7 +5,7 @@ import type {
 } from 'mediabunny';
 import { loadMediabunny } from './mediabunny';
 import { openInput } from './source';
-import { correctPixels, decodedAs709, hdrTransfer, sdMatrix, type Hdr } from './hdr';
+import { correctPixels, decodedAs709, hdrForFrame, hdrTransfer, sdMatrix, type HdrFrame, type HdrTrack } from './hdr';
 import type { AssetKind } from '../core/types';
 import { mark } from '../lib/perf';
 import { letGo } from '../lib/canvas';
@@ -170,7 +170,7 @@ async function fitBitmap(bmp: ImageBitmap, maxDim: number): Promise<ImageBitmap>
 export interface StreamFrame {
   canvas: HTMLCanvasElement; timestamp: number; /** false: a keyframe shown while scrubbing */ exact: boolean;
   /** Decoded with the BT.709 matrix though the video is BT.601 (hdr.ts, decodedAs709). */ as601?: boolean;
-  /** The HDR signal the canvas still holds (the compositor turns it into SDR). */ hdr?: Hdr;
+  /** The HDR signal the canvas still holds (the compositor turns it into SDR). */ hdr?: HdrFrame;
 }
 
 /** How a decoder frame turns upright: degrees clockwise, then a mirror (Mediabunny's rotation and flip). */
@@ -183,7 +183,7 @@ export interface Turn { rotation: 0 | 90 | 180 | 270; flip: boolean }
  * made an iPhone export 3× slower (2026-10-30). A keyframe while scrubbing, and a frame too big for a texture, still come
  * as an upright canvas. The decoder frame stays open until the stream reads on: draw it before the clip's next read.
  */
-export interface Picture { image: HTMLCanvasElement | VideoFrame; width: number; height: number; turn?: Turn; timestamp: number; exact: boolean; hdr?: Hdr; as601?: boolean }
+export interface Picture { image: HTMLCanvasElement | VideoFrame; width: number; height: number; turn?: Turn; timestamp: number; exact: boolean; hdr?: HdrFrame; as601?: boolean }
 
 type Answer = <T>(work: Promise<T>, drop: (late: T) => void) => Promise<T>;
 
@@ -293,7 +293,7 @@ class VideoStream {
     private sink: VideoSampleSink, private packets: EncodedPacketSink, private width: number, private height: number,
     /** Asks the pool to close the other streams nobody is drawing: a phone has few hardware decoders. */
     private starved?: () => void,
-    private hdr?: Hdr,
+    private hdr?: HdrTrack,
     /** The track says BT.601: frames labelled bt709 were decoded with the wrong matrix. */
     private sd = false,
   ) { this.closing.catch(() => undefined); }
@@ -402,12 +402,13 @@ class VideoStream {
   }
 
   private canvasPicture(f: StreamFrame): Picture {
-    return { image: f.canvas, width: f.canvas.width, height: f.canvas.height, timestamp: f.timestamp, exact: f.exact, hdr: this.hdr, as601: f.as601 };
+    return { image: f.canvas, width: f.canvas.width, height: f.canvas.height, timestamp: f.timestamp, exact: f.exact, hdr: f.hdr, as601: f.as601 };
   }
 
   private show(s: VideoSample, exact: boolean, frameMax: number): Picture {
     // A frame of another shape than the track's (the size changes inside the file) is fitted only on the canvas path; the
     // frame path would stretch it over the slot, on WebKit alone (audit V-232).
+    const hdr = hdrForFrame(this.hdr, s.colorSpace.matrix);
     const sameShape = Math.abs(s.displayWidth * this.height - s.displayHeight * this.width) <= 0.02 * s.displayHeight * this.width;
     // A scrub's keyframe goes the same way as an exact frame: through a 2D canvas WebKit copied every step on the CPU into
     // WebGL, and a 1080p step missed 100 ms (SW-A-16). The frame is a copy, so it outlives the sample closed after it.
@@ -415,7 +416,7 @@ class VideoStream {
       if (this.out?.sample !== s) {
         this.out?.frame.close();
         const frame = s.toVideoFrame();
-        this.out = { sample: s, frame, picture: { image: frame, width: this.width, height: this.height, turn: { rotation: s.rotation, flip: s.flip }, timestamp: s.timestamp, exact, hdr: this.hdr, as601: decodedAs709(this.sd, s.colorSpace.matrix) } };
+        this.out = { sample: s, frame, picture: { image: frame, width: this.width, height: this.height, turn: { rotation: s.rotation, flip: s.flip }, timestamp: s.timestamp, exact, hdr, as601: decodedAs709(this.sd, s.colorSpace.matrix) } };
       }
       this.shown = null; // a scrub that finds no keyframe must not bring back an older canvas
       return { ...this.out.picture, exact };
@@ -426,7 +427,7 @@ class VideoStream {
       const ctx = canvas.getContext('2d')!;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       s.drawWithFit(ctx, { fit: 'contain' }); // applies the rotation of phone videos
-      this.shown = { canvas, timestamp: s.timestamp, exact, as601: decodedAs709(this.sd, s.colorSpace.matrix) };
+      this.shown = { canvas, timestamp: s.timestamp, exact, hdr, as601: decodedAs709(this.sd, s.colorSpace.matrix) };
     }
     return this.canvasPicture(this.shown);
   }
@@ -521,7 +522,7 @@ class VideoStream {
   }
 }
 
-interface Handle { input: Input; video: InputVideoTrack | null; hdr?: Hdr; sd: boolean; audio: () => Promise<InputAudioTrack | null> }
+interface Handle { input: Input; video: InputVideoTrack | null; hdr?: HdrTrack; sd: boolean; audio: () => Promise<InputAudioTrack | null> }
 /** A photo the pool holds; `bitmap` once it is decoded. */
 interface Photo { loading: Promise<ImageBitmap>; bitmap: ImageBitmap | null; used: number }
 /** Decoded photos a pool keeps: dozens at preview size, a handful at 4K. */

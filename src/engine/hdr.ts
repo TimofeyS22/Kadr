@@ -2,23 +2,31 @@
 // (`toSdr` in compositor.ts); thumbnails come from a worker's 2D canvas and use the same formulas here.
 import type { InputVideoTrack } from 'mediabunny';
 
-export type Hdr = 'hlg' | 'pq';
+type Hdr = 'hlg' | 'pq';
+export type HdrTrack = { transfer: Hdr; matrix: string | null };
+export type HdrFrame = { transfer: Hdr; as2020: boolean };
 
 /**
  * Which HDR transfer the track uses, if any. Chromium squeezes HLG towards SDR on its own and WebKit passes the signal
- * through, so the decoder is told the signal is plain video: every browser then hands over the same values.
+ * through, so the decoder is told the signal is plain video and the app applies the HDR transfer itself.
  */
-export async function hdrTransfer(track: InputVideoTrack): Promise<Hdr | undefined> {
+export async function hdrTransfer(track: InputVideoTrack): Promise<HdrTrack | undefined> {
   const space = await track.getColorSpace();
   const transfer: string | null | undefined = space.transfer; // TypeScript's list stops short of the HDR ones
   const hdr = transfer === 'hlg' ? 'hlg' : transfer === 'pq' ? 'pq' : undefined;
   if (!hdr) return undefined;
+  const matrix = space.matrix ?? null;
   const config = track.getDecoderConfig.bind(track);
   track.getDecoderConfig = async () => {
     const c = await config();
-    return c && { ...c, colorSpace: { primaries: 'bt709', transfer: 'bt709', matrix: space.matrix ?? 'bt2020-ncl', fullRange: space.fullRange ?? false } as VideoColorSpaceInit };
+    return c && { ...c, colorSpace: { primaries: 'bt709', transfer: 'bt709', matrix: matrix ?? 'bt2020-ncl', fullRange: space.fullRange ?? false } as VideoColorSpaceInit };
   };
-  return hdr;
+  return { transfer: hdr, matrix };
+}
+
+/** Some WebKit decoders apply BT.709 even when the HDR track and decoder config say BT.2020. */
+export function hdrForFrame(track: HdrTrack | undefined, frameMatrix: string | null | undefined): HdrFrame | undefined {
+  return track && { transfer: track.transfer, as2020: track.matrix === 'bt2020-ncl' && frameMatrix === 'bt709' };
 }
 
 /** The matrices of standard-definition (BT.601) video. */
@@ -46,7 +54,13 @@ export const BT709_AS_601 = [0.9136, 0.07848, 0.00792, -0.10504, 1.17217, -0.067
 
 /** Corrects RGBA pixels decoded with the wrong matrix (see decodedAs709), in place. */
 export function pixelsAs601(data: Uint8ClampedArray): void {
-  const m = BT709_AS_601;
+  applyRgbMatrix(data, BT709_AS_601);
+}
+
+// A2020 · A709⁻¹, using non-constant luminance. Apply on the HDR signal before undoing its transfer curve.
+export const BT709_AS_2020 = [0.9499, 0.045506, 0.004594, -0.054223, 1.038105, 0.016118, -0.002956, -0.009944, 1.0129] as const;
+
+function applyRgbMatrix(data: Uint8ClampedArray, m: typeof BT709_AS_601 | typeof BT709_AS_2020): void {
   for (let i = 0; i < data.length; i += 4) {
     const r = data[i], g = data[i + 1], b = data[i + 2];
     data[i] = m[0] * r + m[1] * g + m[2] * b; // Uint8ClampedArray rounds and clamps
@@ -56,9 +70,11 @@ export function pixelsAs601(data: Uint8ClampedArray): void {
 }
 
 /** What a picture made on a 2D canvas still needs before it is shown or stored: HDR to SDR, the BT.601 matrix. */
-export function correctPixels(data: Uint8ClampedArray, fix: { hdr?: Hdr; as601?: boolean }): void {
-  if (fix.hdr) pixelsToSdr(data, fix.hdr);
-  else if (fix.as601) pixelsAs601(data);
+export function correctPixels(data: Uint8ClampedArray, fix: { hdr?: HdrFrame; as601?: boolean }): void {
+  if (fix.hdr) {
+    if (fix.hdr.as2020) applyRgbMatrix(data, BT709_AS_2020);
+    pixelsToSdr(data, fix.hdr.transfer);
+  } else if (fix.as601) pixelsAs601(data);
 }
 
 const hlgToScene = (e: number) => (e <= 0.5 ? (e * e) / 3 : (Math.exp((e - 0.55991073) / 0.17883277) + 0.28466892) / 12);

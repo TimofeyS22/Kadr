@@ -41,7 +41,7 @@ vi.mock('./media', () => ({ MediaError: class extends Error {} }));
 vi.mock('./sound', () => ({ ResilientSink: class {}, playableAudioTrack: async () => null }));
 vi.mock('./videoRange', () => ({ matchStreamRange: () => undefined }));
 vi.mock('./encoderDelay', () => ({ encoderDelay: async () => 0 }));
-vi.mock('./hdr', () => ({ correctPixels: () => undefined, decodedAs709: () => false, hdrTransfer: async () => null, sdMatrix: async () => false }));
+vi.mock('./hdr', () => ({ correctPixels: () => undefined, decodedAs709: () => false, hdrForFrame: () => undefined, hdrTransfer: async () => undefined, sdMatrix: async () => false }));
 vi.mock('./source', () => ({
   openInput: () => ({
     dispose: () => undefined,

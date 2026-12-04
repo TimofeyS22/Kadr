@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BT709_AS_601, decodedAs709, pixelsAs601, pixelsToSdr } from './hdr';
+import { BT709_AS_601, correctPixels, decodedAs709, hdrForFrame, pixelsAs601, pixelsToSdr } from './hdr';
 
 // HLG signal for a neutral grey of the given SDR linear light (1.0 = 203 nits), as scripts/make-hdr-frame.py writes it.
 const hlgGrey = (l: number) => {
@@ -45,5 +45,24 @@ describe('a BT.601 video decoded with the BT.709 matrix (audit V-243)', () => {
     expect(decodedAs709(true, 'smpte170m')).toBe(false); // Chromium keeps the label: nothing to do
     expect(decodedAs709(false, 'bt709')).toBe(false);
     expect(decodedAs709(true, null)).toBe(false);
+  });
+});
+
+describe('a BT.2020 HLG frame decoded with a BT.709 matrix', () => {
+  const track = { transfer: 'hlg', matrix: 'bt2020-ncl' } as const;
+
+  it('recovers the SDR red patch from the independent HLG fixture', () => {
+    // WebKit reported BT.709 and gave this 8-bit RGB triplet for patch 2 in scripts/make-hdr-frame.py.
+    const data = new Uint8ClampedArray([164, 77, 57, 255]);
+    correctPixels(data, { hdr: hdrForFrame(track, 'bt709') });
+    const reference = [204, 51, 51, 255];
+    data.forEach((value, i) => expect(Math.abs(value - reference[i])).toBeLessThanOrEqual(7));
+  });
+
+  it('keeps the original conversion for matching or unknown decoder matrices and untagged tracks', () => {
+    expect(hdrForFrame(track, 'bt2020-ncl')?.as2020).toBe(false);
+    expect(hdrForFrame(track, null)?.as2020).toBe(false);
+    expect(hdrForFrame({ ...track, matrix: null }, 'bt709')?.as2020).toBe(false);
+    expect(hdrForFrame(undefined, 'bt709')).toBeUndefined();
   });
 });
