@@ -46,12 +46,13 @@ async function saveImport(file: File | Blob, name: string, onNote?: (note: Impor
   } : undefined);
   const stored = normalized ?? file;
   const asset = assetOf(uid(), name, stored, probed, onNote);
-  await ensureRoom(stored.size, name);
   try {
+    await ensureRoom(stored.size, name);
     await putBlob(asset.id, stored);
   } catch (error) {
     if (!normalized) throw error;
     console.warn('Could not store the PCM copy of imported AAC', error);
+    await ensureRoom(file.size, name);
     await putBlob(asset.id, file);
     return { ...asset, mime: file.type, size: file.size };
   }
