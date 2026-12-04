@@ -156,6 +156,8 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         sent = []
 
         async def receive():
+            if not messages:
+                await asyncio.Future()
             return messages.popleft()
 
         async def send(message):
@@ -183,9 +185,9 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         path = app.JOBS + "/" + job["id"]
         self.assertEqual((await self.request("GET", path))[0], 404)
         self.assertEqual((await self.request("GET", path, auth="A" * 43))[0], 404)
-        self.assertEqual(await self.request("GET", path, auth=job["token"]), (200, {
-            "status": "queued", "position": 1,
-        }))
+        self.assertEqual(await asyncio.wait_for(self.request(
+            "GET", path, auth=job["token"], extra=[(b"prefer", b"wait=4")],
+        ), .5), (200, {"status": "queued", "position": 1}))
         self.assertEqual((await self.request("POST", app.JOBS))[0], 429)
         for i in range(2, 5):
             self.assertEqual((await self.request("POST", app.JOBS, ip=f"192.0.2.{i}".encode()))[0], 202)
@@ -264,6 +266,94 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         script = Path(self.temp) / "worker.py"
         script.write_text(code, encoding="utf-8")
         self.enterContext(patch.object(app, "SCRIPT", script))
+
+    async def running_job(self):
+        started, finish = asyncio.Event(), asyncio.Event()
+
+        async def infer(job):
+            started.set()
+            await finish.wait()
+            if job.cancel.is_set():
+                job.status = "cancelled"
+            else:
+                job.result = b'{"language":"russian","words":[],"speech":[]}'
+                job.status = "done"
+
+        self.enterContext(patch.object(self.service, "infer", side_effect=infer))
+        await self.consume()
+        self.addAsyncCleanup(self.finish_test_job, finish)
+        _, body = await self.request("POST", app.JOBS)
+        await asyncio.wait_for(started.wait(), .5)
+        return self.service.jobs[body["id"]], body["token"], finish
+
+    async def finish_test_job(self, finish):
+        finish.set()
+
+    async def start_waiter(self, job, token):
+        task = asyncio.create_task(self.request("GET", app.JOBS + "/" + job.id, auth=token,
+                                                extra=[(b"prefer", b"wait=4")]))
+        async with asyncio.timeout(.5):
+            while job.waiter is None and not task.done():
+                await asyncio.sleep(0)
+        self.assertIsNotNone(job.waiter)
+        return task
+
+    async def test_preferred_poll_wakes_on_completion_and_limits_waiters(self):
+        job, token, finish = await self.running_job()
+        path = app.JOBS + "/" + job.id
+        job.lease = time.monotonic() + 1
+        first = await self.start_waiter(job, token)
+        self.assertGreater(job.lease, time.monotonic() + 1)
+        self.assertEqual(await asyncio.wait_for(self.request("GET", path, auth=token, extra=[
+            (b"prefer", b"wait=4"),
+        ]), .5), (200, {"status": "running"}))
+        self.assertEqual(await asyncio.wait_for(self.request("GET", path, auth=token), .5), (200, {"status": "running"}))
+        self.assertEqual((await self.request("GET", path, auth="A" * 43, extra=[(b"prefer", b"wait=4")]))[0], 404)
+        self.assertFalse(first.done())
+
+        finish.set()
+        status, response = await asyncio.wait_for(first, .5)
+        self.assertEqual(status, 200)
+        self.assertEqual(response, {"status": "done", "result": {"language": "russian", "words": [], "speech": []}})
+        self.assertIsNone(job.waiter)
+
+    async def test_preferred_poll_is_bounded_and_disconnect_releases_waiter(self):
+        job, token, _ = await self.running_job()
+        path = app.JOBS + "/" + job.id
+        prefer = [(b"prefer", b"wait=4")]
+        self.assertEqual(await asyncio.wait_for(self.request(
+            "GET", path, auth=token, extra=prefer, events=[{"type": "http.disconnect"}],
+        ), .5), (None, None))
+        self.assertIsNone(job.waiter)
+        with patch.object(app, "POLL_WAIT", .02):
+            self.assertEqual(await asyncio.wait_for(self.request(
+                "GET", path, auth=token, extra=prefer,
+            ), .5), (200, {"status": "running"}))
+        self.assertIsNone(job.waiter)
+
+    async def test_waiter_wakes_when_job_is_removed_before_worker_cleanup(self):
+        job, token, finish = await self.running_job()
+        first = await self.start_waiter(job, token)
+        deleting = asyncio.create_task(self.request("DELETE", app.JOBS + "/" + job.id, auth=token))
+        self.assertEqual((await asyncio.wait_for(first, .5))[0], 404)
+        self.assertFalse(deleting.done())
+        self.assertTrue(job.cancel.is_set())
+        finish.set()
+        self.assertEqual(await asyncio.wait_for(deleting, .5), (204, None))
+
+    async def test_waiter_rechecks_expiry_and_wakes_on_abandoned_lease(self):
+        job, token, _ = await self.running_job()
+        first = await self.start_waiter(job, token)
+        job.lease = time.monotonic() - 1
+        self.service.expire(time.monotonic())
+        self.assertEqual(await asyncio.wait_for(first, .5), (200, {"status": "cancelled"}))
+
+        job.cancel.clear()
+        job.lease = time.monotonic() + 1
+        second = await self.start_waiter(job, token)
+        job.expires = time.monotonic() - 1
+        self.service.expire(time.monotonic())
+        self.assertEqual((await asyncio.wait_for(second, .5))[0], 404)
 
     async def test_result_expires_and_file_closes(self):
         self.worker("import sys\nassert sys.stdin.buffer.read(4) == b'RIFF'\n"

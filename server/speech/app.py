@@ -23,6 +23,7 @@ JOBS = PREFIX + "/jobs"
 RETENTION = 900
 INITIAL_LEASE = 120
 POLL_LEASE = 90
+POLL_WAIT = 4
 QUEUE_TIMEOUT = 120
 UPLOAD_TIMEOUT = 120
 INFERENCE_TIMEOUT = 540
@@ -64,6 +65,12 @@ class Job:
     queue_deadline: float = 0
     result: bytes | None = None
     error: str | None = None
+    removing: bool = False
+    waiter: asyncio.Future[None] | None = None
+
+    def notify_waiter(self):
+        if self.waiter is not None and not self.waiter.done():
+            self.waiter.set_result(None)
 
 
 async def json_response(send, status, body=None):
@@ -80,6 +87,11 @@ async def json_response(send, status, body=None):
         ],
     })
     await send({"type": "http.response.body", "body": raw})
+
+
+async def wait_for_disconnect(receive):
+    while (await receive())["type"] != "http.disconnect":
+        pass
 
 
 async def read_result(stream):
@@ -116,6 +128,7 @@ class SpeechService:
         for job in list(self.jobs.values()):
             if job.expires and job.expires <= now:
                 del self.jobs[job.id]
+                job.notify_waiter()
             elif job.status == "queued" and job.queue_deadline <= now:
                 self.pending.remove(job)
                 job.status = "error"
@@ -128,6 +141,7 @@ class SpeechService:
                     self.finish(job)
                 elif job.status == "running":
                     job.cancel.set()
+                    job.notify_waiter()
         for ip, attempts in list(self.rates.items()):
             while attempts and attempts[0] <= now - RATE_PERIOD:
                 attempts.popleft()
@@ -162,7 +176,7 @@ class SpeechService:
     def authorize(self, ident, authorization):
         match = AUTH.fullmatch(authorization)
         job = self.jobs.get(ident)
-        if job is None or match is None or not hmac.compare_digest(
+        if job is None or job.removing or match is None or not hmac.compare_digest(
             job.token_hash, hashlib.sha256(match[1]).digest()
         ):
             raise RequestError(404, "job_not_found")
@@ -175,6 +189,7 @@ class SpeechService:
         job.expires = time.monotonic() + RETENTION
         job.lease = 0
         job.released.set()
+        job.notify_waiter()
 
     async def upload(self, receive, ip, headers):
         if not self.available():
@@ -228,6 +243,8 @@ class SpeechService:
         return {"id": job.id, "token": token}
 
     async def remove(self, job):
+        job.removing = True
+        job.notify_waiter()
         if job.status == "queued":
             self.pending.remove(job)
             self.finish(job)
@@ -342,6 +359,23 @@ class SpeechService:
         except ValueError:
             raise RequestError(403, "invalid_peer") from None
 
+    async def wait_on_running_job(self, job, receive):
+        if job.status != "running" or job.cancel.is_set() or job.waiter is not None:
+            return False
+        waiter = job.waiter = asyncio.get_running_loop().create_future()
+        disconnected = asyncio.create_task(wait_for_disconnect(receive))
+        try:
+            finished, _ = await asyncio.wait((waiter, disconnected), timeout=POLL_WAIT, return_when=asyncio.FIRST_COMPLETED)
+            if disconnected in finished:
+                disconnected.result()
+                raise Disconnected
+        finally:
+            job.waiter = None
+            waiter.cancel()
+            disconnected.cancel()
+            await asyncio.gather(disconnected, return_exceptions=True)
+        return True
+
     async def http(self, scope, receive, send):
         headers = self.headers(scope)
         ip = self.client_ip(scope, headers)
@@ -365,16 +399,22 @@ class SpeechService:
             await json_response(send, 202, await self.upload(receive, ip, headers))
         elif path.startswith(JOBS + "/") and JOB_ID.fullmatch(path[len(JOBS) + 1:]):
             self.expire(time.monotonic())
-            job = self.authorize(path[len(JOBS) + 1:], headers.get(b"authorization", b""))
+            ident, authorization = path[len(JOBS) + 1:], headers.get(b"authorization", b"")
+            job = self.authorize(ident, authorization)
             if method == "GET":
                 if job.lease and not job.cancel.is_set():
                     job.lease = time.monotonic() + POLL_LEASE
-                body = {"status": job.status}
-                if job.status == "queued":
+                wants_wait = headers.get(b"prefer", b"").strip().lower() == b"wait=4"
+                if wants_wait and await self.wait_on_running_job(job, receive):
+                    self.expire(time.monotonic())
+                    job = self.authorize(ident, authorization)
+                status = "cancelled" if job.status == "running" and job.cancel.is_set() else job.status
+                body = {"status": status}
+                if status == "queued":
                     body["position"] = self.pending.index(job) + 1
-                elif job.status == "done":
+                elif status == "done":
                     body = b'{"status":"done","result":' + job.result + b"}"
-                elif job.status == "error":
+                elif status == "error":
                     body["error"] = job.error
                 await json_response(send, 200, body)
             elif method == "DELETE":

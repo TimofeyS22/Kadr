@@ -22,6 +22,7 @@ afterEach(() => {
   render.mockReset();
   dispose.mockReset();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 it('checks availability without sending audio or authorizing a job', async () => {
@@ -62,8 +63,11 @@ it.each([1, -1])('preserves voice and timeline timing in the server WAV with rig
       return queued();
     }
     expect(path).toBe('/api/speech/jobs/job01');
-    expect(init.headers).toEqual({ Authorization: 'Bearer token01' });
-    if (init.method === 'DELETE') return new Response(null, { status: 204 });
+    if (init.method === 'DELETE') {
+      expect(init.headers).toEqual({ Authorization: 'Bearer token01' });
+      return new Response(null, { status: 204 });
+    }
+    expect(init.headers).toEqual({ Authorization: 'Bearer token01', Prefer: 'wait=4' });
     return Response.json({ status: 'done', result });
   });
   vi.stubGlobal('fetch', fetcher);
@@ -104,6 +108,30 @@ it('rejects malformed transcript times and deletes the job', async () => {
   vi.stubGlobal('fetch', fetcher);
   await expect(recognizeOnServer(new Float32Array(16000), new AbortController().signal, vi.fn())).rejects.toThrow('unavailable');
   expect(fetcher).toHaveBeenLastCalledWith('/api/speech/jobs/job01', expect.objectContaining({ method: 'DELETE' }));
+});
+
+it.each([
+  { server: 'ignores Prefer', wait: 700, starts: [0, 1500, 3000] },
+  { server: 'holds a running poll', wait: 4000, starts: [0, 1500, 5500] },
+])('paces polling by request start time when the server $server', async ({ wait, starts }) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const beganAt: number[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (_path: string, init: RequestInit) => {
+    if (init.method === 'POST') return queued();
+    if (init.method === 'DELETE') return new Response(null, { status: 204 });
+    beganAt.push(performance.now());
+    if (beganAt.length === 1) return Response.json({ status: 'queued' });
+    if (beganAt.length === 2) {
+      await new Promise(resolve => setTimeout(resolve, wait));
+      return Response.json({ status: 'running' });
+    }
+    return Response.json({ status: 'done', result });
+  }));
+
+  const recognition = recognizeOnServer(new Float32Array(32000), new AbortController().signal, vi.fn());
+  await vi.advanceTimersByTimeAsync(starts[2]);
+  expect(beganAt).toEqual(starts);
+  await expect(recognition).resolves.toEqual(result);
 });
 
 it('cancels the poll and requests deletion with a fresh signal', async () => {

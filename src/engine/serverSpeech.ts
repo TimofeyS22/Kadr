@@ -8,6 +8,7 @@ const WAV_HEADER = 44;
 const MAX_BYTES = WAV_HEADER + SERVER_SPEECH_MAX_SECONDS * SPEECH_SAMPLE_RATE * 2;
 const WAIT_MS = 12 * 60_000;
 const REQUEST_MS = 30_000;
+const POLL_INTERVAL_MS = 1500;
 
 export type ServerSpeechPhase = 'upload' | 'queued' | 'running';
 interface SpeechResult { words: CaptionWord[]; language: 'russian'; speech: [number, number][] }
@@ -133,11 +134,12 @@ export async function recognizeOnServer(
     });
     if (!job) throw unavailable();
     const path = `${API}/jobs/${job.id}`;
-    const headers = { Authorization: `Bearer ${job.token}` };
+    const headers = { Authorization: `Bearer ${job.token}`, Prefer: 'wait=4' };
     const deadline = performance.now() + WAIT_MS;
     onPhase('queued');
     for (;;) {
-      const remaining = deadline - performance.now();
+      const started = performance.now();
+      const remaining = deadline - started;
       if (remaining <= 0) throw timedOut();
       const data = await request(path, { headers }, signal, Math.min(REQUEST_MS, remaining), async (response) => {
         if (!response.ok) throw unavailable();
@@ -148,7 +150,8 @@ export async function recognizeOnServer(
       if (data?.status === 'error' && data.error === 'recognition_timed_out') throw timedOut();
       if (data?.status !== 'queued' && data?.status !== 'running') throw unavailable();
       onPhase(data.status);
-      await waitForPoll(signal, 1500);
+      const delay = Math.min(deadline, started + POLL_INTERVAL_MS) - performance.now();
+      if (delay > 0) await waitForPoll(signal, delay);
     }
   } catch (error) {
     signal.throwIfAborted();
