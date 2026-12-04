@@ -1,0 +1,8 @@
+import fs from 'node:fs'
+import {Instrumenter} from '@stryker-mutator/instrumenter'
+const dir=process.argv[2]+'/src/core'
+const files=fs.readdirSync(dir).sort().filter(f=>f.endsWith('.ts')&&!f.endsWith('.test.ts')).map(f=>({name:dir+'/'+f,mutate:true,content:fs.readFileSync(dir+'/'+f,'utf8')}))
+const log=new Proxy({},{get:()=>()=>false})
+const result=await new Instrumenter(log).instrument(files,{ignorers:[],excludedMutations:[],plugins:null})
+console.log(result.mutants.length, result.files.length,result.mutants[0])
+fs.writeFileSync('plan.json',JSON.stringify(result))

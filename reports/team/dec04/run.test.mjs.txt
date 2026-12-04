@@ -1,0 +1,122 @@
+import {it, expect} from 'vitest'
+import fs from 'node:fs'
+import {createRequire} from 'node:module'
+import path from 'node:path'
+import {transformSync} from '@babel/core'
+import vm from 'node:vm'
+const plan=JSON.parse(fs.readFileSync('plan.json'))
+const src=path.dirname(plan.files[0].name)
+const req=createRequire(src+'/t.js')
+const code=new Map(plan.files.map(f=>[f.name,f.content]))
+
+const compiled=new Map(), textCache=new Map(), fast=new Map()
+const targets=new Map(plan.mutants.map(m=>[m.id,m.fileName]))
+const version=req('../../package.json').version
+function runModule(name,id){
+ if(id===undefined||!code.has(name))return compiled.get(name)
+ const tag=targets.get(id)===name?id:'idle'
+ const key=tag==='idle'?name:'active'
+ if(fast.get(key)?.tag!==tag){
+   const text=textCache.get(name)
+     .replace(/stryMutAct_\w+\("(\d+)"\)/g,(match,k)=>k===tag?match:'false')
+     .replace(/stryCov_\w+\("[\d", ]+"\)/g,'(void 0)')
+   fast.set(key,{tag,fn:new Function('exports','require','__APP_VERSION__',text)})
+ }
+ return fast.get(key).fn
+}
+const tests=fs.readdirSync('src/core').filter(f=>f.endsWith('.test.ts')&&!/fuzz|script-eval/.test(f)).sort()
+function suite(file,id,hitLimit){
+ const ctx=globalThis.__stryker__={activeMutant:id,hitCount:0,hitLimit}
+ const cache=new Map(), cases=[]
+ const it=(name,...args)=>cases.push(args.find(a=>typeof a==='function'))
+ it.skipIf=cond=>cond?()=>{}:it
+ it.each=rows=>(name,fn)=>rows.forEach(r=>it(name,()=>fn(...Array.isArray(r)?r:[r])))
+ const vitest={it,expect,describe:(...args)=>args.find(a=>typeof a==='function')()}
+ function load(name){
+   if(cache.has(name))return cache.get(name)
+   const exp={}
+   cache.set(name,exp)
+   if(!compiled.has(name)){
+     const text=(code.get(name)??fs.readFileSync(path.resolve('src/core',path.relative(src,name)),'utf8')).replaceAll('import.meta.dirname',JSON.stringify(path.dirname(name))).replaceAll('import.meta.env','({})')
+     const result=transformSync(text,{filename:name,plugins:['@babel/plugin-transform-typescript','@babel/plugin-transform-modules-commonjs'],configFile:false,babelrc:false})
+     textCache.set(name,result.code.replaceAll('import(', '(async x=>require(x))('))
+     compiled.set(name,new Function('exports','require','__APP_VERSION__',result.code.replaceAll('import(', '(async x=>require(x))(')))
+   }
+   runModule(name,id)(exp,s=>{
+     if(s==='vitest')return vitest
+     if(!s.startsWith('.'))return req(s)
+     const mod=path.resolve(path.dirname(name),s)
+     if(/\.json$/.test(mod))return JSON.parse(fs.readFileSync(mod))
+     return load(mod+'.ts')
+   },version)
+   return exp
+ }
+ load(path.join(src,file))
+ return {cases,ctx}
+}
+it('score',async()=>{
+ const byId=new Map(), lengths={}
+ const add=(id,file,i,hits)=>{
+   let entries=byId.get(id)
+   if(!entries)byId.set(id,entries=new Map())
+   let group=entries.get(file)
+   if(!group)entries.set(file,group={file,all:false,indices:[],hits:0})
+   if(i===null)group.all=true
+   else group.indices.push(i)
+   group.hits+=hits
+ }
+ if(fs.existsSync('index.json')){
+   const prev=JSON.parse(fs.readFileSync('index.json'))
+   Object.assign(lengths,prev.lengths)
+   for(const [id,items] of prev.map)byId.set(id,new Map(items))
+ }else for(const file of tests){
+   const {ctx,cases}=suite(file)
+   lengths[file]=cases.length
+   for(let i=0;i<cases.length;i++){
+     ctx.currentTestId=String(i)
+     await cases[i]()
+   }
+   for(const [id,hits] of Object.entries(ctx.mutantCoverage?.static??{}))add(id,file,null,hits)
+   for(const [i,coverage] of Object.entries(ctx.mutantCoverage?.perTest??{}))
+     for(const [id,hits] of Object.entries(coverage))add(id,file,+i,hits)
+ }
+ if(!fs.existsSync('index.json'))fs.writeFileSync('index.json',JSON.stringify({lengths,map:Array.from(byId,([id,m])=>[id,[...m]])}))
+ fs.writeFileSync('baseline.json',JSON.stringify(lengths))
+ if(process.env.CONTROL){
+   for(const file of tests){
+     const {cases}=suite(file,'-1')
+     expect(cases.length).toBe(lengths[file])
+     for(const fn of cases) await fn()
+   }
+   return
+ }
+ if(process.env.BASELINE)return
+ const seen=new Set(fs.existsSync('rows')?fs.readFileSync('rows','utf8').trim().split('\n').map(s=>JSON.parse(s)[0]):[])
+ const call=new vm.Script('globalThis.mutationJob()')
+ const fd=fs.openSync('rows','a')
+ const start=Date.now();let total=0; for(const m of plan.mutants){if(total>0&&Date.now()-start>85000)break
+   if(seen.has(m.id))continue
+   let status=m.status??'NoCoverage',trigger
+   const groups=[...byId.get(m.id)?.values()??[]].sort((a,b)=>Number(a.all)-Number(b.all)||a.hits-b.hits)
+   for(const {file,indices,hits,all} of groups){
+     status='Survived'
+     globalThis.mutationJob=()=>{
+       const {cases}=suite(file,m.id,Math.max(1000,hits*10))
+       if(lengths[file]!==cases.length)throw Error('case enumeration changed')
+       const run=all?cases:indices.map(i=>cases[i])
+       for(let n=0;n<run.length;n++){
+         const x=run[n]()
+         if(x?.then)return run.slice(n+1).reduce((p,fn)=>p.then(()=>fn()),x)
+       }
+     }
+     try {await call.runInThisContext({timeout:5000})}
+     catch(e){
+       status=/timed out|Hit count limit/.test(e.message)?'Timeout':e.message==='case enumeration changed'?'RuntimeError':'Killed'
+       trigger=[file,String(e.message).slice(0,54)]
+       break
+     }
+   }
+   total++;fs.writeSync(fd,JSON.stringify([m.id,status,trigger])+'\n')
+ }
+ fs.closeSync(fd);if(total+seen.size===plan.mutants.length)fs.writeFileSync("complete","")
+},3600000)
