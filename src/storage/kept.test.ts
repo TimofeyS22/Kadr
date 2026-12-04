@@ -2,7 +2,6 @@
 // browser that cannot be asked changes nothing; whether the data is kept is read without asking.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.hoisted(() => { (globalThis as { window?: EventTarget }).window ??= new EventTarget(); });
 vi.mock('idb-keyval', () => ({ get: async () => undefined, set: async () => undefined, del: async () => undefined, keys: async () => [], promisifyRequest: async () => undefined }));
 
 /** The rest of a navigator the modules db.ts imports read. */
@@ -17,8 +16,12 @@ function storage(o: { kept: boolean; answer: boolean | 'throw' }) {
   return { persist, persisted };
 }
 
-/** db.ts afresh: its «once a page» is the module's. */
-const db = async () => { vi.resetModules(); return import('./db'); };
+/** A fresh page owns both its module state and its lifecycle listeners. */
+const db = async () => {
+  vi.stubGlobal('window', new EventTarget());
+  vi.resetModules();
+  return import('./db');
+};
 
 beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => undefined); });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
