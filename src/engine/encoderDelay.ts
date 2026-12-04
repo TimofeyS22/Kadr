@@ -1,9 +1,7 @@
-// Encoder delay (found in v1.2 by the A/V sync e2e): AAC encoders put "priming" samples ahead of the sound — 2112 on
-// Apple's, about 44 ms — and our MP4s carry no edit list, so every decoder plays them. Every export ran ~44 ms behind
-// its picture, and every processed sound (noise reduction, natural pitch, voice effects) added another 44 ms.
-// The delay is measured once per codec and channel count: a burst is encoded and decoded the way the app plays
-// sound (ResilientSink, by timestamp), and that many samples are then dropped before encoding.
-import { AudioBufferSource, BlobSource, Input, Mp4OutputFormat, Output, WebMOutputFormat, type AudioCodec } from 'mediabunny';
+// Mediabunny compensates AAC priming in packet timestamps and writes the MP4 edit list. The legacy PCM probe
+// only measures residual delay for other codecs. A failed AAC calibration must never cause us to trim input
+// samples that a subsequent, successful calibration would compensate again.
+import { AudioBufferSource, BlobSource, Input, Output, WebMOutputFormat, type AudioCodec } from 'mediabunny';
 import { READABLE } from './formats';
 import { MemoryTarget } from './memTarget';
 import { soundQuality } from './soundBitrate';
@@ -22,6 +20,7 @@ const PROBE_MS = 10_000;
  * answer in time gives 0 for this export and is tried again by the next one.
  */
 export function encoderDelay(codec: AudioCodec, channels: number, sampleRate: number): Promise<number> {
+  if (codec === 'aac') return Promise.resolve(0);
   const key = `${codec}:${channels}:${sampleRate}`;
   let d = measured.get(key);
   if (!d) {
@@ -42,7 +41,7 @@ async function measure(codec: AudioCodec, channels: number, sr: number, signal: 
   const len = sr, on = Math.round(0.3 * sr), f = 1000;
   const x = new Float32Array(len);
   for (let i = on; i < on + 0.1 * sr; i++) x[i] = 0.5 * Math.sin((2 * Math.PI * f * (i - on)) / sr);
-  const output = new Output({ format: codec === 'aac' ? new Mp4OutputFormat({ fastStart: 'in-memory' }) : new WebMOutputFormat(), target: new MemoryTarget() });
+  const output = new Output({ format: new WebMOutputFormat(), target: new MemoryTarget() });
   signal.addEventListener('abort', () => void output.cancel().catch(() => undefined)); // releases a codec that hung
   // Encoded the way the sound it is measured for is (Q-31): a different rate or mode may prime differently.
   const source = new AudioBufferSource({ codec, quality: await soundQuality(codec, channels, sr) });

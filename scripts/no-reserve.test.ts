@@ -20,34 +20,108 @@ describe('no 4 GiB reservation in mediabunny (docs/12 §1.3 item 14)', () => {
 });
 
 describe('mediabunny encoder delay probe', () => {
-  const line = 'const s = await detectAudioEncoderPrimingShift(this.encodingConfig.codec, encoderConfig.codec);';
-  const run = (measure: () => Promise<number>): Promise<number> => {
-    const transformed = new Function(
-      'detectAudioEncoderPrimingShift',
-      `return async function (encoderConfig) { ${patientProbe(line)} return s; }`,
-    )(measure) as (this: { encodingConfig: { codec: string } }, encoderConfig: { codec: string }) => Promise<number>;
-    return transformed.call({ encodingConfig: { codec: 'aac' } }, { codec: 'mp4a.40.2' });
+  const config = { codec: 'mp4a.40.2', numberOfChannels: 2, sampleRate: 44100, bitrate: 160000 };
+  const makeProbe = (decodedSampleRate?: number) => {
+    const source = readFileSync('node_modules/mediabunny/dist/modules/src/media-source.js', 'utf8');
+    const start = source.indexOf('const audioEncoderPrimingShiftPromises');
+    const end = source.indexOf('const fixAudioDecoderConfig', start);
+    const line = 'return await detectAudioEncoderPrimingShift(this.encodingConfig.codec, encoderConfig.codec);';
+    let encodedSampleRate = config.sampleRate;
+    const configure = vi.fn((options: typeof config) => { encodedSampleRate = options.sampleRate; });
+    const finishEncoder = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const finishDecoder = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const createDecoder = vi.fn();
+    const encoderClosed = vi.fn();
+    const decoderClosed = vi.fn();
+    class Encoder {
+      state = 'configured';
+      constructor(private readonly io: { output(chunk: object, meta: object): void }) {}
+      configure(options: typeof config) { configure(options); }
+      encode() {}
+      async flush() {
+        await finishEncoder();
+        this.io.output({ timestamp: 0 }, { decoderConfig: {} });
+      }
+      close() { encoderClosed(); this.state = 'closed'; }
+    }
+    class Decoder {
+      state = 'configured';
+      constructor(private readonly io: { output(data: object): void }) { createDecoder(); }
+      configure() {}
+      decode() {}
+      async flush() {
+        await finishDecoder();
+        const sampleRate = decodedSampleRate ?? encodedSampleRate;
+        this.io.output({
+          numberOfFrames: 8192,
+          sampleRate,
+          copyTo: (values: Float32Array) => { values[(4096 + 2112) * sampleRate / encodedSampleRate] = 1; },
+          close() {},
+        });
+      }
+      close() { decoderClosed(); this.state = 'closed'; }
+    }
+    const body = patientProbe(`${source.slice(start, end)}\nreturn async function(encoderConfig) { ${line} }`);
+    const run = new Function(
+      'AudioEncoder', 'AudioDecoder', 'AudioData', 'isWebKit', 'assert', 'fixAudioDecoderConfig', body,
+    )(Encoder, Decoder, class { close() {} }, () => false, (value: unknown) => expect(value).toBeTruthy(), () => {}) as
+      (this: { encodingConfig: { codec: string } }, encoderConfig: typeof config) => Promise<number>;
+    return {
+      run: (options = config) => run.call({ encodingConfig: { codec: 'aac' } }, options),
+      configure, createDecoder, finishEncoder, finishDecoder, encoderClosed, decoderClosed,
+    };
   };
-  it('measures a transient failure once more before using a fallback', async () => {
-    const measure = vi.fn<() => Promise<number>>().mockRejectedValueOnce(new Error('configure failed')).mockResolvedValue(2112);
-    await expect(run(measure)).resolves.toBe(2112);
-    expect(measure).toHaveBeenCalledTimes(2);
-  });
-  it('gives up after two rejections and never starts another measurement after the deadline', async () => {
-    const unavailable = vi.fn<() => Promise<number>>().mockRejectedValue(new Error('encoder unavailable'));
-    await expect(run(unavailable)).resolves.toBe(0);
-    expect(unavailable).toHaveBeenCalledTimes(2);
 
+  it('retries a transient rejection and caches the result for that AAC configuration', async () => {
+    const { run, configure } = makeProbe();
+    configure.mockImplementationOnce(() => { throw new Error('configure failed'); });
+    await expect(run()).resolves.toBe(2112);
+    expect(configure.mock.calls).toEqual([[config], [config]]);
+    await expect(run()).resolves.toBe(2112);
+    expect(configure).toHaveBeenCalledTimes(2);
+    const mono = { ...config, numberOfChannels: 1, sampleRate: 48000, bitrate: 128000 };
+    await expect(run(mono)).resolves.toBe(2112);
+    expect(configure).toHaveBeenLastCalledWith(mono);
+    expect(configure).toHaveBeenCalledTimes(3);
+  });
+
+  it('converts an encoder-resampled impulse back to input samples', async () => {
+    await expect(makeProbe(22050).run()).resolves.toBe(2112);
+  });
+
+  it('gives up after two rejections and retries calibration on the next export', async () => {
+    const { run, configure } = makeProbe();
+    const refuse = () => { throw new Error('encoder unavailable'); };
+    configure.mockImplementationOnce(refuse).mockImplementationOnce(refuse);
+    await expect(run()).resolves.toBe(0);
+    expect(configure).toHaveBeenCalledTimes(2);
+    await expect(run()).resolves.toBe(2112);
+    expect(configure).toHaveBeenCalledTimes(3);
+  });
+
+  it('closes the encoder when the decoder constructor throws synchronously', async () => {
+    const { run, createDecoder, configure, encoderClosed, decoderClosed } = makeProbe();
+    createDecoder.mockImplementationOnce(() => { throw new Error('decoder unavailable'); });
+    await expect(run()).resolves.toBe(2112);
+    expect(configure).toHaveBeenCalledTimes(1);
+    expect(encoderClosed).toHaveBeenCalledTimes(2);
+    expect(decoderClosed).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['finishEncoder', 'finishDecoder'] as const)('closes a probe stalled in %s and clears it from the cache', async (stage) => {
     vi.useFakeTimers();
     try {
-      let rejectMeasurement!: (reason: Error) => void;
-      const stalled = vi.fn(() => new Promise<number>((_resolve, reject) => { rejectMeasurement = reject; }));
-      const result = run(stalled);
+      const { run, configure, [stage]: finish, encoderClosed, decoderClosed } = makeProbe();
+      finish.mockImplementationOnce(() => new Promise(() => {}));
+      const first = run();
+      const concurrent = run();
       await vi.advanceTimersByTimeAsync(5000);
-      await expect(result).resolves.toBe(0);
-      rejectMeasurement(new Error('late error'));
-      await vi.advanceTimersByTimeAsync(0);
-      expect(stalled).toHaveBeenCalledTimes(1);
+      await expect(Promise.all([first, concurrent])).resolves.toEqual([0, 0]);
+      expect(configure).toHaveBeenCalledTimes(1);
+      expect(encoderClosed).toHaveBeenCalledTimes(1);
+      expect(decoderClosed).toHaveBeenCalledTimes(1);
+      await expect(run()).resolves.toBe(2112);
+      expect(configure).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }

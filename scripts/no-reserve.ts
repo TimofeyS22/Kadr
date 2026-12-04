@@ -13,31 +13,92 @@ export function noReserve(code: string): string {
   return code.replace(RESIZE, 'this._supportsResize = false; // Kadr: no 4 GiB reservation (scripts/no-reserve.ts)');
 }
 
-// mediabunny 1.63+ measures the audio encoder's delay before every first use, with nothing that gives up: an encoder that
-// never answers (seen on phones: an export stood at 0% for good) or a decoder the browser refuses stopped the export.
-// A transient rejection must be retried before falling back to zero: otherwise Kadr measures the uncorrected
-// delay, while the next encoder may successfully measure and compensate it again.
+// Calibrate AAC against the configuration actually used to encode it. A mono probe can fail even when stereo
+// encoding works. The bounded retry covers transient rejections and closes a probe whose flush never settles.
 const MEDIA_SOURCE = /[\\/]mediabunny[\\/]dist[\\/]modules[\\/]src[\\/]media-source\.js$/;
 const PROBE = 'await detectAudioEncoderPrimingShift(this.encodingConfig.codec, encoderConfig.codec)';
+const DETECT = 'const detectAudioEncoderPrimingShift = (codec, codecString) => {';
 const PROBE_MS = 5000;
+const PREFIX_ENCODE = '\n    encoder.encode(audioData);\n    audioData.close();';
 
-/** The source of mediabunny's media-source.js with the encoder delay probe bounded in time and unable to fail. */
+/** The source of mediabunny's media-source.js with bounded, configuration-specific AAC calibration. */
 export function patientProbe(code: string): string {
-  if (!code.includes(PROBE)) throw new Error('mediabunny encoder delay probe changed: check scripts/no-reserve.ts');
-  return code.replace(PROBE, `await (async () => {
-    const measure = () => detectAudioEncoderPrimingShift(this.encodingConfig.codec, encoderConfig.codec);
-    let timer;
-    let expired = false;
-    const deadline = new Promise((resolve) => {
-      timer = setTimeout(() => { expired = true; resolve(0); }, ${PROBE_MS});
-    });
-    try {
-      const shift = measure().catch(() => expired ? 0 : measure()).catch(() => 0);
-      return await Promise.race([shift, deadline]);
-    } finally {
-      clearTimeout(timer);
+  const start = code.indexOf(DETECT);
+  const end = code.indexOf('/** Works around', start);
+  if (!code.includes(PROBE) || !code.includes(PREFIX_ENCODE) || start < 0 || end < 0) {
+    throw new Error('mediabunny encoder delay probe changed: check scripts/no-reserve.ts');
+  }
+  const original = code.slice(start, end);
+  const wrapped = /promise = \(async \(\) => \{\n([\s\S]+?)\n    \}\)\(\);/.exec(original);
+  if (!wrapped) throw new Error('mediabunny encoder delay probe changed: check scripts/no-reserve.ts');
+  let measure = wrapped[1];
+  for (const [before, after] of [
+    ['const numberOfChannels = 1;', "const numberOfChannels = codec === 'aac' ? config.numberOfChannels : 1;"],
+    ['const sampleRate = 48000;', "const sampleRate = codec === 'aac' ? config.sampleRate : 48000;"],
+    ['const encoderConfig = {', "const encoderConfig = codec === 'aac' ? config : {"],
+    ['        const encoder = new AudioEncoder({', `        let encoder, decoder;
+        let abort;
+        const stopped = new Promise((_, reject) => {
+            abort = () => reject(signal.reason);
+            signal.addEventListener('abort', abort, { once: true });
+        });
+        try {
+            encoder = new AudioEncoder({`],
+    ['        const decoder = new AudioDecoder({', '            decoder = new AudioDecoder({'],
+    ['        try {\n            encoder.configure(encoderConfig);', '            encoder.configure(encoderConfig);'],
+    ['            encoder.encode(audioData);\n            audioData.close();', `            try {
+                encoder.encode(audioData);
+            } finally {
+                audioData.close();
+            }`],
+    ['let decodedFrames = 0;', 'let decodedFrames = 0;\n        let decodedSampleRate = sampleRate;'],
+    ['const values = new Float32Array(audioData.numberOfFrames);', 'const values = new Float32Array(audioData.numberOfFrames);\n                decodedSampleRate = audioData.sampleRate;'],
+    ['return peakIndex - impulseIndex + firstChunkTimestampInSamples;', 'return Math.round(peakIndex * sampleRate / decodedSampleRate) - impulseIndex + firstChunkTimestampInSamples;'],
+    ['await encoder.flush();', 'await Promise.race([encoder.flush(), stopped]);'],
+    ['audioData.copyTo(values, { planeIndex: 0, format });\n                audioData.close();', `try {
+                    audioData.copyTo(values, { planeIndex: 0, format });
+                } catch (error) {
+                    codecError ??= error;
+                    return;
+                } finally {
+                    audioData.close();
+                }`],
+    ['await decoder.flush();', 'await Promise.race([decoder.flush(), stopped]);\n            if (codecError) throw codecError;'],
+    ['        finally {\n            if (encoder.state', "        finally {\n            signal.removeEventListener('abort', abort);\n            if (encoder && encoder.state"],
+    ["if (decoder.state !== 'closed')", "if (decoder && decoder.state !== 'closed')"],
+  ]) {
+    if (!measure.includes(before)) throw new Error('mediabunny encoder delay probe changed: check scripts/no-reserve.ts');
+    measure = measure.replace(before, after);
+  }
+  const detector = `const measureAudioEncoderPrimingShift = async (codec, config, signal) => {
+    const codecString = config.codec;
+${measure}
+};
+const detectAudioEncoderPrimingShift = (codec, config) => {
+    const key = codec === 'aac' ? JSON.stringify(config) : config.codec;
+    let promise = audioEncoderPrimingShiftPromises.get(key);
+    if (!promise) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(new Error('Audio encoder calibration timed out')), ${PROBE_MS});
+        const measure = () => measureAudioEncoderPrimingShift(codec, config, controller.signal);
+        promise = measure().catch((error) => {
+            if (controller.signal.aborted) throw error;
+            return measure();
+        }).finally(() => clearTimeout(timer));
+        audioEncoderPrimingShiftPromises.set(key, promise);
+        promise.catch(() => audioEncoderPrimingShiftPromises.delete(key));
     }
-  })() /* Kadr: scripts/no-reserve.ts */`);
+    return promise;
+};
+`;
+  return (code.slice(0, start) + detector + code.slice(end))
+    .replace(PROBE, 'await detectAudioEncoderPrimingShift(this.encodingConfig.codec, encoderConfig).catch(() => 0) /* Kadr: scripts/no-reserve.ts */')
+    .replace(PREFIX_ENCODE, `
+    try {
+        encoder.encode(audioData);
+    } finally {
+        audioData.close();
+    }`);
 }
 
 // On Chromium for Android, mediabunny copies every decoded frame through a 2D canvas of its own (copyFrameIfNeeded, one
