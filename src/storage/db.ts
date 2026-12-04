@@ -448,6 +448,11 @@ async function writeChunks(assetId: string, type: () => string, pieces: AsyncIte
   }
 }
 
+/** Writes pieces of a new, complete media file and drops partial bytes on failure. */
+export function putMediaPieces(assetId: string, type: string, pieces: AsyncIterable<ArrayBuffer>): Promise<number> {
+  return writeChunks(assetId, () => type, pieces);
+}
+
 // A take being recorded is held under a Web Lock in its name (SW-A-17). The tab recording it takes the lock before the
 // take's first second is written and keeps it until the take is in the project or let go; the browser lets it go when
 // the tab dies (a crash, a reload, the system taking the page back). So a take whose lock is free is a crash's leftover,

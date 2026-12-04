@@ -6,20 +6,46 @@ const WAVE = 0x57415645;
 const ORIGINAL = 0x6b616163; // kaac
 export const MAX_AAC_SOURCE_BYTES = 8 * 1024 ** 2;
 
-/** Keep the picked file in an opaque RIFF chunk. Ordinary WAVE readers skip it, including older builds. */
-export async function attachAacOriginal(wave: Blob, original: Blob): Promise<Blob> {
-  const header = new DataView(await wave.slice(0, 12).arrayBuffer());
-  if (header.byteLength !== 12 || header.getUint32(0) !== RIFF || header.getUint32(8) !== WAVE
-    || header.getUint32(4, true) !== wave.size - HEADER_SIZE || wave.size % 2) {
-    throw new Error('Unexpected WAVE header');
-  }
-  if (!original.size || original.size > MAX_AAC_SOURCE_BYTES) throw new Error('Invalid original AAC size');
-  const chunk = new DataView(new ArrayBuffer(HEADER_SIZE));
-  chunk.setUint32(0, ORIGINAL);
-  chunk.setUint32(4, original.size, true);
-  const padding = original.size % 2;
-  header.setUint32(4, header.getUint32(4, true) + HEADER_SIZE + original.size + padding, true);
-  return new Blob([header.buffer, wave.slice(12), chunk.buffer, original, new Uint8Array(padding)], { type: 'audio/wav' });
+const WAVE_HEADER_SIZE = 58;
+const ORIGINAL_PIECE = 64 * 1024;
+
+export function aacWaveSize(pcmBytes: number, originalBytes: number): number {
+  return WAVE_HEADER_SIZE + pcmBytes + HEADER_SIZE + originalBytes + originalBytes % 2;
+}
+
+/** Float32 WAVE with a known final length, so the header can be written before streaming the PCM. */
+export function aacWaveHeader(frames: number, channels: number, rate: number, originalBytes: number): ArrayBuffer {
+  if (originalBytes <= 0 || originalBytes > MAX_AAC_SOURCE_BYTES) throw new Error('Invalid original AAC size');
+  const stride = channels * Float32Array.BYTES_PER_ELEMENT;
+  const bytes = frames * stride;
+  const header = new DataView(new ArrayBuffer(WAVE_HEADER_SIZE));
+  header.setUint32(0, RIFF);
+  header.setUint32(4, aacWaveSize(bytes, originalBytes) - HEADER_SIZE, true);
+  header.setUint32(8, WAVE);
+  header.setUint32(12, 0x666d7420); // fmt
+  header.setUint32(16, 18, true);
+  header.setUint16(20, 3, true); // IEEE float
+  header.setUint16(22, channels, true);
+  header.setUint32(24, rate, true);
+  header.setUint32(28, rate * stride, true);
+  header.setUint16(32, stride, true);
+  header.setUint16(34, 32, true);
+  header.setUint32(38, 0x66616374); // fact
+  header.setUint32(42, 4, true);
+  header.setUint32(46, frames, true);
+  header.setUint32(50, 0x64617461); // data
+  header.setUint32(54, bytes, true);
+  return header.buffer;
+}
+
+/** Ordinary WAVE readers skip this opaque RIFF chunk, including older builds. */
+export async function* aacOriginalParts(original: Blob): AsyncGenerator<ArrayBuffer> {
+  const header = new DataView(new ArrayBuffer(HEADER_SIZE));
+  header.setUint32(0, ORIGINAL);
+  header.setUint32(4, original.size, true);
+  yield header.buffer;
+  for (let at = 0; at < original.size; at += ORIGINAL_PIECE) yield await original.slice(at, at + ORIGINAL_PIECE).arrayBuffer();
+  if (original.size % 2) yield new ArrayBuffer(1);
 }
 
 /** Reads an original from a normalized source, validating RIFF chunk boundaries before making a slice. */

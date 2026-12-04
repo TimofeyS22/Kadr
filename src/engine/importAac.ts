@@ -1,13 +1,14 @@
-import { AudioBufferSource, EncodedPacketSink, IsobmffInputFormat, Output, WavOutputFormat, type Input, type InputAudioTrack } from 'mediabunny';
+import { EncodedPacketSink, IsobmffInputFormat, type Input, type InputAudioTrack } from 'mediabunny';
 import { within } from '../lib/limits';
-import { attachAacOriginal, MAX_AAC_SOURCE_BYTES } from './aacOriginal';
-import { ExportBlobTarget } from './memTarget';
+import { aacOriginalParts, aacWaveHeader, aacWaveSize, MAX_AAC_SOURCE_BYTES } from './aacOriginal';
 
 const ACCESS_UNIT_FRAMES = 1024;
-const MAX_PCM_BYTES = 16 * 1024 ** 2;
+const MAX_PCM_BYTES = 128 * 1024 ** 2;
+const SILENCE = new ArrayBuffer(64 * 1024);
 const MAX_QUEUED_PACKETS = 64;
 const DECODE_LOOKAHEAD = 8;
-const DECODE_TIMEOUT_MS = 15_000;
+const DECODE_TIMEOUT_MS = 60_000;
+const DECODER_STALL_MS = 5_000;
 
 function isAacLc(config: AudioDecoderConfig): boolean {
   const { description, sampleRate, numberOfChannels } = config;
@@ -26,9 +27,11 @@ function integerFrame(time: number, rate: number): number {
   return Number.isSafeInteger(integer) && Math.abs(frames - integer) <= 1e-6 ? integer : NaN;
 }
 
-async function stretchedSlots(track: InputAudioTrack, rate: number, last: number) {
-  const slots: { start: number; frames: number }[] = [];
-  let previous: (typeof slots)[number] | undefined;
+type Slot = { start: number; frames: number };
+
+async function stretchedSlots(track: InputAudioTrack, rate: number, last: number): Promise<Slot[] | undefined> {
+  const slots: Slot[] = [];
+  let previous: Slot | undefined;
   let stretched = false;
   for await (const packet of new EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true })) {
     const start = integerFrame(packet.timestamp, rate), frames = integerFrame(packet.duration, rate);
@@ -43,11 +46,11 @@ async function stretchedSlots(track: InputAudioTrack, rate: number, last: number
   if (stretched && previous && previous.frames <= ACCESS_UNIT_FRAMES && previous.start + previous.frames === last) return slots;
 }
 
-async function decodeSlots(track: InputAudioTrack, config: AudioDecoderConfig, slots: NonNullable<Awaited<ReturnType<typeof stretchedSlots>>>, length: number) {
+async function* decodeSlots(track: InputAudioTrack, config: AudioDecoderConfig, slots: readonly Slot[]): AsyncGenerator<ArrayBuffer> {
   const rate = config.sampleRate, count = config.numberOfChannels;
-  const pcm = new AudioBuffer({ length, sampleRate: rate, numberOfChannels: count });
-  const channels = Array.from({ length: count }, (_, c) => pcm.getChannelData(c));
+  const bytesPerFrame = count * Float32Array.BYTES_PER_ELEMENT;
   const scratch = new Float32Array(ACCESS_UNIT_FRAMES);
+  const ready: { pcm: ArrayBuffer; silence: number }[] = [];
   let emitted = 0, queued = 0, failure: unknown;
   let waiting: { through: number; resolve: () => void } | undefined;
   const wake = () => {
@@ -56,21 +59,35 @@ async function decodeSlots(track: InputAudioTrack, config: AudioDecoderConfig, s
       waiting = undefined;
     }
   };
+  function* drain() {
+    for (const { pcm, silence } of ready) {
+      if (pcm.byteLength) yield pcm;
+      for (let left = silence; left > 0; left -= SILENCE.byteLength) {
+        yield left >= SILENCE.byteLength ? SILENCE : SILENCE.slice(0, left);
+      }
+    }
+    ready.length = 0;
+  }
   const decoder = new AudioDecoder({
     error(error) { failure ??= error; wake(); },
     output(data) {
       try {
+        if (failure) return;
         const slot = slots[emitted];
         if (!slot || data.sampleRate !== rate || data.numberOfChannels !== count || data.numberOfFrames !== ACCESS_UNIT_FRAMES
           || Math.round(data.timestamp * rate / 1e6) !== emitted * ACCESS_UNIT_FRAMES) throw new Error('Unexpected AAC decoder output');
         emitted++;
-        const begin = Math.max(0, slot.start);
-        const offset = begin - slot.start;
-        const frames = Math.min(slot.frames, ACCESS_UNIT_FRAMES) - offset;
-        if (frames > 0) for (const [channel, samples] of channels.entries()) {
+        const offset = Math.max(0, -slot.start);
+        const frames = Math.max(0, Math.min(slot.frames, ACCESS_UNIT_FRAMES) - offset);
+        const pcm = new DataView(new ArrayBuffer(frames * bytesPerFrame));
+        for (let channel = 0; frames > 0 && channel < count; channel++) {
           data.copyTo(scratch, { planeIndex: channel, format: 'f32-planar' });
-          samples.set(scratch.subarray(offset, offset + frames), begin);
+          for (let frame = 0; frame < frames; frame++) {
+            pcm.setFloat32(frame * bytesPerFrame + channel * Float32Array.BYTES_PER_ELEMENT, scratch[offset + frame], true);
+          }
         }
+        const silence = Math.max(0, slot.frames - offset - frames) * bytesPerFrame;
+        ready.push({ pcm: pcm.buffer, silence });
       } catch (error) {
         failure ??= error;
       } finally {
@@ -84,7 +101,7 @@ async function decodeSlots(track: InputAudioTrack, config: AudioDecoderConfig, s
   const remaining = () => {
     const ms = deadline - performance.now();
     if (ms <= 0) timedOut();
-    return ms;
+    return Math.min(ms, DECODER_STALL_MS);
   };
   try {
     decoder.configure(config);
@@ -105,40 +122,33 @@ async function decodeSlots(track: InputAudioTrack, config: AudioDecoderConfig, s
           waiting = { through: queued - DECODE_LOOKAHEAD, resolve };
         }), timeLeft, timedOut);
       }
+      if (failure) throw failure;
+      yield* drain();
     }
     const timeLeft = remaining();
     await within(decoder.flush(), timeLeft, timedOut);
     if (failure) throw failure;
     if (emitted !== slots.length) throw new Error('Incomplete AAC import');
-    return pcm;
+    yield* drain();
   } finally {
     if (decoder.state !== 'closed') decoder.close();
   }
 }
 
-async function waveFile(pcm: AudioBuffer): Promise<Blob> {
-  const target = new ExportBlobTarget();
-  const output = new Output({ format: new WavOutputFormat(), target });
-  const source = new AudioBufferSource({ codec: 'pcm-f32' });
-  try {
-    output.addAudioTrack(source);
-    await output.start();
-    await source.add(pcm);
-    source.close();
-    await output.finalize();
-    return target.blob('audio/wav');
-  } catch (error) {
-    target.drop();
-    await output.cancel().catch(() => undefined);
-    throw error;
-  }
+async function* normalizedWave(
+  track: InputAudioTrack, config: AudioDecoderConfig, slots: readonly Slot[], frames: number, file: Blob,
+): AsyncGenerator<ArrayBuffer> {
+  yield aacWaveHeader(frames, config.numberOfChannels, config.sampleRate, file.size);
+  yield* decodeSlots(track, config, slots);
+  yield* aacOriginalParts(file);
 }
 
 /** Materialize authored sample positions once, before a fresh audio import can acquire derived effects. */
 export async function normalizeImportedAac(
   input: Input, track: InputAudioTrack, file: Blob, duration: number, checkRoom: (bytes: number) => Promise<void>,
-): Promise<Blob | { error: unknown } | undefined> {
-  if (file.size > MAX_AAC_SOURCE_BYTES || typeof AudioDecoder === 'undefined' || await track.getCodec() !== 'aac') return;
+  saveWave: (pieces: AsyncIterable<ArrayBuffer>) => Promise<number>,
+): Promise<{ size: number } | { error: unknown } | undefined> {
+  if (!file.size || file.size > MAX_AAC_SOURCE_BYTES || typeof AudioDecoder === 'undefined' || await track.getCodec() !== 'aac') return;
   if (!(await input.getFormat() instanceof IsobmffInputFormat) || (await input.getAudioTracks()).length !== 1) return;
   const config = await track.getDecoderConfig();
   if (!config || !isAacLc(config)) return;
@@ -148,10 +158,9 @@ export async function normalizeImportedAac(
   const slots = await stretchedSlots(track, config.sampleRate, last);
   if (!slots) return;
   try {
-    // Leave room for the WAVE header as well as the decoded samples.
-    await checkRoom(bytes + file.size + 4096);
-    const wave = await waveFile(await decodeSlots(track, config, slots, last));
-    return await attachAacOriginal(wave, file);
+    await checkRoom(aacWaveSize(bytes, file.size));
+    const size = await saveWave(normalizedWave(track, config, slots, last, file));
+    return { size };
   } catch (error) {
     return { error };
   }

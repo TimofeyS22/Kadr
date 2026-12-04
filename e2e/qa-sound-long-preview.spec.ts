@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { expect, test, type Page } from '@playwright/test';
@@ -6,6 +7,7 @@ import { unzipSync } from 'fflate';
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from 'mediabunny';
 import { readAacOriginal } from '../src/engine/aacOriginal';
 import type { Project, SoundClip } from '../src/core/types';
+import { CHUNK } from '../src/storage/chunks';
 import { audits, exportAs, fx, importFiles, newProject, selectClip, sheet, storedProject, toasts, tool } from './qa-platform-kit';
 import { compareSound } from './soundMatch';
 import { exportedSound, playPreviewSound, tapPreviewSound } from './soundPreview';
@@ -105,9 +107,9 @@ async function slowRealtimeAAC(page: Page) {
   });
 }
 
-function repeatAudio(source: string, duration: number, out: string) {
-  execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-stream_loop', '5', '-i', fx(source), '-t', String(duration),
-    '-vn', '-ac', '1', '-ar', '48000', '-c:a', 'aac', '-b:a', '160k', out]);
+function repeatAudio(source: string, duration: number, out: string, channels = 1, repeats = 5) {
+  execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-stream_loop', String(repeats), '-i', fx(source), '-t', String(duration),
+    '-vn', '-ac', String(channels), '-ar', '48000', '-c:a', 'aac', '-b:a', '160k', out]);
 }
 
 // Repeat decoded PCM before encoding, so video edit-list boundaries do not stretch individual AAC packets.
@@ -461,4 +463,154 @@ test('AAC keeps the original and explains recovery when correction cannot fit (Q
     const original = p && Object.values(p.assets).find((asset) => asset.name === 'stretched.m4a');
     return original && { size: original.size, corrected: !!original.originalAudioMime };
   }).toEqual({ size: readFileSync(stretched).byteLength, corrected: false });
+});
+
+test('AAC preserves the authored stereo clock across storage chunks (Q-22, Q-23)', async ({ page }, info) => {
+  mkdirSync(info.outputDir, { recursive: true });
+  const file = info.outputPath('long-stretched.m4a');
+  const rate = 48000, channels = 2, seconds = 46, unit = 1024;
+  repeatAudio('speech_en.mp4', seconds, file, channels, 8);
+  const source = readFileSync(file);
+  const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(source) });
+  const samples = seconds * rate * channels;
+  const pcm = (path: string, inputOptions: string[] = []) => {
+    const raw = execFileSync('ffmpeg', ['-nostdin', '-v', 'error', ...inputOptions, '-i', path, '-f', 'f32le', 'pipe:1'], { maxBuffer: 24 << 20 });
+    return new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / Float32Array.BYTES_PER_ELEMENT);
+  };
+  const decoded = pcm(file, ['-ignore_editlist', '1']);
+  const reference = new Float32Array(samples);
+  let index = 0;
+  const gaps: [number, number][] = [];
+  try {
+    const track = await input.getPrimaryAudioTrack();
+    expect(await track?.getCodec()).toBe('aac');
+    for await (const packet of new EncodedPacketSink(track!).packets(undefined, undefined, { metadataOnly: true })) {
+      const start = Math.round(packet.timestamp * rate);
+      const duration = Math.round(packet.duration * rate);
+      const from = Math.max(0, -start), to = Math.min(duration, unit, seconds * rate - start);
+      if (from < to) reference.set(decoded.subarray((index * unit + from) * channels, (index * unit + to) * channels), (start + from) * channels);
+      if (duration > unit) gaps.push([(start + unit) * channels, (start + duration) * channels]);
+      index++;
+    }
+  } finally { input.dispose(); }
+  expect(gaps).toHaveLength(7);
+  expect(decoded.length).toBe(index * unit * channels);
+  expect(reference.byteLength).toBeGreaterThan(CHUNK);
+
+  await newProject(page);
+  await importFiles(page, 'Audio', [file]);
+  await expect(page.locator('.tl-row.audio .clip')).toHaveCount(1);
+  const savedAsset = async () => {
+    const project = await storedProject<Project>(page);
+    return Object.values(project?.assets ?? {}).find(({ name }) => name === 'long-stretched.m4a');
+  };
+  await expect.poll(async () => (await savedAsset())?.mime, { message: 'the long irregular source was normalized' }).toBe('audio/wav');
+  const asset = await savedAsset();
+  expect(asset?.duration).toBe(seconds);
+
+  const name = await page.getByRole('textbox', { name: 'Project name' }).inputValue();
+  await page.getByRole('button', { name: 'Back to projects' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: `Save a backup of ${name}`, exact: true }).click();
+  const archive = info.outputPath('long-normalized.kadr');
+  await (await download).saveAs(archive);
+  const wav = unzipSync(readFileSync(archive))[`media/${asset!.id}`] as Uint8Array<ArrayBuffer>;
+  const original = await readAacOriginal(new Blob([wav]), asset!.originalAudioMime!);
+  expect(Buffer.from(await original!.arrayBuffer())).toEqual(source);
+
+  const path = info.outputPath('long-normalized.wav');
+  writeFileSync(path, wav);
+  const measured = pcm(path);
+  expect(measured.length).toBe(reference.length);
+  let peakError = 0, energy = 0, residual = 0;
+  for (let i = 0; i < measured.length; i++) {
+    const error = measured[i] - reference[i];
+    peakError = Math.max(peakError, Math.abs(error));
+    energy += reference[i] ** 2;
+    residual += error ** 2;
+  }
+  const rms = Math.sqrt(residual / energy);
+  // The continuous WebKit and FFmpeg decoders can differ inside an access unit.
+  // Keep strict peak checks where a misplaced sample would expose a trim or storage boundary error.
+  const half = 2048;
+  const seam = CHUNK / Float32Array.BYTES_PER_ELEMENT; // the actual split is within the header size of this index
+  const peak = (from: number, to: number, offset = 0) => {
+    let error = 0;
+    for (let i = from; i < to; i++) error = Math.max(error, Math.abs(measured[i] - reference[i + offset]));
+    return error;
+  };
+  for (const [name, from, to] of [['head', 0, 2 * half], ['storage seam', seam - half, seam + half], ['tail', samples - 2 * half, samples]] as const) {
+    expect.soft(peak(from, to), name).toBeLessThan(0.0001);
+  }
+  const displaced = peak(seam - half, seam + half, channels);
+  expect(displaced, 'a one-frame displacement fails the storage seam limit').toBeGreaterThan(0.0001);
+  for (const [from, to] of gaps) expect.soft(measured.subarray(from, to).every((value) => value === 0), `gap at ${from / channels / rate}s`).toBe(true);
+  console.log(`Long stereo AAC (${info.project.name}): ${gaps.length} gaps, ${measured.length} samples, peak error ${peakError}, relative RMS error ${rms}, displaced seam peak ${displaced}`);
+  expect(peakError).toBeLessThan(0.0005);
+  expect(rms).toBeLessThan(0.0001);
+});
+
+test('AAC falls back to the original if a later PCM chunk cannot be stored (Q-22, Q-23)', async ({ page }, info) => {
+  mkdirSync(info.outputDir, { recursive: true });
+  const file = info.outputPath('long-stretched.m4a');
+  repeatAudio('speech_en.mp4', 46, file, 2, 8);
+  await newProject(page);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+      if (typeof key === 'string' && /^c:[^:]+:1$/.test(key)) {
+        IDBObjectStore.prototype.put = put;
+        sessionStorage.setItem('kadr.rejectedPcmChunk', key);
+        throw new DOMException('Injected PCM write failure', 'QuotaExceededError');
+      }
+      return put.call(this, value, key);
+    };
+  });
+  await importFiles(page, 'Audio', [file]);
+  await expect(page.locator('.tl-row.audio .clip')).toHaveCount(1);
+  await expect.poll(() => toasts(page)).toEqual(expect.arrayContaining([expect.stringContaining('try adding a WAV copy')]));
+  const original = await page.evaluate(async () => {
+    const key = sessionStorage.getItem('kadr.rejectedPcmChunk');
+    const id = key?.split(':')[1];
+    if (!id) throw new Error('No later PCM chunk reached the injected write failure');
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('kadr');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const store = db.transaction('kv').objectStore('kv');
+    const read = <T,>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const [blob, meta, chunk, all] = await Promise.all([
+      read(store.get(`b:${id}`)) as Promise<Blob | undefined>,
+      read(store.get(`c:${id}`)) as Promise<{ type: string; chunks: number } | undefined>,
+      read(store.get(`c:${id}:0`)) as Promise<ArrayBuffer | undefined>,
+      read(store.getAllKeys()),
+    ]);
+    db.close();
+    const bytes = blob ? await blob.arrayBuffer() : chunk!;
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    return {
+      digest: Array.from(digest),
+      type: blob?.type ?? meta?.type,
+      direct: !!blob,
+      chunks: meta?.chunks,
+      storedKeys: all.filter((item) => typeof item === 'string' && (item === `c:${id}` || item.startsWith(`c:${id}:`))).length,
+    };
+  });
+  expect(original.type).not.toBe('audio/wav');
+  expect(original.chunks).toBe(original.direct ? undefined : 1);
+  expect(original.storedKeys).toBe(original.direct ? 0 : 2);
+  expect(Buffer.from(original.digest)).toEqual(createHash('sha256').update(readFileSync(file)).digest());
+
+  const close = page.getByRole('button', { name: 'Close tools' });
+  if (await close.isVisible()) await close.click();
+  await importFiles(page, 'Audio', [file]);
+  await expect(page.locator('.tl-row.audio .clip')).toHaveCount(2);
+  await expect.poll(async () => {
+    const p = await storedProject<Project>(page);
+    return Object.values(p?.assets ?? {}).map((asset) => !!asset.originalAudioMime).sort();
+  }).toEqual([false, true]);
 });

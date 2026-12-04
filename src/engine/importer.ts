@@ -3,7 +3,7 @@ import { uid } from '../core/defaults';
 import { SNIFF_BYTES, animatedImage, sniffMime } from '../core/sniff';
 import type { Asset } from '../core/types';
 import { within } from '../lib/limits';
-import { openReader, putBlob, type TakeWriter } from '../storage/db';
+import { openReader, putBlob, putMediaPieces, type TakeWriter } from '../storage/db';
 import { MediaMissing } from '../storage/reader';
 import { MediaError, probe } from './media';
 import { letGo } from '../lib/canvas';
@@ -34,14 +34,16 @@ async function saveImport(file: File | Blob, name: string, onNote?: (note: Impor
     if (animatedImage(head)) onNote?.({ kind: 'still' });
     file = await toDecodableImage(file);
   }
-  let normalized: Blob | undefined;
+  const id = uid();
+  let normalized: { type: string; size: number } | undefined;
   let timingCorrectionFailed = false;
   const originalAudioMime = picked && (sniffed === 'video/mp4' || sniffed === 'audio/mp4' || sniffed === 'video/quicktime') ? sniffed : undefined;
   const probed = await probe(file, originalAudioMime ? async (input, track, duration) => {
     try {
       const { normalizeImportedAac } = await import('./importAac');
-      const correction = await normalizeImportedAac(input, track, file, duration, (bytes) => ensureRoom(bytes, name));
-      if (correction instanceof Blob) normalized = correction;
+      const correction = await normalizeImportedAac(input, track, file, duration, (bytes) => ensureRoom(bytes, name),
+        (pieces) => putMediaPieces(id, 'audio/wav', pieces));
+      if (correction && 'size' in correction) normalized = { size: correction.size, type: 'audio/wav' };
       else if (correction) {
         timingCorrectionFailed = true;
         console.warn('Could not normalize imported AAC timing', correction.error);
@@ -50,18 +52,10 @@ async function saveImport(file: File | Blob, name: string, onNote?: (note: Impor
       console.warn('Could not normalize imported AAC timing', error);
     }
   } : undefined);
-  const stored = normalized ?? file;
-  const asset = assetOf(uid(), name, stored, probed, onNote);
-  try {
-    await ensureRoom(stored.size, name);
-    await putBlob(asset.id, stored);
-  } catch (error) {
-    if (!normalized) throw error;
-    console.warn('Could not store the PCM copy of imported AAC', error);
+  const asset = assetOf(id, name, normalized ?? file, probed, onNote);
+  if (!normalized) {
     await ensureRoom(file.size, name);
-    await putBlob(asset.id, file);
-    onNote?.({ kind: 'audio-timing-fallback' });
-    return { ...asset, mime: file.type, size: file.size };
+    await putBlob(id, file);
   }
   if (normalized) {
     asset.originalAudioMime = originalAudioMime;
