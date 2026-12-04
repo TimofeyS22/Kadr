@@ -129,3 +129,5 @@ await sweep({
   manual: [],
 });
 served?.server.close();
+// A successful desktop rehearsal must never authorize an iPhone release.
+if (!process.exitCode && (process.env.L5_MAC || process.env.L5_PW)) process.exitCode = 2;

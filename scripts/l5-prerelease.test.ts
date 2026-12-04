@@ -47,3 +47,14 @@ it.each(['L5_ONLY', 'L5_PRICE', 'L5_CANDIDATE'])('rejects a partial or unidentif
   await expect(run()).rejects.toThrow(key);
   expect(connect).not.toHaveBeenCalled();
 });
+
+it.each(['L5_MAC', 'L5_PW'])('does not accept a successful rehearsal as a physical release check (%s)', async (key) => {
+  vi.stubEnv(key, '1');
+  vi.doMock('./l5-sweep.mjs', () => ({ sweep: async () => { process.exitCode = 0; } }));
+  try {
+    await run();
+    expect(process.exitCode).toBe(2);
+  } finally {
+    vi.doUnmock('./l5-sweep.mjs');
+  }
+});
