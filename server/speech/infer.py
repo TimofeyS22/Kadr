@@ -191,33 +191,88 @@ def create_session(path, threads=2):
     return ort.InferenceSession(path, config, providers=["CPUExecutionProvider"])
 
 
+def recognize_window(audio, start, end, session):
+    samples = audio[start:end]
+    if not np.any(samples):
+        return None
+    data = features(samples)
+    if not data.shape[1]:
+        return None
+    log_probs, = session.run(["log_probs"], {
+        "features": data[None, :, :],
+        "feature_lengths": np.array([data.shape[1]], dtype=np.int64),
+    })
+    return log_probs[0]
+
+
+def place_word(word, offset, start, end):
+    word["t0"] = min(end, max(start, word["t0"] + offset))
+    word["t1"] = min(end, max(word["t0"] + 0.05, word["t1"] + offset))
+    return word["t1"] > word["t0"]
+
+
+def recover_speech_gaps(audio, session, vocab, segments, words):
+    """Recover coherent speech in bounded holes bracketed by detected speech."""
+    recovered = []
+    intervals = []
+    context = SAMPLE_RATE // 2
+    # Cap the total extra input even for a long clip with many gaps.
+    budget = min(len(audio) // 5, MAX_WINDOW)
+    for (_, start), (end, _) in zip(segments, segments[1:]):
+        if not SAMPLE_RATE <= end - start <= 5 * SAMPLE_RATE:
+            continue
+        size = end - start + 2 * context
+        if size > budget:
+            continue
+        start_seconds, end_seconds = start / SAMPLE_RATE, end / SAMPLE_RATE
+        if any(word["t0"] < end_seconds and word["t1"] > start_seconds for word in words):
+            continue
+        budget -= size
+        offset = (start - context) / SAMPLE_RATE
+        log_probs = recognize_window(audio, start - context, end + context, session)
+        if log_probs is None:
+            continue
+        labels = np.argmax(log_probs, axis=1)
+        posteriors = np.exp(log_probs[np.arange(len(labels)), labels])
+        candidates = []
+        confidences = []
+        for word in ctc_words(log_probs, vocab):
+            middle = offset + (word["t0"] + word["t1"]) / 2
+            # The right margin can contain delayed punctuation for a word begun in the gap.
+            if middle <= start_seconds or offset + word["t0"] >= end_seconds:
+                continue
+            first = round(word["t0"] / FRAME_SECONDS)
+            last = round(word["t1"] / FRAME_SECONDS)
+            token_probs = posteriors[first:last][labels[first:last] != vocab[1]]
+            if len(token_probs) and any(char.isalnum() for char in word["text"]) and place_word(
+                word, offset, start_seconds, end_seconds
+            ):
+                candidates.append(word)
+                confidences.append(float(token_probs.mean()))
+        if len(candidates) >= 3 and min(confidences) >= 0.8 and np.mean(confidences) >= 0.9:
+            recovered.extend(candidates)
+            intervals.append([candidates[0]["t0"], candidates[-1]["t1"]])
+    return recovered, intervals
+
+
 def transcribe(source, session, vocab, vad):
     frames = validate_wav(source)
     audio = np.frombuffer(source.read(frames * 2), dtype="<i2").astype(np.float32) / 32768
     words = []
     segments = vad_segments(speech_probabilities(audio, vad), len(audio))
     for start, end in windows(audio, segments):
-        samples = audio[start:end]
-        if not np.any(samples):
+        log_probs = recognize_window(audio, start, end, session)
+        if log_probs is None:
             continue
-        data = features(samples)
-        if not data.shape[1]:
-            continue
-        log_probs, = session.run(["log_probs"], {
-            "features": data[None, :, :],
-            "feature_lengths": np.array([data.shape[1]], dtype=np.int64),
-        })
-        offset = start / SAMPLE_RATE
-        for word in ctc_words(log_probs[0], vocab):
-            word["t0"] = min(end / SAMPLE_RATE, word["t0"] + offset)
-            word["t1"] = min(end / SAMPLE_RATE, max(word["t0"] + 0.05, word["t1"] + offset))
-            if word["t1"] > word["t0"]:
-                words.append(word)
-    return {
-        "words": align_to_speech(audio, words, segments),
-        "language": "russian",
-        "speech": [[a / SAMPLE_RATE, b / SAMPLE_RATE] for a, b in segments],
-    }
+        offset, limit = start / SAMPLE_RATE, end / SAMPLE_RATE
+        words.extend(word for word in ctc_words(log_probs, vocab) if place_word(word, offset, offset, limit))
+    words = align_to_speech(audio, words, segments)
+    recovered, intervals = recover_speech_gaps(audio, session, vocab, segments, words)
+    speech = [[a / SAMPLE_RATE, b / SAMPLE_RATE] for a, b in segments]
+    if recovered:
+        words = sorted(words + recovered, key=lambda word: word["t0"])
+        speech = sorted(speech + intervals)
+    return {"words": words, "language": "russian", "speech": speech}
 
 
 def main():

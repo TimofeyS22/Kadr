@@ -13,8 +13,8 @@ import wave
 import numpy as np
 
 import app
-from infer import speech_probabilities, ctc_words, features, parse_vocab, vad_segments, windows, MAX_WINDOW
-from wav import MAX_BYTES, validate_wav
+from infer import speech_probabilities, ctc_words, features, parse_vocab, transcribe, vad_segments, windows, MAX_WINDOW
+from wav import MAX_BYTES, SAMPLE_RATE, validate_wav
 
 
 def wav_bytes(frames=1600, rate=16000):
@@ -88,6 +88,51 @@ class AudioTests(unittest.TestCase):
         audio[cut - 320:cut + 320] = 0
         chunks = list(windows(audio, [(0, len(audio))]))
         self.assertEqual(chunks, [(0, cut), (cut, cut + MAX_WINDOW), (cut + MAX_WINDOW, len(audio))])
+
+
+    def test_ctc_recovers_only_a_confident_phrase_in_an_interior_vad_gap(self):
+        vocab = parse_vocab("▁да 0\n▁это 1\n▁речь 2\n▁снова 3\n<blk> 4\n")
+        frames = 20 * SAMPLE_RATE
+        audio = wav_bytes(frames)[:44] + np.ones(frames, dtype="<i2").tobytes()
+        segments = [(0, 3 * SAMPLE_RATE), (5 * SAMPLE_RATE, frames)]
+
+        class Session:
+            def __init__(self, gap_tokens, score):
+                self.gap_tokens = gap_tokens
+                self.score = score
+
+            def run(self, _, inputs):
+                length = inputs["feature_lengths"][0]
+                original = length > 500
+                probs = np.full((1, 200 if original else 75, 5), -10., dtype=np.float32)
+                probs[0, :, 4] = 0
+                tokens = [(0, 3), (140, 3)] if original else self.gap_tokens
+                for frame, token in tokens:
+                    probs[0, frame, 4] = -10
+                    probs[0, frame, token] = self.score
+                return [probs]
+
+        phrase = [(17, 0), (24, 1), (35, 2)]
+        context = [(2, 3), (68, 3)]
+        for tokens, score, expected in (
+            (context + phrase, 0., ["снова", "да", "это", "речь", "снова"]),
+            (context + phrase, -0.5, ["снова", "снова"]),
+            (context + phrase[:2], 0., ["снова", "снова"]),
+        ):
+            with self.subTest(tokens=tokens, score=score):
+                session = Session(tokens, score)
+                with patch("infer.speech_probabilities"), patch("infer.vad_segments", return_value=segments):
+                    result = transcribe(io.BytesIO(audio), session, vocab, None)
+                self.assertEqual([word["text"] for word in result["words"]], expected)
+                self.assertEqual(result["speech"][0], [0, 3])
+                self.assertEqual(result["speech"][-1], [5, 20])
+                if len(expected) == 5:
+                    self.assertEqual(len(result["speech"]), 3)
+                    self.assertEqual(result["speech"][1], [result["words"][1]["t0"], result["words"][3]["t1"]])
+                    self.assertEqual(result["words"][0]["t0"], 0)
+                    self.assertAlmostEqual(result["words"][-1]["t0"], 5.6)
+                else:
+                    self.assertEqual(len(result["speech"]), 2)
 
 
 class ServiceTests(unittest.IsolatedAsyncioTestCase):
