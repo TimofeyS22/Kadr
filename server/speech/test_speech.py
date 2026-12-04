@@ -13,7 +13,7 @@ import wave
 import numpy as np
 
 import app
-from infer import ctc_words, features, parse_vocab, vad_segments, windows, MAX_WINDOW
+from infer import speech_probabilities, ctc_words, features, parse_vocab, vad_segments, windows, MAX_WINDOW
 from wav import MAX_BYTES, validate_wav
 
 
@@ -53,6 +53,29 @@ class AudioTests(unittest.TestCase):
         np.testing.assert_allclose([(w["t0"], w["t1"]) for w in words], [
             (0.04, 0.32), (0.36, 0.44), (0.48, 0.52),
         ], rtol=0, atol=1e-8)
+
+    def test_vad_reads_tail_and_does_not_invent_time(self):
+        class Vad:
+            def run(self, _, inputs):
+                self.last = inputs["input"][0].copy()
+                return np.array([0.8]), inputs["state"]
+        vad = Vad()
+        audio = np.ones(9 * 512 + 197, dtype=np.float32)
+        probs = speech_probabilities(audio, vad)
+        self.assertEqual(len(probs), 10)
+        np.testing.assert_array_equal(vad.last[:64 + 197], 1)
+        np.testing.assert_array_equal(vad.last[64 + 197:], 0)
+        self.assertEqual(vad_segments(probs, len(audio)), [(0, len(audio))])
+        self.assertEqual(vad_segments(probs[:8], 3999), [])  # below 250 ms
+
+    def test_last_window_keeps_context_for_a_trailing_word(self):
+        for extra in [1, 320, 512, 4000]:
+            audio = np.ones(MAX_WINDOW + extra, dtype=np.float32)
+            chunks = list(windows(audio, [(0, len(audio))]))
+            self.assertEqual(chunks[0][0], 0)
+            self.assertEqual(chunks[-1][1], len(audio))
+            self.assertEqual(chunks[0][1], chunks[1][0])
+            self.assertTrue(all(16000 <= b - a <= MAX_WINDOW for a, b in chunks))
 
     def test_vad_hysteresis_padding_and_quiet_cuts(self):
         probs = np.zeros(200, dtype=np.float32)

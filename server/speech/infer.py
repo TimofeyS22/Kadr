@@ -87,35 +87,39 @@ VAD_CONTEXT = 64
 
 
 def speech_probabilities(audio, vad):
-    count = len(audio) // VAD_FRAME
+    count = (len(audio) + VAD_FRAME - 1) // VAD_FRAME
     probabilities = np.empty(count, dtype=np.float32)
     state = np.zeros((2, 1, 128), dtype=np.float32)
     buffer = np.zeros((1, VAD_FRAME + VAD_CONTEXT), dtype=np.float32)
     rate = np.asarray(SAMPLE_RATE, dtype=np.int64)
     for i in range(count):
         buffer[0, :VAD_CONTEXT] = buffer[0, -VAD_CONTEXT:]
-        buffer[0, VAD_CONTEXT:] = audio[i * VAD_FRAME:(i + 1) * VAD_FRAME]
+        chunk = audio[i * VAD_FRAME:(i + 1) * VAD_FRAME]
+        buffer[0, VAD_CONTEXT:VAD_CONTEXT + len(chunk)] = chunk
+        if len(chunk) < VAD_FRAME:
+            buffer[0, VAD_CONTEXT + len(chunk):] = 0
         peak, state = vad.run(["output", "stateN"], {"input": buffer, "sr": rate, "state": state})
         probabilities[i] = peak.flat[0]
     return probabilities
 
 
-def vad_segments(probabilities):
+def vad_segments(probabilities, duration=None):
     """The editor's GigaAM VAD thresholds, hysteresis, and padding (in samples)."""
+    if duration is None:
+        duration = len(probabilities) * VAD_FRAME
     merged = []
     start = None
     for i, probability in enumerate(np.append(probabilities, np.float32(0))):
         if start is None and probability >= 0.25:
             start = i * VAD_FRAME
         elif start is not None and float(probability) < 0.15:
-            end = i * VAD_FRAME
+            end = min(duration, i * VAD_FRAME)
             if merged and start - merged[-1][1] < 1.5 * SAMPLE_RATE:
                 merged[-1][1] = end
             else:
                 merged.append([start, end])
             start = None
     pad = int(0.8 * SAMPLE_RATE)
-    duration = len(probabilities) * VAD_FRAME
     return [(max(0, a - pad), min(duration, b + pad))
             for a, b in merged if b - a >= 0.25 * SAMPLE_RATE]
 
@@ -124,7 +128,8 @@ def split_window(audio, start, stop):
     """Split at the lowest-energy 40 ms boundary in the final two seconds."""
     boundary = SAMPLE_RATE // 25
     while stop - start > MAX_WINDOW:
-        end = start + MAX_WINDOW
+        # Leave at least one second of context for the final word.
+        end = min(start + MAX_WINDOW, stop - SAMPLE_RATE)
         first = end - 2 * SAMPLE_RATE
         # The energy band is centered on the proposed cut, including samples after it.
         region = audio[first - boundary // 2:end + boundary // 2]
@@ -190,7 +195,7 @@ def transcribe(source, session, vocab, vad):
     frames = validate_wav(source)
     audio = np.frombuffer(source.read(frames * 2), dtype="<i2").astype(np.float32) / 32768
     words = []
-    segments = vad_segments(speech_probabilities(audio, vad))
+    segments = vad_segments(speech_probabilities(audio, vad), len(audio))
     for start, end in windows(audio, segments):
         samples = audio[start:end]
         if not np.any(samples):
