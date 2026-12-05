@@ -6,6 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { closeFrameFit, hideOverFrame } from './over-frame';
+import { RU } from '../src/lib/locale-ru';
 
 export const fx = (n: string) => path.join(import.meta.dirname, '..', 'fixtures', n);
 
@@ -106,20 +107,22 @@ type Format = 'Video' | 'Photo' | 'GIF' | 'Audio';
 const BUTTON: Record<Format, string> = { Video: 'Export video', Photo: 'Save photo', GIF: 'Export GIF', Audio: 'Export audio' };
 
 /** Runs an export from the export sheet and returns the saved file (in the test's own output folder, numbered). */
-export async function exportAs(page: Page, info: TestInfo, format: Format, opts: { loudness?: boolean; small?: boolean } = {}) {
-  await page.getByRole('button', { name: 'Export' }).first().click();
-  await page.getByRole('radio', { name: format, exact: true }).click();
-  if (format === 'Video' && opts.small !== false) await page.getByRole('radio', { name: 'Small file' }).click();
-  if (opts.loudness === false) await page.getByRole('switch', { name: /Even loudness/ }).uncheck();
-  if (opts.loudness === true) await page.getByRole('switch', { name: /Even loudness/ }).check();
-  await page.getByRole('button', { name: BUTTON[format] }).click();
-  await expect(page.getByText(/Ready: .* MB/)).toBeVisible({ timeout: 240_000 });
+export async function exportAs(page: Page, info: TestInfo, format: Format, opts: { loudness?: boolean; small?: boolean; locale?: 'en' | 'ru' } = {}) {
+  const ru = opts.locale === 'ru';
+  const tr = (text: string) => ru ? RU[text] ?? text : text;
+  await page.getByRole('button', { name: tr('Export') }).first().click();
+  await page.getByRole('radio', { name: tr(format), exact: true }).click();
+  if (format === 'Video' && opts.small !== false) await page.getByRole('radio', { name: tr('Small file') }).click();
+  if (opts.loudness === false) await page.getByRole('switch', { name: tr('Even loudness') }).uncheck();
+  if (opts.loudness === true) await page.getByRole('switch', { name: tr('Even loudness') }).check();
+  await page.getByRole('button', { name: tr(BUTTON[format]) }).click();
+  await expect(page.getByText(ru ? /Файл готов: .* МБ/ : /Ready: .* MB/)).toBeVisible({ timeout: 240_000 });
   const dl = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Save / Share' }).click();
+  await page.getByRole('button', { name: tr('Save / Share') }).click();
   const d = await dl;
   const file = info.outputPath(`${++exported}-${d.suggestedFilename()}`);
   await d.saveAs(file);
-  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: tr('Done') }).click();
   return file;
 }
 let exported = 0;

@@ -1,71 +1,73 @@
-// A walk through the app with the console watched (QA matrix Q-2): every settings sheet of a clip and of the project,
-// the export sheet, every format, Home, the sample, a template, the task pages and both languages. A console error not
-// listed with its reason in EXPLAINED_CONSOLE (qa-platform-kit.ts) fails the walk. The other specs of the sweep's lane D
-// hold their own scenarios to the same rule.
+// Q-2 walks the named project and clip settings, four export formats, Home, sample, and template in both languages.
+// Device capture and model inference have their own scenarios. The shared audit fails on unexplained console errors.
 import { expect, test, type Page } from '@playwright/test';
 import { TASK_IDS } from '../src/core/taskIds';
 import { RU } from '../src/lib/locale-ru';
-import { audits, exportAs, fx, importFiles, newProject, sheet } from './qa-platform-kit';
+import { audits, exportAs, fx, importFiles, selectClip, sheet } from './qa-platform-kit';
 
-const SHEETS = ['Adjust', 'Filters', 'Effects', 'Crop', 'Transform', 'Mask', 'Chroma key', 'Speed', 'Volume', 'Voice', 'Text', 'Stickers', 'Music', 'Sounds', 'Canvas', 'Beat', 'Layers', 'Keyframes', 'Captions'];
+const VIDEO = ['Adjust', 'Filters', 'Effects', 'Crop', 'Transform', 'Mask', 'Chroma key', 'Speed', 'Volume', 'Voice', 'Captions', 'Hide faces', 'Remove pauses'];
+const PROJECT = ['Captions', 'Text', 'Stickers', 'Music', 'Sounds', 'Canvas', 'Reel in 1 tap', 'Record'];
 
-async function everySheet(page: Page, opened: string[], tr: (s: string) => string = (x) => x) {
-  for (const scope of ['clip', 'project'] as const) {
-    for (const name of SHEETS.map(tr)) {
-      const sel = page.locator('.tl-row.main .clip.sel');
-      if (scope === 'clip' && !(await sel.count())) await page.locator('.tl-row.main .clip').first().click();
-      if (scope === 'project' && (await sel.count())) await page.getByRole('button', { name: tr('Close tools') }).click();
-      const button = page.locator('.toolbar .tool', { hasText: new RegExp(`^${name}$`) });
-      if (!(await button.count()) || !(await button.first().isEnabled())) continue;
-      await button.first().click();
-      await expect(sheet(page), `${name} opens its sheet`).toBeVisible();
-      await page.waitForTimeout(500);
-      opened.push(`${scope} › ${name}`);
-      await page.keyboard.press('Escape');
-      await expect(sheet(page)).toHaveCount(0);
-    }
-  }
+async function openAndCloseSheet(page: Page, name: string) {
+  await page.locator('.toolbar').getByRole('button', { name, exact: true }).click();
+  await expect(sheet(page), `${name} opens its sheet`).toBeVisible();
+  await page.waitForTimeout(500); // Observe effects started on opening before dismissing the sheet.
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
 }
 
 for (const locale of ['en', 'ru'] as const) {
   test.describe(() => {
     audits({ locale });
-    test(`the console stays clean (${locale}): every sheet, each export format, Home, the sample and a template (Q-2)`, async ({ page }, info) => {
+    const tr = (text: string) => locale === 'ru' ? RU[text] ?? text : text;
+    test(`the console stays clean (${locale}) through project and clip sheets, four exports, sample and template (Q-2)`, async ({ page }, info) => {
       test.setTimeout(600_000);
-      const opened: string[] = [];
-      if (locale === 'en') {
-        await newProject(page);
-        await importFiles(page, 'Media', ['landscape.mp4', 'photo.png']);
-        await expect(page.locator('.tl-row.main .clip')).toHaveCount(2);
-        await page.getByRole('button', { name: 'Close tools' }).click();
-        await importFiles(page, 'Audio', ['music.m4a']);
-        await expect(page.locator('.tl-row.audio .clip')).toHaveCount(1);
-        await everySheet(page, opened);
-        for (const f of ['Photo', 'GIF', 'Audio', 'Video'] as const) await exportAs(page, info, f);
-        await page.getByRole('button', { name: 'Back to projects' }).first().click();
-        await page.getByRole('button', { name: 'Try a sample' }).click();
-        await expect(page.locator('.tl-row.main .clip').first()).toBeVisible({ timeout: 60_000 });
-        await page.getByRole('button', { name: 'Play', exact: true }).click();
-        await page.waitForTimeout(1500);
-        await page.getByRole('button', { name: 'Pause', exact: true }).click();
-        await page.getByRole('button', { name: 'Back to projects' }).first().click();
-        const chooser = page.waitForEvent('filechooser');
-        await page.locator('.template-card').first().click();
-        await (await chooser).setFiles([fx('photo.png'), fx('person.jpg')]);
-        await expect(page.locator('.tl-row .clip').first()).toBeVisible({ timeout: 60_000 });
-        expect(opened.length, `sheets opened: ${opened.join(', ')}`).toBeGreaterThanOrEqual(15);
-      } else {
-        // Russian: the same sheets, reached by their Russian names, on one video (no music clip: no «Beat»).
-        const ru = (x: string) => RU[x] ?? x;
-        await page.goto('./');
-        await page.getByRole('button', { name: ru('New project') }).click();
-        await page.locator('.aspect-card', { hasText: '9:16' }).click();
-        await expect(page.locator('.preview-canvas')).toBeVisible();
-        await importFiles(page, ru('Media'), ['landscape.mp4']);
-        await expect(page.locator('.tl-row.main .clip')).toHaveCount(1);
-        await everySheet(page, opened, ru);
-        expect(opened.length, `sheets opened: ${opened.join(', ')}`).toBeGreaterThanOrEqual(12);
+      await page.goto('./');
+      await page.getByRole('button', { name: tr('New project') }).click();
+      await page.locator('.aspect-card', { hasText: '9:16' }).click();
+      await expect(page.locator('.preview-canvas')).toBeVisible();
+      await importFiles(page, tr('Media'), ['landscape.mp4', 'photo.png']);
+      const main = page.locator('.tl-row.main .clip');
+      await expect(main).toHaveCount(2);
+      const leaveSelection = async () => {
+        const back = page.locator('.toolbar .tool-back');
+        if (await back.isVisible()) await back.click();
+      };
+      await leaveSelection();
+      await importFiles(page, tr('Audio'), ['music.m4a']);
+      const audio = page.locator('.tl-row.audio .clip');
+      await expect(audio).toHaveCount(1);
+      await leaveSelection();
+      await importFiles(page, tr('Overlay'), ['landscape.mp4']);
+      const overlay = page.locator('.tl-row.overlay .clip');
+      await expect(overlay).toHaveCount(1);
+
+      for (const name of VIDEO) {
+        await selectClip(page, main.first());
+        await openAndCloseSheet(page, tr(name));
       }
+      await selectClip(page, audio.first());
+      await openAndCloseSheet(page, tr('Beat'));
+      await selectClip(page, overlay.first());
+      await openAndCloseSheet(page, tr('Layers'));
+      for (const name of PROJECT) {
+        await leaveSelection();
+        await openAndCloseSheet(page, tr(name));
+      }
+      await leaveSelection();
+      for (const format of ['Photo', 'GIF', 'Audio', 'Video'] as const) await exportAs(page, info, format, { locale });
+
+      await page.getByRole('button', { name: tr('Back to projects') }).first().click();
+      await page.getByRole('button', { name: tr('Try a sample') }).click();
+      await expect(main.first()).toBeVisible({ timeout: 60_000 });
+      await page.getByRole('button', { name: tr('Play'), exact: true }).click();
+      await page.waitForTimeout(1500);
+      await page.getByRole('button', { name: tr('Pause'), exact: true }).click();
+      await page.getByRole('button', { name: tr('Back to projects') }).first().click();
+      const chooser = page.waitForEvent('filechooser');
+      await page.locator('.template-card').first().click();
+      await (await chooser).setFiles([fx('photo.png'), fx('person.jpg')]);
+      await expect(page.locator('.tl-row .clip').first()).toBeVisible({ timeout: 60_000 });
     });
   });
 }
