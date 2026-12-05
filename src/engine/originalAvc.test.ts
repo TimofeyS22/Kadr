@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createProject, createVideoClip } from '../core/defaults';
 import type { Asset, VideoClip } from '../core/types';
-import { cleanAvcPacket, originalAvcAsset } from './originalAvc';
+import { cleanAvcPacket, originalAvcAsset, tryOriginalAvc } from './originalAvc';
+
+const { openReader, openInput } = vi.hoisted(() => ({ openReader: vi.fn(), openInput: vi.fn() }));
+vi.mock('../storage/db', () => ({ openReader, openMedia: openReader }));
+vi.mock('./source', () => ({ openInput }));
 
 const video: Asset = {
   id: 'media', kind: 'video', mime: 'video/mp4', name: 'compact.mp4', codec: 'avc',
@@ -58,4 +62,38 @@ describe('original AVC packet sanitization', () => {
     expect(cleanAvcPacket(Uint8Array.from(idr.slice(0, -1)), true)).toBeUndefined();
     expect(cleanAvcPacket(Uint8Array.from([0, 0, 0, 2, 0x61, 0x80]), true)).toBeUndefined();
   });
+});
+
+function box(type: string, ...fields: Buffer[]): Buffer {
+  const size = Buffer.alloc(4);
+  size.writeUInt32BE(8 + fields.reduce((length, part) => length + part.length, 0));
+  return Buffer.concat([size, Buffer.from(type), ...fields]);
+}
+
+it.each([false, true])('checks a chunked MP4 index for clean aperture before demuxing (clap=%s)', async (aperture) => {
+  const { p } = project();
+  const color = box('colr', Buffer.from('nclx'), Buffer.from([0, 1, 0, 1, 0, 1, 0]));
+  const fields = [box('avcC'), color];
+  if (aperture) fields.push(box('clap'));
+  const entry = box('avc1', Buffer.alloc(78), ...fields);
+  const descriptions = box('stsd', Buffer.from([0, 0, 0, 0, 0, 0, 0, 1]), entry);
+  const handler = box('hdlr', Buffer.alloc(8), Buffer.from('vide'));
+  const movie = box('moov', box('trak', box('mdia', handler, box('minf', box('stbl', descriptions)))));
+  const bytes = Buffer.concat([Buffer.alloc(7), box('mdat', Buffer.alloc(32)), movie]);
+  const reader = {
+    assetId: video.id, size: bytes.length - 7, type: 'video/mp4',
+    read: vi.fn(async (start: number, end: number) => bytes.subarray(start + 7, end + 7)),
+  };
+  p.assets[video.id].size = reader.size;
+  openReader.mockResolvedValueOnce(reader);
+  const dispose = vi.fn();
+  openInput.mockReset().mockResolvedValueOnce({ getVideoTracks: async () => [], dispose });
+
+  await expect(tryOriginalAvc(p, 1920, 1080, 30)).resolves.toBeUndefined();
+  expect(reader.read.mock.calls).toEqual([[0, 8], [40, 48], [48, reader.size]]);
+  if (aperture) expect(openInput).not.toHaveBeenCalled();
+  else {
+    expect(openInput).toHaveBeenCalledExactlyOnceWith(reader);
+    expect(dispose).toHaveBeenCalledOnce();
+  }
 });

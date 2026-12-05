@@ -2,6 +2,7 @@ import { EncodedPacket, EncodedPacketSink, type Input } from 'mediabunny';
 import { ADJUST_KEYS, type Project, type VideoClip } from '../core/types';
 import { avcFullRange } from '../core/avc';
 import { projectDuration } from '../core/timeline';
+import type { MediaReader } from '../storage/reader';
 import { openInput } from './source';
 
 const ORIGINAL_KEYS = new Set<keyof VideoClip>([
@@ -45,18 +46,23 @@ function boxes(bytes: DataView, start: number, end: number): Box[] {
 }
 
 /** Read the movie index only. Copying is restricted to regular MP4 with one plain AVC sample entry. */
-async function straightVideo(file: Blob) {
+async function straightVideo(file: MediaReader) {
+  const view = async (start: number, end: number) => {
+    const bytes = await file.read(start, end);
+    if (bytes.byteLength !== end - start) throw new OriginalAvcMismatch('Incomplete original MP4 index');
+    return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  };
   let index: DataView | undefined;
   let offset = 0;
   let media = 0;
   while (offset + 8 <= file.size) {
-    const header = new DataView(await file.slice(offset, offset + 8).arrayBuffer());
+    const header = await view(offset, offset + 8);
     const size = header.getUint32(0);
     if (size < 8 || size > file.size - offset) return false;
     const type = header.getUint32(4);
     if (type === 0x6d6f6f76) { // moov
       if (index || size > 2 * 1024 * 1024) return false;
-      index = new DataView(await file.slice(offset + 8, offset + size).arrayBuffer());
+      index = await view(offset + 8, offset + size);
     }
     if (type === 0x6d646174) media++; // mdat
     if (type === 0x6d6f6f66) return false; // moof
@@ -155,9 +161,9 @@ export async function tryOriginalAvc(p: Project, width: number, height: number, 
   if (!asset) return;
   const count = Math.round(asset.duration * fps);
   if (Math.abs(count / fps - asset.duration) > 1e-5) return;
-  const { openMedia } = await import('../storage/db');
-  const file = await openMedia(asset.id);
-  if (!(file instanceof Blob) || file.size !== asset.size || !(await straightVideo(file))) return;
+  const { openReader } = await import('../storage/db');
+  const file = await openReader(asset.id);
+  if (!file || file.size !== asset.size || !(await straightVideo(file))) return;
 
   const input = await openInput(file);
   let keep = false;
