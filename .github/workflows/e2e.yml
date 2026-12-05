@@ -158,6 +158,8 @@ jobs:
       - name: ffmpeg (the tests read the exported files with it)
         run: brew install ffmpeg && ffmpeg -version | head -1
       - run: npx playwright install webkit chromium
+      - name: Verify the browser console audit hook
+        run: node --experimental-strip-types scripts/console-audit-probe.ts
       - uses: actions/download-artifact@v8
         with:
           name: dist
@@ -177,6 +179,7 @@ jobs:
         env:
           E2E_URL: http://127.0.0.1:4191/
           NEW_DIST: ${{ runner.temp }}/dist
+          E2E_CONSOLE_AUDIT: browser-console-events.ndjson
           INPUT_ARGS: ${{ inputs.args }}
         # One worker and no retries, as on the Mac. Arguments of a partial run: one per line in .github/ci-e2e-args
         # (scripts/ci-e2e.sh keeps "-g 'two words'" whole), or the dispatch input split at spaces.
@@ -202,15 +205,30 @@ jobs:
           PLAYWRIGHT_OUTCOME: ${{ steps.playwright.outcome }}
         run: |
           node --input-type=module <<'JS'
-          import { existsSync, statSync, writeFileSync } from 'node:fs';
-          const log = 'test-results/console-errors.txt';
-          const recorderStarted = existsSync(log);
+          import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+          const log = 'browser-console-events.ndjson';
+          const rows = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+          const engines = {};
+          for (const engine of ['webkit', 'chromium']) {
+            const captured = rows.filter(row => row.engine === engine);
+            const count = kind => captured.filter(row => row.kind === kind).length;
+            const contexts = count('context');
+            engines[engine] = {
+              coverage: !contexts ? 'not-observed' : count('limit') ? 'truncated' : 'recorded',
+              contexts,
+              consoleErrors: count('console-error'),
+              consoleWarnings: count('console-warning'),
+              uncaught: count('uncaught'),
+              httpErrors: count('http-error'),
+            };
+          }
           const coverage = {
             playwrightStep: process.env.PLAYWRIGHT_OUTCOME || 'not-run',
-            editorConsoleRecorderStarted: recorderStarted,
-            consoleLogBytes: recorderStarted ? statSync(log).size : null,
+            capture: Object.values(engines).every(engine => engine.coverage === 'recorded') ? 'recorded-on-both-engines' : 'incomplete',
+            engines,
           };
           writeFileSync('console-audit.json', JSON.stringify(coverage, null, 2) + '\n');
+          if (coverage.capture === 'incomplete') console.log('::warning::Browser console audit coverage is incomplete; see console-audit.json.');
           JS
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -218,14 +236,16 @@ jobs:
           name: console-audit-${{ matrix.shard }}
           path: |
             console-audit.json
-            test-results/console-errors.txt
+            browser-console-events.ndjson
           retention-days: 7
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: failures-${{ matrix.shard }}
-          path: test-results
+          path: |
+            test-results
+            !test-results/**/console-errors.txt
           retention-days: 7
 
   summary:

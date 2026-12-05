@@ -1,4 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
+import { installBrowserConsoleAudit } from './e2e/browser-console-audit';
+
+// The config is loaded inside every test worker, including shards with no editor.spec tests.
+if (process.env.E2E_CONSOLE_AUDIT && process.env.TEST_WORKER_INDEX !== undefined) {
+  installBrowserConsoleAudit(process.env.E2E_CONSOLE_AUDIT, process.env.NEW_DIST, process.env.E2E_URL);
+}
 
 // End-to-end tests against the production build, on the two engines phones actually use:
 // WebKit (every iPhone browser) and Chromium (Android Chrome, Yandex, Samsung Internet).

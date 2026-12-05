@@ -38,7 +38,7 @@ test.beforeEach(async ({ page }) => {
     if (csp) blocked.push(csp[1]);
   });
   page.context().on('response', (r) => { if (r.status() >= 400) consoleErrors.push(`HTTP ${r.status()} ${r.url().slice(0, 200)}`); });
-  if (!consoleRecorderStarted) {
+  if (!process.env.E2E_CONSOLE_AUDIT && !consoleRecorderStarted) {
     fs.mkdirSync(path.dirname(consoleLog), { recursive: true });
     // Workers may share this file. Opening in append mode records activation without erasing another worker's messages.
     fs.closeSync(fs.openSync(consoleLog, 'a'));
@@ -68,7 +68,7 @@ test.afterEach(async ({ page }, info) => {
     if (info.title === CAMERA_FRAME_CASE && info.status !== info.expectedStatus) await attachCameraFrameEvidence(page, info);
   } finally {
     // Console errors are collected for triage (docs/11), not failed on: some come from the browser itself.
-    if (consoleErrors.length) fs.appendFileSync(consoleLog, `## ${info.project.name} › ${info.title}\n${[...new Set(consoleErrors)].join('\n')}\n\n`);
+    if (consoleRecorderStarted && consoleErrors.length) fs.appendFileSync(consoleLog, `## ${info.project.name} › ${info.title}\n${[...new Set(consoleErrors)].join('\n')}\n\n`);
   }
   const outside = network.filter((r) => !ALLOWED_HOSTS.some((h) => h.test(new URL(r.url).hostname)));
   expect(outside.map((r) => `${r.method} ${r.url}`), 'requests to hosts outside the CSP allow-list').toEqual([]);
