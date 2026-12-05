@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { GIGAAM_FRAME_S, GIGAAM_SR, ctcDecode, gigaamFeatures, parseCtcVocab, recoverGigaamGaps } from './gigaam';
 
@@ -9,6 +10,20 @@ describe('GigaAM features', () => {
     // [mel, frame] → value, computed by onnx_asr.preprocessors.numpy_preprocessor.GigaamPreprocessorNumpy('gigaam_v3').
     const ref: [number, number, number][] = [[0, 0, -9.18102], [5, 0, -6.11349], [10, 3, 5.45951], [25, 5, -10.52658], [40, 8, -9.40218], [63, 4, -8.81761]];
     for (const [m, t, v] of ref) expect(data[m * frames + t]).toBeCloseTo(v, 3);
+  });
+
+  it('preserves the direct Fourier transform tensor bit for bit', () => {
+    const audio = Float32Array.from({ length: 11 * 160 + 19 }, (_, i) => {
+      if (i < 320) return i === 159 ? 0.75 : 0;
+      if (i < 640) return (i & 1 ? 1 : -1) / 32;
+      if (i < 960) return 0.00003125;
+      return (((Math.imul(i, 0x9e3779b9) >>> 16) & 0x7fff) - 0x4000) / 0x8000;
+    });
+    const { data, frames } = gigaamFeatures(audio);
+    expect(frames).toBe(10);
+    // Historical DFT with the same impulse, Nyquist tone, near-silence and deterministic broadband signal.
+    expect(createHash('sha256').update(new Uint8Array(data.buffer)).digest('hex'))
+      .toBe('4e54f0d6a7d31dc2a4b00097693c8bb0f3b79917fb606f510ff5a0fbb4e35a83');
   });
 
   it('give no frames for audio shorter than one window', () => {

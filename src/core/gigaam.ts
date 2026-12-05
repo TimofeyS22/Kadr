@@ -6,6 +6,7 @@ import type { CaptionWord } from './types';
 
 export const GIGAAM_SR = 16000;
 const N_FFT = 320, HOP = 160, MELS = 64, BINS = N_FFT / 2 + 1;
+const FFT_GROUPS = 5, FFT_STEPS = N_FFT / FFT_GROUPS;
 /** Seconds per model output frame: 10 ms hop × subsampling 4. */
 export const GIGAAM_FRAME_S = (HOP / GIGAAM_SR) * 4;
 
@@ -16,7 +17,9 @@ function bf16(x: number): number {
   return f[0];
 }
 
-let tables: { window: Float32Array; mel: Float32Array; cos: Float64Array; sin: Float64Array } | null = null;
+let tables: {
+  window: Float32Array; mel: Float32Array; cos: Float64Array; sin: Float64Array; reversed: Uint8Array;
+} | null = null;
 function getTables() {
   if (tables) return tables;
   const window = Float32Array.from({ length: N_FFT }, (_, i) => bf16(0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N_FFT)));
@@ -31,27 +34,65 @@ function getTables() {
       mel[k * MELS + m] = bf16(Math.max(0, Math.min(down, up)));
     }
   }
-  const cos = new Float64Array(BINS * N_FFT), sin = new Float64Array(BINS * N_FFT);
-  for (let k = 0; k < BINS; k++) for (let n = 0; n < N_FFT; n++) {
-    cos[k * N_FFT + n] = Math.cos((2 * Math.PI * k * n) / N_FFT);
-    sin[k * N_FFT + n] = Math.sin((2 * Math.PI * k * n) / N_FFT);
+  const angle = (k: number) => (-2 * Math.PI * k) / N_FFT;
+  const cos = Float64Array.from({ length: N_FFT }, (_, k) => Math.cos(angle(k)));
+  const sin = Float64Array.from({ length: N_FFT }, (_, k) => Math.sin(angle(k)));
+  // A 64-point radix-2 FFT starts with its six input bits in reverse order.
+  const reversed = Uint8Array.from({ length: FFT_STEPS }, (_, i) => {
+    let order = 0;
+    for (let bit = FFT_STEPS; bit > 1; bit >>= 1, i >>= 1) order = (order << 1) | (i & 1);
+    return order;
+  });
+  return (tables = { window, mel, cos, sin, reversed });
+}
+
+/** 320-point real spectrum as five 64-point FFTs of samples at indices 5j+r, followed by a five-term sum. */
+function powerSpectrum(
+  audio: Float32Array, start: number, power: Float64Array, real: Float64Array, imag: Float64Array,
+  { window, cos, sin, reversed }: ReturnType<typeof getTables>,
+): void {
+  for (let group = 0; group < FFT_GROUPS; group++) {
+    const base = group * FFT_STEPS;
+    for (let i = 0; i < FFT_STEPS; i++) {
+      const n = FFT_GROUPS * reversed[i] + group;
+      real[base + i] = audio[start + n] * window[n];
+      imag[base + i] = 0;
+    }
+    for (let size = 2; size <= FFT_STEPS; size <<= 1) {
+      const half = size / 2, step = N_FFT / size;
+      for (let block = base; block < base + FFT_STEPS; block += size) {
+        for (let i = 0; i < half; i++) {
+          const left = block + i, right = left + half, k = i * step;
+          const re = real[right] * cos[k] - imag[right] * sin[k];
+          const im = real[right] * sin[k] + imag[right] * cos[k];
+          real[right] = real[left] - re;
+          imag[right] = imag[left] - im;
+          real[left] += re;
+          imag[left] += im;
+        }
+      }
+    }
   }
-  return (tables = { window, mel, cos, sin });
+  for (let k = 0; k < BINS; k++) {
+    let re = 0, im = 0;
+    for (let group = 0, index = k % FFT_STEPS; group < FFT_GROUPS; group++, index += FFT_STEPS) {
+      const w = (k * group) % N_FFT;
+      re += real[index] * cos[w] - imag[index] * sin[w];
+      im += real[index] * sin[w] + imag[index] * cos[w];
+    }
+    power[k] = re * re + im * im;
+  }
 }
 
 /** Log-mel features of 16 kHz mono audio: [64 × frames] (mel-major, as the model takes them), no centering. */
 export function gigaamFeatures(audio: Float32Array): { data: Float32Array; frames: number } {
-  const { window, mel, cos, sin } = getTables();
+  const tables = getTables();
+  const { mel } = tables;
   const frames = Math.max(0, Math.floor((audio.length - N_FFT) / HOP) + 1);
   const data = new Float32Array(MELS * frames);
-  const x = new Float64Array(N_FFT), power = new Float64Array(BINS);
+  const real = new Float64Array(N_FFT), imag = new Float64Array(N_FFT), power = new Float64Array(BINS);
   for (let t = 0; t < frames; t++) {
-    for (let n = 0; n < N_FFT; n++) x[n] = audio[t * HOP + n] * window[n];
-    for (let k = 0; k < BINS; k++) {
-      let re = 0, im = 0;
-      for (let n = 0, o = k * N_FFT; n < N_FFT; n++) { re += x[n] * cos[o + n]; im += x[n] * sin[o + n]; }
-      power[k] = re * re + im * im;
-    }
+    powerSpectrum(audio, t * HOP, power, real, imag, tables);
     for (let m = 0; m < MELS; m++) {
       let e = 0;
       for (let k = 0; k < BINS; k++) e += power[k] * mel[k * MELS + m];
