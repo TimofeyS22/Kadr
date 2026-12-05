@@ -9,7 +9,8 @@ const AU = 1024;
 const WINDOW_S = 10;
 const WARM_S = 0.1;
 const SLICE_S = 2;
-const MAX_PACKETS = 8192;
+const MAX_PACKETS = 32_768; // covers ten minutes at either supported sample rate
+const SCAN_BATCH_PACKETS = 512;
 const MAX_CACHED_TRACKS = 128;
 const CHECK_FRAMES = 2048;
 const MAX_NATIVE_LEAD = 3 * AU;
@@ -82,8 +83,11 @@ async function inspect(track: InputAudioTrack, signal?: AbortSignal): Promise<Pa
   const duration = await track.computeDuration();
   if (!(duration > 0) || duration * rate > MAX_PACKETS * AU) return null;
   const sink = new EncodedPacketSink(track);
+  const metadataOnly = { metadataOnly: true };
   let first = 0, end = 0, length = 0, count = 0, stretched = false;
-  for await (const packet of sink.packets(undefined, undefined, { metadataOnly: true })) {
+  // Read one metadata packet at a time. The sink iterator prefetches, which is unnecessary for this scan.
+  let packet = await sink.getFirstPacket(metadataOnly);
+  while (packet) {
     signal?.throwIfAborted();
     if (++count > MAX_PACKETS) return null;
     const start = sampleIndex(packet.timestamp, rate);
@@ -97,6 +101,12 @@ async function inspect(track: InputAudioTrack, signal?: AbortSignal): Promise<Pa
     length = duration;
     end = start + length;
     if (!Number.isSafeInteger(end)) return null;
+    if (count % SCAN_BATCH_PACKETS === 0) {
+      // Metadata already in memory can resolve in a microtask chain. Let input and cancellation run.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      signal?.throwIfAborted();
+    }
+    packet = await sink.getNextPacket(packet, metadataOnly);
   }
   if (!stretched || length > AU || end !== sampleIndex(duration, rate)) return null;
   const prefix: EncodedPacket[] = [];
