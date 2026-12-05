@@ -43,3 +43,11 @@ Optional Russian recognition now also feeds automatic reels and script-aligned c
 Candidate 712a7a2 ran outside the live service under a 150% CPU limit with the deployed pinned models. Two cold runs on 10.68 s of synthetic Russian speech took 3.496 and 3.249 s. Two ready-worker runs took 1.435 and 1.324 s after 1.862 and 1.960 s of preload. All four JSON results were byte-identical. Idle RSS was 371088 KiB. Peak child RSS was 434144 KiB. The gain applies to a ready worker, excluding upload and queue time. With a continuous backlog, preloading does not increase throughput.
 
 All 28 isolated tests passed. A child-exit warning occurred during failure simulation. The live service was unchanged. At the next authorized rollout set SPEECH_PREWARM=1 on this VPS if memory headroom is still adequate. Authenticated running jobs with Prefer: wait=4 can receive completion without an extra polling delay. Older clients keep their original response shape.
+
+## Speech-only rollout · 2026-12-05
+
+With owner approval, restarted only chetko-speech, with SPEECH_PREWARM=1. The service uses app.py and prewarm.py from b90ca72. The deployed infer.py is 7b498df with only the 712a7a2 startup changes, preserving the live recognizer. The site's HTML checksum did not change. The public client still polls every 1.5 s. No client, model, nginx or reliability rollout.
+
+The root-only directory /root/chetko-speech-20261205-szLBbq contains old and new files with SHA-256 manifests. For rollback verify the old manifest and confirm the service is idle, restore old app.py, infer.py and chetko-speech.env to their original locations, move prewarm.py out of the service directory, restart only chetko-speech and verify availability.
+
+On a synthetic 10.68-second Russian WAV, two HTTPS polls at 450 ms intervals observed completion in 4.269/4.078 s before and 1.954/3.420 s after. POST took 0.249/0.622 s before and 0.472/2.110 s after. A separate check at the live client's polling interval completed in 1.947 s. All result hashes matched, including word timing. DELETE returned 204 for each job. A new idle worker was present and automatic restarts were zero.
