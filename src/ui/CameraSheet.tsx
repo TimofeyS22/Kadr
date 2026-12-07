@@ -60,12 +60,16 @@ function mirrored(s: MediaStream, v: HTMLVideoElement): { stream: MediaStream; s
   let alive = true;
   const next = () => { if (!alive) return; if ('requestVideoFrameCallback' in v) v.requestVideoFrameCallback(draw); else requestAnimationFrame(draw); };
   const draw = () => { if (!alive) return; g.drawImage(v, 0, 0, c.width, c.height); next(); };
-  draw();
   const out = c.captureStream(30);
-  return {
-    stream: new MediaStream([...out.getVideoTracks(), ...s.getAudioTracks()]),
-    stop: () => { alive = false; stopAll(out); },
-  };
+  const stop = () => { alive = false; stopAll(out); };
+  try {
+    const stream = new MediaStream([...out.getVideoTracks(), ...s.getAudioTracks()]);
+    draw();
+    return { stream, stop };
+  } catch (error) {
+    stop();
+    throw error;
+  }
 }
 
 /**
@@ -267,13 +271,16 @@ export function CameraSheet() {
       setState('ready');
       return;
     }
+    let mirror: ReturnType<typeof mirrored> | null = null;
     try {
       const mime = pickMime();
-      const mirror = facing === 'user' && video.current ? mirrored(s, video.current) : null;
+      mirror = facing === 'user' && video.current ? mirrored(s, video.current) : null;
       // A key frame every second (V-250, E4 2026-11-16): Chromium's MP4 recorder cuts its pieces at key frames only, so
       // with its default spacing 9 s of a take came as 2 pieces and a crash lost all after the last one. Safari ignores it.
       const options = { mimeType: mime, videoBitsPerSecond: 8_000_000, videoKeyFrameIntervalDuration: 1000 } as MediaRecorderOptions;
       const recorder = new MediaRecorder(mirror?.stream ?? s, mime ? options : undefined);
+      // Recorder events are queued. Acquire storage only after the browser accepts the take.
+      recorder.start(1000);
       const take = new TakeWriter(editor().project!.id);
       let got = false;
       recorder.ondataavailable = (e) => { if (e.data.size) { got = true; take.add(e.data); } };
@@ -282,7 +289,6 @@ export function CameraSheet() {
         // The browser may stop on its own. A stop we requested has already released this take's ownership.
         if (rec.current?.recorder === recorder) void stop(true);
       }, { once: true }));
-      recorder.start(1000); // 1 s pieces, each to storage: memory stays flat and a crash loses at most a second
       const watch = [window.setTimeout(() => { if (!got && rec.current?.recorder === recorder) gaveNothing(); }, SILENT_MS)];
       // MediaRecorder can continue when only one input ends. A mirrored camera also records a canvas track
       // whose lifetime is independent of the original camera. End the take before it accumulates silent or frozen video.
@@ -309,6 +315,9 @@ export function CameraSheet() {
       setState('recording');
       track('camera_recording_started', { facing, mirrored: !!mirror, script: script.length > 0 });
     } catch (e) {
+      mirror?.stop();
+      stopAll(s);
+      stream.current = null;
       setError(cameraError(e));
       setState('error');
     }

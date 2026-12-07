@@ -248,3 +248,22 @@ for (const { facing, end } of scenarios) {
     privacy();
   });
 }
+
+test('a refused recorder start releases its mirror and recording lock', async ({ page }) => {
+  await syntheticCamera(page);
+  await page.addInitScript(() => {
+    MediaRecorder.prototype.start = function () {
+      Object.assign(window, { refusedMirror: this.stream.getVideoTracks()[0] });
+      throw new DOMException('Recorder start refused', 'NotSupportedError');
+    };
+  });
+  await newProject(page);
+  await tool(page, 'Camera').click();
+  await tool(page, 'Start recording').click();
+  await expect(page.getByRole('alert')).toContainText('Camera is not available');
+  await expect.poll(() => page.evaluate(async () => ({
+    inputs: window.cameraAudioOpenings[0]?.tracks.map((track) => track.readyState),
+    mirror: (window as Window & { refusedMirror?: MediaStreamTrack }).refusedMirror?.readyState,
+    takeLocks: (await navigator.locks.query()).held?.filter((lock) => lock.name?.includes('kadr-take:')).length,
+  })), { timeout: 3000 }).toEqual({ inputs: ['ended', 'ended'], mirror: 'ended', takeLocks: 0 });
+});
