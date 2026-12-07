@@ -115,7 +115,7 @@ jobs:
         with:
           ref: ${{ env.REF }}
       - id: key
-        run: echo "key=fixtures-${{ hashFiles('scripts/make-fixtures.sh', 'scripts/make-hdr-frame.py', 'scripts/fetch-live-speech.mjs', 'e2e/eval/texts.json') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=fixtures-${{ hashFiles('scripts/make-fixtures.sh', 'scripts/make-hdr-frame.py', 'scripts/fetch-live-speech.mjs', 'e2e/eval/texts.json', 'fixtures/live-speech.sha256') }}" >> "$GITHUB_OUTPUT"
       - id: look
         uses: actions/cache/restore@v6
         with:
@@ -138,8 +138,20 @@ jobs:
         run: |
           brew install ffmpeg
           npm run fixtures
-          node scripts/fetch-live-speech.mjs
+          if [ -f fixtures/live-speech.sha256 ]; then
+            shasum -a 256 -c fixtures/live-speech.sha256
+          else
+            node scripts/fetch-live-speech.mjs # when dispatching against an older commit
+          fi
           ls -l fixtures
+      # Use the run's artifact for a cold cache. Cache saving can fail independently of fixture generation.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: e2e-fixtures
+          path: ${{ env.FIXTURES }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
       - uses: actions/cache/save@v6
         with:
           path: ${{ env.FIXTURES }}
@@ -147,7 +159,7 @@ jobs:
 
   e2e:
     needs: [build, fixtures, fixtures-make]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.fixtures.result == 'success' && needs.fixtures-make.result != 'failure' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.fixtures.result == 'success' && (needs.fixtures.outputs.hit == 'true' || needs.fixtures-make.result == 'success') }}
     name: e2e ${{ matrix.shard }}/${{ strategy.job-total }}
     runs-on: macos-26
     timeout-minutes: 100
@@ -176,10 +188,20 @@ jobs:
           name: dist
           path: ${{ runner.temp }}/dist
       - uses: actions/cache/restore@v6
+        if: needs.fixtures.outputs.hit == 'true'
         with:
           path: ${{ env.FIXTURES }}
           key: ${{ needs.fixtures.outputs.key }}
           fail-on-cache-miss: true
+      - uses: actions/download-artifact@v8
+        if: needs.fixtures.outputs.hit != 'true'
+        with:
+          name: e2e-fixtures
+          path: fixtures
+      - name: Verify the fixtures arrived in this shard
+        run: |
+          test -s fixtures/landscape.mp4
+          if [ -f fixtures/live-speech.sha256 ]; then shasum -a 256 -c fixtures/live-speech.sha256; fi
       - name: Serve the build
         run: |
           npx vite preview --outDir "$RUNNER_TEMP/dist" --port 4191 --strictPort --host 127.0.0.1 > "$RUNNER_TEMP/preview.log" 2>&1 &
