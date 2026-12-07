@@ -38,6 +38,8 @@ export interface ExportOptions {
   resolution: Resolution; fps: number; quality: 'standard' | 'high';
   /** Normalize the mix to -14 LUFS with a -1 dBFS limiter (default on). */
   loudness?: boolean;
+  /** Opt in to copying long original video in a desktop browser context. */
+  allowLongOriginalAvc?: boolean;
 }
 /**
  * A few frames of the file as it is made, for the sheet to show between its two marks (DESIGN.md, Progress): picture
@@ -452,7 +454,7 @@ async function exportWithOriginal(
   const [width, height] = outputSize(p.settings, opts.resolution);
   let original: OriginalAvc | undefined;
   if (!baseline) {
-    const probe = tryOriginalAvc(p, width, height, opts.fps).catch(() => undefined);
+    const probe = tryOriginalAvc(p, width, height, opts.fps, opts.allowLongOriginalAvc).catch(() => undefined);
     original = await within(probe, 1500, () => {
       void probe.then(late => late?.input.dispose());
       return undefined;

@@ -38,6 +38,32 @@ describe('original AVC eligibility', () => {
     expect(originalAvcAsset(p, 1920, 1080, 30)).toBeUndefined();
   });
 
+  it('keeps the previous duration limit unless the caller opts in', () => {
+    const { p, clip } = project();
+    const asset = p.assets[video.id];
+    asset.duration = clip.duration = 30;
+    expect(originalAvcAsset(p, 1920, 1080, 30)).toBe(asset);
+
+    asset.duration = clip.duration = 36;
+    expect(originalAvcAsset(p, 1920, 1080, 30)).toBeUndefined();
+    expect(originalAvcAsset(p, 1920, 1080, 30, true)).toBe(asset);
+  });
+
+  it('bounds the copy by sample count and source size at a low bitrate', () => {
+    const { p, clip } = project();
+    const asset = p.assets[video.id];
+    asset.duration = clip.duration = 600;
+    asset.size = 64 * 2 ** 20;
+    expect(originalAvcAsset(p, 1920, 1080, 30, true)).toBe(asset);
+
+    asset.duration = clip.duration = 18_001 / 30;
+    expect(originalAvcAsset(p, 1920, 1080, 30, true)).toBeUndefined();
+
+    asset.duration = clip.duration = 600;
+    asset.size++;
+    expect(originalAvcAsset(p, 1920, 1080, 30, true)).toBeUndefined();
+  });
+
   it('renders when size, rate or source bitrate is unsuitable', () => {
     const { p } = project();
     expect(originalAvcAsset(p, 1280, 720, 30)).toBeUndefined();
@@ -96,4 +122,18 @@ it.each([false, true])('checks a chunked MP4 index for clean aperture before dem
     expect(openInput).toHaveBeenCalledExactlyOnceWith(reader);
     expect(dispose).toHaveBeenCalledOnce();
   }
+});
+
+it('stops probing a file filled with tiny top-level boxes', async () => {
+  const { p } = project();
+  const header = box('free');
+  const size = header.length * 1000;
+  p.assets[video.id].size = size;
+  const read = vi.fn(async () => header);
+  openReader.mockResolvedValueOnce({ size, read });
+  openInput.mockReset();
+
+  await expect(tryOriginalAvc(p, 1920, 1080, 30)).resolves.toBeUndefined();
+  expect(read).toHaveBeenCalledTimes(128);
+  expect(openInput).not.toHaveBeenCalled();
 });

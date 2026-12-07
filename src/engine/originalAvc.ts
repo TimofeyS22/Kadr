@@ -5,12 +5,18 @@ import { projectDuration } from '../core/timeline';
 import type { MediaReader } from '../storage/reader';
 import { openInput } from './source';
 
+// Bound the optional copy by work and bytes, even on the in-memory export target. At 30 fps this allows 10 minutes.
+const MAX_DEFAULT_DURATION = 30;
+const MAX_SOURCE_FRAMES = 18_000;
+const MAX_SOURCE_BYTES = 64 * 2 ** 20;
+const MAX_TOP_LEVEL_BOXES = 128;
+
 const ORIGINAL_KEYS = new Set<keyof VideoClip>([
   'id', 'kind', 'assetId', 'start', 'duration', 'in', 'speed', 'transform', 'blend', 'adjust', 'filter', 'chroma',
   'volume', 'muted', 'fadeIn', 'fadeOut', 'audioAssetId', 'audioKey', 'denoise', 'enhance', 'keepPitch', 'voice', 'duck', 'guide',
 ]);
 
-export function originalAvcAsset(p: Project, width: number, height: number, fps: number) {
+export function originalAvcAsset(p: Project, width: number, height: number, fps: number, allowLong = false) {
   const visual = p.tracks.filter(track => track.kind !== 'audio' && track.clips.length > 0);
   const track = visual[0];
   const clip = track?.clips[0];
@@ -24,7 +30,10 @@ export function originalAvcAsset(p: Project, width: number, height: number, fps:
   const asset = p.assets[clip.assetId];
   if (asset?.codec !== 'avc' || asset.mime !== 'video/mp4' || asset.width !== width || asset.height !== height
     || asset.fps !== fps || asset.duration !== clip.duration || asset.duration !== projectDuration(p)
-    || asset.duration < 1 || asset.duration > 30) return;
+    || !(asset.duration >= 1) || (!allowLong && asset.duration > MAX_DEFAULT_DURATION)
+    || !(asset.size > 0 && asset.size <= MAX_SOURCE_BYTES)) return;
+  const count = Math.round(asset.duration * fps);
+  if (!(count > 0 && count <= MAX_SOURCE_FRAMES) || Math.abs(count / fps - asset.duration) > 1e-5) return;
   // Restrict to source files well below the ordinary Standard export budget, including their audio and container.
   if (asset.size * 8 / asset.duration > width * height * 1.25) return;
   return asset;
@@ -55,7 +64,7 @@ async function straightVideo(file: MediaReader) {
   let index: DataView | undefined;
   let offset = 0;
   let media = 0;
-  while (offset + 8 <= file.size) {
+  for (let headers = 0; headers < MAX_TOP_LEVEL_BOXES && offset + 8 <= file.size; headers++) {
     const header = await view(offset, offset + 8);
     const size = header.getUint32(0);
     if (size < 8 || size > file.size - offset) return false;
@@ -156,15 +165,17 @@ export interface OriginalAvc {
   config: VideoDecoderConfig;
 }
 
-export async function tryOriginalAvc(p: Project, width: number, height: number, fps: number): Promise<OriginalAvc | undefined> {
-  const asset = originalAvcAsset(p, width, height, fps);
+export async function tryOriginalAvc(
+  p: Project, width: number, height: number, fps: number, allowLong = false,
+): Promise<OriginalAvc | undefined> {
+  const asset = originalAvcAsset(p, width, height, fps, allowLong);
   if (!asset) return;
   const count = Math.round(asset.duration * fps);
-  if (Math.abs(count / fps - asset.duration) > 1e-5) return;
   const { openReader } = await import('../storage/db');
   const file = await openReader(asset.id);
   if (!file || file.size !== asset.size || !(await straightVideo(file))) return;
 
+  const sourceBytes = file.size;
   const input = await openInput(file);
   let keep = false;
   try {
@@ -185,9 +196,13 @@ export async function tryOriginalAvc(p: Project, width: number, height: number, 
     async function* read() {
       const seen = new Uint8Array(count);
       let i = 0;
+      let remainingBytes = sourceBytes;
       try {
         for await (const packet of sink.packets()) {
           const slot = Math.round(packet.timestamp * fps);
+          // Reject sample tables that reference more video bytes than the file contains.
+          remainingBytes -= packet.data.byteLength;
+          if (remainingBytes < 0) throw new OriginalAvcMismatch('Video packets exceed the original file size');
           const key = packet.type === 'key';
           const data = cleanAvcPacket(packet.data, key);
           if (!data || packet.sideData.alphaByteLength || slot < 0 || slot >= count || seen[slot]

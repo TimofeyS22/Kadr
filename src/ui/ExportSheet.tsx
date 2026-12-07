@@ -25,6 +25,7 @@ import { keepError, type ErrorEntry } from '../lib/errorLog';
 import { ErrorDetails } from './ErrorDetails';
 import { IN_APP } from '../lib/device';
 import { InAppNotice } from './InAppNotice';
+import { DESKTOP_POINTER } from './media-query';
 
 type Format = 'video' | 'photo' | 'gif' | 'audio';
 const FORMATS: Record<Format, string> = { video: 'Video', photo: 'Photo', gif: 'GIF', audio: 'Audio' };
@@ -253,7 +254,10 @@ export function ExportSheet() {
       const result = format === 'photo' ? await exporter.exportFrame(p, player.time, resolution)
         : format === 'gif' ? await exporter.exportGif(p, progress, ac.signal, film)
         : format === 'audio' ? await exporter.exportAudio(p, loudness, progress, ac.signal)
-        : await exporter.exportProject(p, { resolution: res, fps: rate, quality, loudness }, progress, ac.signal, film);
+        : await exporter.exportProject(p, {
+          resolution: res, fps: rate, quality, loudness,
+          allowLongOriginalAvc: !IOS && navigator.maxTouchPoints === 0 && matchMedia(DESKTOP_POINTER).matches,
+        }, progress, ac.signal, film);
       setPhase({ kind: 'done', result, quick: isQuick });
       if (isQuick && !IOS) downloadFile(result.blob, result.fileName);
       else void keepExport(project.id, result, { quick: isQuick, made: making } satisfies KeptView);
