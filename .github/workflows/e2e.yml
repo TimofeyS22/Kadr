@@ -16,6 +16,11 @@ on:
         description: Extra Playwright arguments (files, -g …); empty runs everything
         required: false
         default: ''
+      safari_ios:
+        description: Run only the Mobile Safari smoke test on the selected iOS Simulator (V-245)
+        type: choice
+        default: 'off'
+        options: ['off', '26.1', '26.4', '27.0', '27.2']
   push:
     branches: ['ci/**']
 
@@ -24,6 +29,7 @@ permissions:
 
 env:
   REF: ${{ inputs.ref || github.sha }}
+  SAFARI_IOS: ${{ inputs.safari_ios || 'off' }}
   # Both engines on macOS arm64, as on the Mac (docs/21 §7; measured 2026-11-16 on 9d67632). Linux WebKit decodes and
   # encodes through GStreamer, not VideoToolbox: A/V sync, BT.601 colour, 60 fps export and the smoke test differ.
   # Linux Chromium has no AAC encoder and records no MP4: 40 red against 18 on macOS. Intel macOS has no GPU for WebKit
@@ -50,6 +56,7 @@ jobs:
     outputs:
       shards: ${{ steps.args.outputs.shards }}
       count: ${{ steps.args.outputs.count }}
+      revision: ${{ steps.args.outputs.revision }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -62,6 +69,7 @@ jobs:
           args="$INPUT_ARGS"
           [ -f .github/ci-e2e-args ] && args="$(tr '\n' ' ' < .github/ci-e2e-args)"
           echo "Testing $(git rev-parse HEAD) ${args:+with: $args}"
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           n=$E2E_SHARDS
           [ -n "$args" ] && n=1 # a partial run takes one machine, not all five
           echo "count=$n" >> "$GITHUB_OUTPUT"
@@ -76,12 +84,14 @@ jobs:
         run: node scripts/copy-assets.mjs && npx vite build --logLevel warn
       # Without the models on the site, captions wait for Hugging Face and fail slowly for reasons not in the code.
       - name: Cache the speech models
+        if: env.SAFARI_IOS == 'off'
         uses: actions/cache@v6
         with:
           path: scripts/.model-cache
           key: models-${{ hashFiles('src/engine/models.json') }}
           restore-keys: models-
       - name: Put the speech models on the site
+        if: env.SAFARI_IOS == 'off'
         run: node scripts/mirror-models.mjs dist
       - uses: actions/upload-artifact@v7
         with:
@@ -94,6 +104,7 @@ jobs:
   # The fixtures (`npm run fixtures` and the live speech) live in the cache under the hash of the scripts that make them:
   # looking them up takes a Linux runner, and only a changed script waits for a macOS one to make them again.
   fixtures:
+    if: ${{ !inputs.safari_ios || inputs.safari_ios == 'off' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -249,9 +260,41 @@ jobs:
             !test-results/**/console-errors.txt
           retention-days: 7
 
+  safari-simulator:
+    if: ${{ inputs.safari_ios && inputs.safari_ios != 'off' }}
+    needs: build
+    name: Safari · iOS ${{ inputs.safari_ios }} Simulator
+    runs-on: ${{ inputs.safari_ios == '26.1' && 'macos-15' || inputs.safari_ios == '26.4' && 'macos-26' || 'xcode-27' }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: ${{ runner.temp }}/dist
+      - name: Probe Mobile Safari
+        env:
+          KADR_BUILD_REVISION: ${{ needs.build.outputs.revision }}
+        run: |
+          status=0
+          node scripts/safari-version-probe.mjs "$SAFARI_IOS" "$RUNNER_TEMP/dist" > safari-simulator.json || status=$?
+          cat safari-simulator.json
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: safari-simulator-${{ inputs.safari_ios }}
+          path: safari-simulator.json
+          retention-days: 7
+
   summary:
     needs: [build, e2e]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (!inputs.safari_ios || inputs.safari_ios == 'off') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
