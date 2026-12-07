@@ -23,15 +23,20 @@ export class VoiceRecorder {
   /** Records a voice-over for the project `project`, to be placed at `at()` s (asked once the microphone is open). */
   async start(project: string, at: () => number): Promise<void> {
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    const mimeType = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
-    const recorder = this.recorder = new MediaRecorder(this.stream, mimeType ? { mimeType } : undefined);
-    const take = this.take = new TakeWriter(project, { kind: 'voice', at: at(), type: (recorder.mimeType || mimeType || '').split(';')[0] });
-    recorder.ondataavailable = (e) => { if (e.data.size) take.add(e.data); };
-    this.ctx = new AudioContext();
-    this.analyser = this.ctx.createAnalyser();
-    this.analyser.fftSize = 1024;
-    this.ctx.createMediaStreamSource(this.stream).connect(this.analyser);
-    recorder.start(1000); // 1 s pieces, each to storage, as the camera's
+    try {
+      const mimeType = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
+      const recorder = this.recorder = new MediaRecorder(this.stream, mimeType ? { mimeType } : undefined);
+      const take = this.take = new TakeWriter(project, { kind: 'voice', at: at(), type: (recorder.mimeType || mimeType || '').split(';')[0] });
+      recorder.ondataavailable = (e) => { if (e.data.size) take.add(e.data); };
+      this.ctx = new AudioContext();
+      this.analyser = this.ctx.createAnalyser();
+      this.analyser.fftSize = 1024;
+      this.ctx.createMediaStreamSource(this.stream).connect(this.analyser);
+      recorder.start(1000); // 1 s pieces, each to storage, as the camera's
+    } catch (error) {
+      this.cancel();
+      throw error;
+    }
   }
 
   /** Input level 0..1 for a meter (scaled up so speech fills it) and the raw sample peak (for the clip mark). */
