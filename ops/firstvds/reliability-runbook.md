@@ -10,27 +10,12 @@ The endpoint's proxy discards browser identity headers, disables request and err
 
 ## Read the denominator
 
-As an authorized operator, query the database on the VPS. This example reports the 14 complete UTC days before today.
+Run the read-only report against the VPS database from the checkout. Use the existing SSH destination for the service.
 
 ```sh
-sudo sqlite3 -readonly /var/lib/chetko-reliability/counts.sqlite3 <<'SQL'
-.headers on
-.mode column
-WITH summary AS (
-  SELECT device, operation,
-    sum(CASE WHEN outcome='started' THEN total ELSE 0 END) AS started,
-    sum(CASE WHEN outcome='succeeded' THEN total ELSE 0 END) AS succeeded,
-    sum(CASE WHEN outcome='failed' THEN total ELSE 0 END) AS failed,
-    sum(CASE WHEN outcome='interrupted' THEN total ELSE 0 END) AS interrupted,
-    sum(CASE WHEN outcome='cancelled' THEN total ELSE 0 END) AS cancelled
-  FROM counts
-  WHERE day >= date('now', '-14 days') AND day < date('now')
-  GROUP BY device, operation
-)
-SELECT *, started-succeeded-failed-interrupted-cancelled AS unobserved,
-  round(100.0*succeeded/nullif(started,0),2) AS observed_success_pct
-FROM summary;
-SQL
+ssh "$SPEECH_VPS" 'python3 -B - /var/lib/chetko-reliability/counts.sqlite3' < server/reliability/report.py
 ```
+
+The report covers the 14 complete UTC days before today. It emits all four iPhone/Android export/caption cohorts, including empty ones. It tests the count thresholds against unrounded values, using a two-sided 95% Wilson interval. A cohort with more terminal receipts than starts on any individual start day is inconsistent, even when the totals over 14 days would conceal the discrepancy. A successful statistical result still needs evidence of release coverage, genuine traffic and the other Z3 criteria.
 
 The denominator is the received start count. Report cancel and interruption separately and keep them in the denominator. The next launch can attribute an interrupted attempt to its original day. Starts or outcomes can be dropped by network loss, consent changes, storage loss or the per-page cap. A start without a terminal receipt stays unobserved, which includes people who never return. A negative remainder indicates inconsistent coverage between starts and outcomes, so do not interpret that cohort as a success rate. There is deliberately no wire identifier, retry or client deduplication at the server, and an unauthenticated sender able to forge Origin can affect totals. Counts represent the opted-in, reachable cohort, pooled across releases. Export success means file generation completed and says nothing about saving to Photos or output quality. These counts alone do not satisfy Z3.
