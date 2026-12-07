@@ -5,11 +5,10 @@ export type Offered = 'saved' | 'declined' | 'refused';
 
 /**
  * Offers the file from a tap: the share sheet on phones (save to Photos/Files), a download elsewhere. 'declined': the
- * person closed the sheet. 'refused': the browser turned the sheet down without showing it — on an iPhone the first
- * tap on «Save» after an export did nothing and only the second worked (audit V-138). A download there shows nothing
- * either, and the file looked saved, so «Done» let it go without a word: now it stays to be offered on the next tap.
+ * person closed the sheet. 'refused': the browser denied sharing. Callers with an explicit Download action can
+ * disable automatic download after other share errors, too.
  */
-export async function offerFile(blob: Blob, fileName: string, release?: () => void, options?: { retainOnRefusal?: boolean }): Promise<Offered> {
+export async function offerFile(blob: Blob, fileName: string, release?: () => void, options?: { retainOnRefusal?: boolean; fallbackOnShareError?: boolean }): Promise<Offered> {
   let keepLease = false;
   try {
     const file = new File([blob], fileName, { type: blob.type });
@@ -20,9 +19,9 @@ export async function offerFile(blob: Blob, fileName: string, release?: () => vo
       } catch (e) {
         const name = (e as Error)?.name;
         if (name === 'AbortError') return 'declined';
-        if (name === 'NotAllowedError') {
+        if (name === 'NotAllowedError' || options?.fallbackOnShareError === false) {
           keepLease = !!options?.retainOnRefusal;
-          console.warn('The share sheet was refused without being shown', e);
+          console.warn('Sharing the file failed', e);
           return 'refused';
         }
         // Any other refusal (a file this sheet does not take): the browser's own download.

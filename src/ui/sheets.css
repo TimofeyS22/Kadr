@@ -246,6 +246,7 @@ textarea.ck-panel-text, textarea.ck-panel-script { resize: none; background: var
    foot is the fade's height (the facts of a done export sat in it at rest, L5 v1.9.7). */
 .ck-panel-body > :has(+ .ck-panel-foot) { margin-bottom: calc(var(--space-6) - var(--space-3)); }
 .ck-panel-foot .ck-btn-label { display: grid; gap: var(--hairline); }
+.ck-panel-foot .ck-work-actions[data-pair] .ck-btn { white-space: normal; text-wrap: balance; }
 .ck-btn-sub { font-size: var(--type-xs); font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; }
 /* What comes after the tap, under its button: quiet words, not a second action. */
 .ck-foot-note { margin: var(--space-2) 0 0; font-size: var(--type-xs); line-height: var(--leading-text); color: var(--text-secondary); text-align: center; }

@@ -3,6 +3,7 @@
 // hands over is checked as a file. The sheet itself and "Save to Photos" exist only on a device (L5, reports/Чек-лист устройства.md).
 import { expect, test, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -23,10 +24,10 @@ type Shared = { name: string; type: string; size: number; b64: string; afterTap:
 /** share() has to start inside the tap: iOS refuses it once the tap has gone stale. It starts in the same task today. */
 const MAX_AFTER_TAP_MS = 1000;
 
-type Answer = 'ok' | 'AbortError' | 'NotAllowedError';
+type Answer = 'ok' | 'AbortError' | 'NotAllowedError' | 'DataError';
 /** The browser's share sheet: answers as told, call by call (the last answer stays), keeps what it was handed. */
 const fakeSheet = (page: Page, ...answers: Answer[]) => page.addInitScript((said) => {
-  const w = window as unknown as { __shared: Shared | null; __tries: number; __tap: number };
+  const w = window as unknown as { __shared: Shared | null; __tries: number; __tap: number; __offered: File };
   w.__shared = null;
   w.__tries = 0;
   w.__tap = 0;
@@ -36,8 +37,9 @@ const fakeSheet = (page: Page, ...answers: Answer[]) => page.addInitScript((said
     w.__tries++;
     const afterTap = performance.now() - w.__tap;
     const how = said[Math.min(w.__tries, said.length) - 1];
-    if (how !== 'ok') throw new DOMException('refused', how);
     const f = d.files![0];
+    w.__offered = f;
+    if (how !== 'ok') throw new DOMException('refused', how);
     const bytes = new Uint8Array(await f.arrayBuffer());
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -133,3 +135,37 @@ test('the browser refuses the share sheet (the tap has expired): it is said, the
   expect(Math.abs(pr.duration - 6)).toBeLessThan(0.15);
   expect(downloads).toBe(0);
 });
+
+for (const refusal of ['AbortError', 'NotAllowedError', 'DataError'] as const) {
+  test(`a failed share (${refusal}) leaves an explicit download of the same finished file`, async ({ page }, info) => {
+    await fakeSheet(page, refusal);
+    await finishedExport(page);
+    let downloads = 0;
+    page.on('download', () => { downloads++; });
+    await page.getByRole('button', { name: 'Save / Share' }).click();
+    await expect.poll(() => tries(page)).toBe(1);
+    const downloadButton = page.getByRole('button', { name: 'Download', exact: true });
+    await expect(downloadButton, 'a direct download is available after the failed share').toBeInViewport({ timeout: 5000 });
+    expect(downloads, 'share failure must not start a download').toBe(0);
+
+    const offered = await page.evaluate(async () => {
+      const file = (window as unknown as { __offered: File }).__offered;
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+      return { name: file.name, size: file.size, sha256: Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('') };
+    });
+    const queued = page.waitForEvent('download');
+    await downloadButton.click();
+    const download = await queued;
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('dialog', { name: 'Export' })).toHaveCount(0);
+    expect(await tries(page), 'downloading does not call share again').toBe(1);
+    expect(downloads).toBe(1);
+    expect(download.suggestedFilename()).toBe(offered.name);
+    const file = info.outputPath(offered.name);
+    await download.saveAs(file);
+    const bytes = fs.readFileSync(file);
+    expect(bytes.length).toBe(offered.size);
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(offered.sha256);
+    expect(probeFile(file).kinds).toEqual(['audio', 'video']);
+  });
+}

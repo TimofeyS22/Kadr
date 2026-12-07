@@ -103,11 +103,37 @@ export function ExportSheet() {
     return () => { useEditor.setState({ locked: false }); player.locked = false; };
   }, [phase.kind]);
   const [saved, setSaved] = useState(false);
-  // A sheet the browser refused to show (V-138) leaves the file unsaved and says so: the next tap offers it again.
-  const save = (r: ExportResult) => void offerFile(r.blob, r.fileName).then((o) => {
-    if (o === 'saved') { setSaved(true); dropKeptExport(); }
-    if (o === 'refused') useEditor.getState().toast(t('The menu did not open: tap the button again.'));
-  });
+  const [canDownload, setCanDownload] = useState(false);
+  const [offering, setOffering] = useState(false);
+  const pendingOffer = useRef<ExportResult | null>(null);
+  const markSaved = () => { setSaved(true); setCanDownload(false); dropKeptExport(); };
+  const download = (r: ExportResult) => {
+    try { downloadFile(r.blob, r.fileName); markSaved(); }
+    catch (e) {
+      console.warn('Could not start the export download', e);
+      editor().toast(t('The download did not start. Try again.'));
+    }
+  };
+  // Keep the finished file after either a cancellation or a refusal. Downloading then takes its own tap.
+  const save = async (r: ExportResult) => {
+    if (pendingOffer.current) return;
+    pendingOffer.current = r;
+    setOffering(true);
+    try {
+      const offered = await offerFile(r.blob, r.fileName, undefined, { fallbackOnShareError: false });
+      if (pendingOffer.current !== r) return;
+      if (offered === 'saved') markSaved();
+      else setCanDownload(true);
+      if (offered === 'refused') editor().toast(t('The menu did not open: tap the button again.'));
+    } catch (e) {
+      if (pendingOffer.current !== r) return;
+      console.warn('Could not offer the export', e);
+      setCanDownload(true);
+      editor().toast(t('The menu did not open: tap the button again.'));
+    } finally {
+      if (pendingOffer.current === r) { pendingOffer.current = null; setOffering(false); }
+    }
+  };
   useHoldUpdates(phase.kind === 'running' || phase.kind === 'done'); // a reload would lose the export or the file
   const unsaved = phase.kind === 'done' && !saved && !(phase.quick && !IOS);
   // «Done» on a file not saved is the person's answer, even the tap that only warns: it is no longer offered after a
@@ -171,6 +197,7 @@ export function ExportSheet() {
     sheetsOpen++;
     return () => {
       sheetsOpen--;
+      pendingOffer.current = null;
       if (done.current) setTimeout(() => { if (!sheetsOpen) { void clearDiskFiles('export'); dropKeptExport(); } }, 0);
     };
   }, []);
@@ -195,6 +222,7 @@ export function ExportSheet() {
     abort.current = ac;
     setPhase({ kind: 'running', progress: 0 });
     setSaved(false);
+    setCanDownload(false);
     dropKeptExport(); // the file of an export before this one is no longer offered
     const [rw, rh] = outputSize(project.settings, res);
     const making: Made = format === 'gif' ? { format, w: gifSize(project.settings)[0], h: gifSize(project.settings)[1], fps: GIF_FPS }
@@ -284,7 +312,7 @@ export function ExportSheet() {
               {/* Exporting again is a step back to the settings, so it is a chevron before the sheet's name, as far from
                   «Готово» as the header allows: at the end of the sheet, under the held «Сохранить», an iPhone 15 showed it
                   only after a scroll (L5 v1.9.7). A file not saved yet is guarded as «Готово» guards it (V-225). */}
-              <InHead back><IconButton label={t('Export again')} onClick={() => { if (editor().leaveSheet()) setPhase({ kind: 'setup' }); }}><ChevronLeft aria-hidden /></IconButton></InHead>
+              <InHead back><IconButton label={t('Export again')} disabled={offering} onClick={() => { if (editor().leaveSheet()) setPhase({ kind: 'setup' }); }}><ChevronLeft aria-hidden /></IconButton></InHead>
               <p className="ck-work-ready">{t('Ready: {mb} MB in {s} s', { mb: num(phase.result.blob.size / 1e6, 1), s: num(phase.result.seconds, 1) })}</p>
               {made && <p className="ck-hint ck-work-facts">{facts(made, duration, phase.result.fileName)}</p>}
               {phase.result.noSound && <Alert>{t('This browser cannot encode sound, so the file has no sound. Try Chrome or Safari.')}</Alert>}
@@ -292,7 +320,7 @@ export function ExportSheet() {
                 <>
                   <p className="ck-work-saved"><Check aria-hidden />{t('Saved to Downloads.')}</p>
                   <div className="ck-work-actions" data-stack>
-                    <Button icon={<Share aria-hidden />} onClick={() => save(phase.result)}>{t('Share')}</Button>
+                    <Button icon={<Share aria-hidden />} disabled={offering} onClick={() => void save(phase.result)}>{t('Share')}</Button>
                   </div>
                 </>
               )}
@@ -303,7 +331,8 @@ export function ExportSheet() {
       {/* Where the file still has to be saved (iPhone, an export without quick save), «Сохранить» is held at the bottom of
           the sheet: on an iPhone 15 the film, the facts and the note about Photos pushed it half under the sheet's edge (L5). */}
       {phase.kind === 'done' && !(phase.quick && !IOS) && (
-        <Foot lead={lead} disabled={false} onClick={() => save(phase.result)}
+        <Foot lead={lead} disabled={offering} onClick={() => void save(phase.result)}
+          secondary={canDownload ? <Button size="large" disabled={offering} onClick={() => download(phase.result)}>{t('Download')}</Button> : undefined}
           note={phase.quick && IOS ? t('Then “Save Video” in the menu, and the video is in Photos.') : undefined}>{phase.quick ? t('Save') : t('Save / Share')}</Foot>
       )}
       {phase.kind === 'setup' && (
@@ -399,14 +428,14 @@ function Alert({ children }: { children: ReactNode }) {
 }
 
 /**
- * The sheet's one action, held at the bottom of the sheet (seen without scrolling, in the same place for every format),
- * with what it will make as its second line.
+ * The sheet's main action, held at the bottom, with the direct download alongside it when sharing did not finish.
  */
-function Foot({ lead, sum, note, disabled, onClick, children }: { lead: 'primary' | 'quiet'; sum?: string; note?: string; disabled: boolean; onClick: () => void; children: ReactNode }) {
+function Foot({ lead, sum, note, disabled, onClick, secondary, children }: { lead: 'primary' | 'quiet'; sum?: string; note?: string; disabled: boolean; onClick: () => void; secondary?: ReactNode; children: ReactNode }) {
   const noteId = useId();
+  const primary = <Button variant={lead} size="large" disabled={disabled} onClick={onClick} aria-describedby={note ? noteId : undefined}>{children}{sum && <small className="ck-btn-sub">{sum}</small>}</Button>;
   return (
     <div className="ck-panel-foot">
-      <Button variant={lead} size="large" disabled={disabled} onClick={onClick} aria-describedby={note ? noteId : undefined}>{children}{sum && <small className="ck-btn-sub">{sum}</small>}</Button>
+      {secondary ? <div className="ck-work-actions" data-pair>{primary}{secondary}</div> : primary}
       {/* What comes after the tap, under the button it belongs to: in the body, on an iPhone 15, the note on Photos was
           half under the fade of this foot (L5, v1.9.5). */}
       {note && <p id={noteId} className="ck-foot-note">{note}</p>}

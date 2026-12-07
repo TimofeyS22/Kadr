@@ -549,6 +549,8 @@ export const RU: Record<string, string> = {
   'The Export button saves right away with these settings': 'Кнопка «Экспорт» сразу сохраняет с этими настройками',
   'Ready: {mb} MB in {s} s': 'Файл готов: {mb} МБ за {s} с',
   'Save / Share': 'Сохранить / Поделиться',
+  'Download': 'Скачать',
+  'The download did not start. Try again.': 'Скачивание не началось. Попробуйте ещё раз.',
   'Save': 'Сохранить',
   'Share': 'Поделиться',
   'Export again': 'Экспортировать снова',
