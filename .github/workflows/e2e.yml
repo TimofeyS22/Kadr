@@ -220,6 +220,7 @@ jobs:
               consoleWarnings: count('console-warning'),
               uncaught: count('uncaught'),
               httpErrors: count('http-error'),
+              failedRequests: count('request-failed'),
             };
           }
           const coverage = {

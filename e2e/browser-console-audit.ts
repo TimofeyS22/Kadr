@@ -22,6 +22,15 @@ export function installBrowserConsoleAudit(file: string, dist: string | undefine
       return assets.has(name) ? name : undefined;
     } catch { return undefined; }
   };
+  const publicResources = new Map((baseURL ? ['sw.js', 'boot.js', 'share-target.js', 'manifest.webmanifest', 'music/music.json'] : [])
+    .map((path) => [new URL(path, baseURL).href, path]));
+  const resource = (url: string) => {
+    // Drop query and fragment. Only names from this fixed list can appear in the report.
+    const parsed = new URL(url);
+    parsed.search = '';
+    parsed.hash = '';
+    return publicResources.get(parsed.href);
+  };
   const append = (row: object) => appendFileSync(file, JSON.stringify(row) + '\n');
   let sequence = 0;
   instrumentation.addListener({ runAfterCreateBrowserContext(context) {
@@ -58,9 +67,12 @@ export function installBrowserConsoleAudit(file: string, dist: string | undefine
       record({ kind: 'uncaught', category: ERROR_NAMES.test(error.name) ? error.name : 'other',
         ...(source && frame ? { asset: source, lineNumber: Number(frame[2]) - 1, columnNumber: Number(frame[3]) - 1 } : {}) });
     });
+    context.on('requestfailed', (request) => {
+      record({ kind: 'request-failed', asset: asset(request.url()), resource: resource(request.url()) });
+    });
     context.on('response', (response) => {
       const status = response.status();
-      if (status >= 400) record({ kind: 'http-error', status, asset: asset(response.url()) });
+      if (status >= 400) record({ kind: 'http-error', status, asset: asset(response.url()), resource: resource(response.url()) });
     });
   } });
 }
