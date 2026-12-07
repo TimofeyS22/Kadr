@@ -147,3 +147,20 @@ it('retains the identity of generated sound effects through a backup without dro
   expect(generated?.name).toBe('Chime.wav');
   expect(captionSource(restored).tracks.flatMap((t) => t.clips)).toHaveLength(2);
 });
+
+
+it('keeps template background music identifiable after a backup even with ducking off', async () => {
+  const p = createProject('Narration with backing music', '9:16');
+  const narration: Asset = { ...video('narration'), hasAudio: true };
+  const music: Asset = { ...video('music'), kind: 'audio', name: 'Backing.wav', mime: 'audio/wav', width: 0, height: 0, hasAudio: true, backgroundMusic: true };
+  p.assets = { narration, music };
+  insertMain(p, createVideoClip(narration, 0), 0);
+  placeClip(p, createAudioClip(music, 0));
+
+  const { blob, missing } = await exportBackup(p);
+  expect(missing).toBe(0);
+  const { project: restored, dropped } = await importBackup(blob);
+  expect(dropped).toBe(0);
+  expect(restored.tracks.flatMap((t) => t.clips)).toHaveLength(2);
+  expect(captionSource(restored).tracks.flatMap((t) => t.clips)).toHaveLength(1);
+});

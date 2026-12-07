@@ -297,7 +297,7 @@ function repairAsset(a: Loose): void {
   if (!isBool(a.hasAudio)) a.hasAudio = a.kind !== 'image';
   optional(a, 'fps', (x) => isNum(x) && x > 0);
   for (const f of ['codec', 'script']) optional(a, f, isStr);
-  optional(a, 'soundEffect', isBool);
+  for (const f of ['soundEffect', 'backgroundMusic']) optional(a, f, isBool);
   optional(a, 'originalAudioMime', among(['audio/mp4', 'video/mp4', 'video/quicktime']));
   optional(a, 'audioClock', among(['authored-aac']));
   optional(a, 'beats', (b) => isObj(b) && isNum(b.bpm) && b.bpm > 0 && Array.isArray(b.times) && b.times.every(isNum));

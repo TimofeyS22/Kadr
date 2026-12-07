@@ -50,6 +50,7 @@ function title(text: string, start: number, duration: number, preset = 'outline'
 
 function addMusic(p: Project, music: Asset | undefined, fadeOut = 1.5): void {
   if (!music) return;
+  p.assets[music.id] = { ...p.assets[music.id], backgroundMusic: true };
   const end = projectDuration(p);
   const m = createAudioClip(music, 0);
   m.duration = Math.min(music.duration, end);

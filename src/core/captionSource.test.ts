@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { captionSource } from './captions';
 import { createAudioClip, createProject, createVideoClip } from './defaults';
+import { buildTemplate } from './templates';
 import { SOUND_SYNC, expectedAudioKey, soundAssetId } from './timeline';
 import type { Asset, AudioClip, Project } from './types';
 
@@ -31,6 +32,28 @@ describe('what captions listen to (v1.4.1)', () => {
     ]);
     expect(heard(p)).toEqual(['talk', 'voiceover']);
     expect(p.tracks[1].clips).toHaveLength(4); // the project itself is untouched
+  });
+
+  it('keeps template music out of recognition after ducking is turned off', () => {
+    const p = createProject('Template', '9:16');
+    const video = asset('talk', { kind: 'video', mime: 'video/mp4', width: 720, height: 1280 });
+    const music = asset('backing');
+    p.assets = { talk: video, backing: music };
+    buildTemplate(p, 'vlog', [video], music);
+    const track = p.tracks.find((t) => t.kind === 'audio')!;
+    const clip = track.clips[0] as AudioClip;
+    clip.duck = 0;
+    expect(captionSource(p).tracks.find((t) => t.kind === 'audio')?.clips).toEqual([]);
+    expect(track.clips).toEqual([clip]);
+    expect(clip.duck).toBe(0);
+  });
+
+  it('keeps music when the only other source merely touches the requested part', () => {
+    const music = asset('music', { duration: 12 });
+    const p = project([music], () => [{ ...createAudioClip(music), duck: 0.5 }]);
+    expect(heard(p)).toEqual(['talk']);
+    expect(captionSource(p, [[10, 12]])).toBe(p);
+    expect(captionSource(p, [[9, 12]]).tracks[1].clips).toEqual([]);
   });
 
   it('keeps narration before voice effects and excludes generated SFX, regardless of the imported file name', () => {

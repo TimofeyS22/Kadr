@@ -40,10 +40,10 @@ it('checks availability without sending audio or authorizing a job', async () =>
 
 function project(duration: number, musicDuration = duration): Project {
   return {
-    assets: { voice: { hasAudio: true }, music: { library: true, hasAudio: true } },
+    assets: { voice: { hasAudio: true }, music: { backgroundMusic: true, hasAudio: true } },
     tracks: [
       { clips: [{ kind: 'video', assetId: 'voice', start: 0, volume: 1, duration }] },
-      { clips: [{ kind: 'audio', assetId: 'music', start: 0, duration: musicDuration }] },
+      { clips: [{ kind: 'audio', assetId: 'music', start: 0, volume: 1, duration: musicDuration }] },
     ],
   } as unknown as Project;
 }

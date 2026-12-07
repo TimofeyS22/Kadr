@@ -1,5 +1,5 @@
 // Caption logic: grouping words into on-screen pages, the active word, SRT import/export.
-import { expectedAudioKey, isSound, soundProcessing, soundStageVersion } from './timeline';
+import { clipEnd, expectedAudioKey, isSound, soundProcessing, soundStageVersion } from './timeline';
 import type { CaptionClip, CaptionEmphasis, CaptionMotion, CaptionWord, Clip, Project, SoundClip, TextStyle } from './types';
 
 const SENTENCE_END = /[.!?…]$/;
@@ -418,12 +418,13 @@ function beforeVoiceEffect(p: Project, c: SoundClip): SoundClip {
   return { ...unpitched, audioAssetId: cleaned, audioKey: expectedAudioKey(unpitched, source) };
 }
 
-/** Source mix for speech recognition. Library and ducked music remain eligible when there is no other audible source. */
-export function captionSource(p: Project): Project {
+/** Source mix for speech recognition. Background music remains eligible when there is no other audible source in the requested parts. */
+export function captionSource(p: Project, parts?: readonly (readonly [number, number])[]): Project {
   const excluded = (c: Clip) => isSound(c) && (c.guide || p.assets[c.assetId]?.soundEffect);
-  const music = (c: Clip) => c.kind === 'audio' && (!!p.assets[c.assetId]?.library || (c.duck ?? 0) > 0);
+  const music = (c: Clip) => c.kind === 'audio' && (p.assets[c.assetId]?.backgroundMusic || p.assets[c.assetId]?.library || (c.duck ?? 0) > 0);
   const voice = p.tracks.some((t) => !t.muted && t.clips.some((c) =>
-    isSound(c) && !c.muted && c.volume > 0 && !excluded(c) && !music(c) && !!p.assets[c.assetId]?.hasAudio));
+    isSound(c) && !c.muted && c.volume > 0 && !excluded(c) && !music(c) && !!p.assets[c.assetId]?.hasAudio
+    && (!parts || parts.some(([from, to]) => c.start < to && clipEnd(c) > from))));
   let changed = false;
   const tracks = p.tracks.map((t) => {
     const clips = t.clips

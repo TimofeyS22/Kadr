@@ -242,10 +242,10 @@ async function prepareCaptionAudio(
 ): Promise<{ audio: Float32Array; unreadable: string[]; parts: [number, number][] }> {
   signal.throwIfAborted();
   const skipped = new Set<string>();
-  const heard = captionSource(p);
   const duration = projectDuration(p);
   // The parts to listen to: the ones asked for, or the whole video. Nothing outside them is decoded or read.
   const parts: [number, number][] = ranges ? normalizeRanges(ranges, duration) : [[0, duration]];
+  const heard = captionSource(p, parts);
   const audio = await timelineAudio(heard, duration, signal, skipped, parts);
   signal.throwIfAborted();
   // A quiet recording is lifted before speech is looked for in it (core/speechLevel); a normal one is untouched.
